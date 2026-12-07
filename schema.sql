@@ -1,7 +1,7 @@
 -- Village Hub — D1 schema outline (Phase 2)
 --
--- This file documents the planned tables. Phase 2 turns this into real,
--- versioned migrations via `wrangler d1 migrations apply village-hub --local`.
+-- SUPERSEDED: the real, versioned schema now lives in migrations/0001_initial.sql.
+-- This file is kept as a human-readable summary of the data model.
 --
 -- Planned tables:
 --   villages         id, slug (subdomain), name, moderation_level TEXT

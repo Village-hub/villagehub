@@ -5,5 +5,13 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "village-hub-db",
+      "database_id": "",
+      "migrations_dir": "./migrations"
+    }
+  ]
 }

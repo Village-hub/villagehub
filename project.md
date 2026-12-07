@@ -30,7 +30,7 @@
 |---|---|---|
 | 0 — Repo & tooling foundation | ✅ Done | 2026-12-07 |
 | 1 — Domain & landing page | 🟡 In progress | 2026-12-07 |
-| 2 — Data core (D1 schema) | ⬜ Not started | — |
+| 2 — Data core (D1 schema) | ✅ Done | 2026-12-07 |
 | 3 — Auth & self-serve management | ⬜ Not started | — |
 | 4 — Public village pages | ⬜ Not started | — |
 | 5 — Listing management & images | ⬜ Not started | — |
@@ -57,9 +57,9 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done
 
 ## Phase 2 — Data core: D1 schema *(cost: $0)*
 
-- [ ] `schema.sql`: `villages` (incl. `moderation_level`: auto | approve_featured_only | approve_all), `users`, `village_members` (roles), `listings` (incl. `status`: pending | published | rejected), `listing_images`, `categories`, `village_requests` (approval queue)
-- [ ] Migrations workflow (`wrangler d1 migrations`)
-- [ ] Seed script for Tideswell
+- [x] `schema.sql`: `villages` (incl. `moderation_level`: auto | approve_featured_only | approve_all), `users`, `village_members` (roles), `listings` (incl. `status`: pending | published | rejected), `listing_images`, `categories`, `village_requests` (approval queue) — real schema in `migrations/0001_initial.sql`; `schema.sql` kept as a summary
+- [x] Migrations workflow (`wrangler d1 migrations`) — npm scripts `db:migrate:local` / `db:migrate:remote`, verified against local Miniflare
+- [x] Seed script for Tideswell — `seed.sql` + `npm run db:seed`, idempotent (NOT EXISTS guards, verified by double-run)
 
 ## Phase 3 — Auth & self-serve management *(cost: $0)*
 
