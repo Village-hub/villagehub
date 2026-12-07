@@ -29,7 +29,7 @@
 | Phase | Status | Last updated |
 |---|---|---|
 | 0 — Repo & tooling foundation | ✅ Done | 2026-12-07 |
-| 1 — Domain & landing page | ⬜ Not started | — |
+| 1 — Domain & landing page | 🟡 In progress | 2026-12-07 |
 | 2 — Data core (D1 schema) | ⬜ Not started | — |
 | 3 — Auth & self-serve management | ⬜ Not started | — |
 | 4 — Public village pages | ⬜ Not started | — |
@@ -52,7 +52,7 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done
 
 - [ ] Buy/configure `villagehub.uk` on Cloudflare
 - [ ] Wildcard custom domain `*.villagehub.uk` attached to Worker
-- [ ] Professional, modern landing page (hero, "find your village", signup CTA)
+- [x] Professional, modern landing page (hero, "find your village", signup CTA) — warm & rural theme, hand-written CSS, verified via `npm run dev`
 - [ ] Tideswell seeded as first village
 
 ## Phase 2 — Data core: D1 schema *(cost: $0)*
