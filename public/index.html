@@ -3,10 +3,113 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Village Hub</title>
+  <title>Village Hub — every village deserves a hub</title>
+  <meta name="description" content="Village Hub is a free, open source community page for villages — tideswell.villagehub.uk and beyond. Find local clubs, pubs, groups and services in one place.">
+  <link rel="canonical" href="https://villagehub.uk/">
+  <meta property="og:title" content="Village Hub">
+  <meta property="og:description" content="A free, community-owned home page for your village. Open source (AGPL-3.0).">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://villagehub.uk/">
+  <meta name="twitter:card" content="summary">
+  <meta name="theme-color" content="#2d5a3d">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <h1>Village Hub</h1>
-  <p>Coming soon. An open source platform for local communities.</p>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="Village Hub home">
+        <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#2d5a3d"/><path d="M10 32 L32 12 L54 32 Z" fill="#faf6ec"/><rect x="18" y="32" width="28" height="18" fill="#faf6ec"/><rect x="28" y="38" width="8" height="12" fill="#2d5a3d"/></svg>
+        <span>Village<b>Hub</b></span>
+      </a>
+      <nav aria-label="Main">
+        <a href="#villages">Find your village</a>
+        <a href="#how">How it works</a>
+        <a href="https://github.com/Village-hub/villagehub">GitHub</a>
+        <a class="btn btn-honey" href="#villages">Add your village</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap">
+        <p class="badge">Open source · AGPL-3.0 · Free for communities</p>
+        <h1>Every village deserves a hub</h1>
+        <p class="lede">Village Hub is a free, community-owned home page for your village — linking the groups, clubs, pubs and people that make it tick.</p>
+        <form class="search" action="#villages" method="get" role="search">
+          <label class="sr-only" for="q">Find your village</label>
+          <input id="q" name="q" type="search" placeholder="Find your village…" autocomplete="off">
+          <button class="btn btn-green" type="submit">Search</button>
+        </form>
+        <p class="note">Tideswell is our first village. More are joining soon.</p>
+      </div>
+    </section>
+
+    <section id="villages" class="section">
+      <div class="wrap">
+        <h2>Find your village</h2>
+        <div class="card-grid">
+          <article class="card village-card">
+            <span class="ribbon">Launching soon</span>
+            <h3>Tideswell</h3>
+            <p class="slug">tideswell.villagehub.uk</p>
+            <p>The community page for Tideswell — clubs, pubs &amp; restaurants, community groups and local services, all in one place.</p>
+          </article>
+          <article class="card village-card cta-card">
+            <h3>Your village here</h3>
+            <p>Every village that signs up gets its own subdomain — <span class="slug">yourvillage.villagehub.uk</span> — with a self-serve management section for listings.</p>
+            <a class="btn btn-green" href="#how">Request your village</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" class="section alt">
+      <div class="wrap">
+        <h2>How Village Hub works</h2>
+        <div class="card-grid three">
+          <article class="card step">
+            <span class="step-num">1</span>
+            <h3>Claim your village</h3>
+            <p>New villages request a subdomain. The platform owner approves it, and your page goes live at <span class="slug">yourvillage.villagehub.uk</span>.</p>
+          </article>
+          <article class="card step">
+            <span class="step-num">2</span>
+            <h3>Manage your listings</h3>
+            <p>A self-serve management section lets you add clubs, pubs &amp; restaurants and community groups, upload pictures, and feature posts that rotate on the main page.</p>
+          </article>
+          <article class="card step">
+            <span class="step-num">3</span>
+            <h3>Free &amp; open source</h3>
+            <p>Built on free-tier infrastructure so communities pay nothing, and licensed AGPL-3.0 so the platform stays community-owned forever.</p>
+          </article>
+        </div>
+        <div class="strip">
+          <h3>Running a business or group?</h3>
+          <p>Businesses and groups can sign up to manage their own listings — claim an existing entry or add a new one. Sign-ups open alongside the first villages.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="open-source" class="section">
+      <div class="wrap center">
+        <h2>Built in the open</h2>
+        <p class="lede">Village Hub is developed on GitHub. Pick a checkbox from the roadmap, fix a bug, or suggest a feature — every contribution keeps villages free.</p>
+        <a class="btn btn-green" href="https://github.com/Village-hub/villagehub">Contribute on GitHub</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>© 2026 Village Hub · Licensed AGPL-3.0</p>
+      <nav aria-label="Footer">
+        <a href="https://github.com/Village-hub/villagehub">GitHub</a>
+        <a href="https://github.com/Village-hub/villagehub/blob/main/project.md">Roadmap</a>
+        <a href="https://github.com/Village-hub/villagehub/blob/main/CONTRIBUTING.md">Contributing</a>
+      </nav>
+    </div>
+</footer>
 </body>
 </html>
