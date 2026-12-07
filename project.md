@@ -28,7 +28,7 @@
 
 | Phase | Status | Last updated |
 |---|---|---|
-| 0 — Repo & tooling foundation | 🟡 In progress | 2026-12-07 |
+| 0 — Repo & tooling foundation | ✅ Done | 2026-12-07 |
 | 1 — Domain & landing page | ⬜ Not started | — |
 | 2 — Data core (D1 schema) | ⬜ Not started | — |
 | 3 — Auth & self-serve management | ⬜ Not started | — |
@@ -45,8 +45,8 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done
 
 - [x] `.gitignore` (node_modules, .wrangler, .dev.vars)
 - [x] `package.json` with wrangler; scripts: `dev`, `deploy`
-- [ ] Local dev verified (`npm run dev`)
-- [ ] Repo layout settled: `src/worker/`, `public/`, `schema.sql`
+- [x] Local dev verified (`npm run dev`) — `/` serves static assets (200), `/api/*` hits the Worker stub (501) on wrangler 4.171.1
+- [x] Repo layout settled: `src/worker/index.js`, `public/`, `schema.sql`
 
 ## Phase 1 — Domain & landing page *(cost: ~£10/yr domain)*
 

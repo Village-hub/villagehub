@@ -1,0 +1,20 @@
+-- Village Hub — D1 schema outline (Phase 2)
+--
+-- This file documents the planned tables. Phase 2 turns this into real,
+-- versioned migrations via `wrangler d1 migrations apply village-hub --local`.
+--
+-- Planned tables:
+--   villages         id, slug (subdomain), name, moderation_level TEXT
+--                    CHECK (moderation_level IN ('auto','approve_featured_only','approve_all')),
+--                    created_at
+--   users            id, email, created_at
+--   village_members  village_id, user_id, role TEXT CHECK (role IN ('owner','editor'))
+--   listings         id, village_id, category_id, title, description, url,
+--                    status TEXT CHECK (status IN ('pending','published','rejected')),
+--                    featured INTEGER DEFAULT 0, created_at
+--   listing_images   id, listing_id, r2_key, sort_order
+--   categories       id, village_id, name, slug, sort_order
+--                    (e.g. clubs, pubs & restaurants, community groups)
+--   village_requests id, requested_slug, contact_email, note,
+--                    status TEXT CHECK (status IN ('pending','approved','rejected')),
+--                    created_at
