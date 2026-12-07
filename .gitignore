@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Wrangler / Cloudflare local state
+.wrangler/
+.dev.vars
+
+# Build output
+dist/
+
+# Environment & secrets — never commit
+*.env
+.env.*
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
