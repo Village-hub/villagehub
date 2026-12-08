@@ -314,7 +314,7 @@ function formatEventWhen(utc) {
 }
 
 function htmlPage(title, body) {
-  return new Response(layout({ title, body }), { headers: { 'Content-Type': 'application/html; charset=utf-8' } });
+  return new Response(layout({ title, body }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
 function renderVillageNotFound(url, slug) {

@@ -59,6 +59,9 @@ async function freshTokens(sinceLen) {
   const res = await fetch(`${BASE}/manage`);
   const html = await res.text();
   check('anonymous /manage renders login form (200)', res.status === 200 && html.includes('/api/auth/request-link'));
+  // Regression: a non-standard Content-Type makes browsers DOWNLOAD the page instead
+  // of rendering it — body/status checks alone won't catch that.
+  check('login page served as text/html', (res.headers.get('content-type') || '').startsWith('text/html'));
 }
 
 // --- 2. request-link (JSON) creates a token --------------------------------
