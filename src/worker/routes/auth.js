@@ -17,6 +17,7 @@ import {
   SESSION_COOKIE,
   MAGIC_LINK_TTL_MINUTES,
 } from '../lib/auth.js';
+import { ensureSiteOwner } from '../lib/roles.js';
 import { cookieDomainFor } from '../lib/village.js';
 import { sendMail } from '../lib/mail.js';
 import { layout, escapeHtml } from '../lib/html.js';
@@ -74,6 +75,9 @@ export async function handleVerify(request, env) {
   }
   // Phase 4 identity wiring: every verified signer gets a users row (membership joins go through it).
   await upsertUser(env, email);
+  // Phase 5 roles bootstrap: SITE_OWNER_EMAILS allowlist flips is_site_owner at sign-in
+  // (Decision Log 2026-12-08 — portable env var, survives DB resets, no chicken-and-egg seeding).
+  await ensureSiteOwner(env, email);
   const { value, maxAgeSeconds } = await createSession(env, email);
   const secure = url.protocol === 'https:'; // local dev over http:// gets a non-Secure cookie so it sticks
   // Domain-scoped cookie on the main domain + subdomains → one sign-in works everywhere (pure string logic).

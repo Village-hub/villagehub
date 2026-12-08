@@ -17,11 +17,13 @@ src/worker/
   index.js                 entry point: path routing, village-host dispatch, asset fallback
   routes/
     auth.js                magic-link request / verify / logout endpoints
-    manage.js              /manage — gated dashboard (login page + membership list)
+    manage.js              /manage — gated dashboard (login page + membership list + Site Owner admin card)
+    admin.js               /api/manage/* — governance mutations (village-request review, Site Owner management, co-owner grants)
     village.js             <slug>.villagehub.uk village page renderer
   lib/
     db.js                  D1 access seam — every query goes through here (EXIT_PLAN rule 1)
     auth.js                magic-link tokens, HMAC session cookies, identity wiring
+    roles.js               Site Owner bootstrap/guards, Village Owner grants (Phase 5)
     mail.js                email provider adapter (console in dev; Resend in prod)
     html.js                page shell + escaping helpers for server-rendered HTML
     village.js             hostname → slug resolution and cookie-domain logic (pure strings)
@@ -35,23 +37,25 @@ docs/                      brand asset inventory, processing record and regenera
 scripts/
   smoke-auth.mjs           magic-link auth flow checks against a running dev server
   smoke-village.mjs        village routing, calendar + ICS, submissions, owner wiring
+  smoke-roles.mjs          Site Owner bootstrap, approval queue, co-owner grants (Phase 5)
   exit-dry-run.mjs         proves D1 export → plain SQLite restore (EXIT_PLAN.md)
   reset-smoke-members.sql  deterministic state reset for smoke runs
+  reset-smoke-roles.sql    deterministic roles-state reset for smoke:roles
 wrangler.jsonc             Worker config: bindings, routes, assets.run_worker_first
 .dev.vars.example          local secrets template — copy to .dev.vars (never committed)
 ```
 
 **Conventions:** migrations are additive only; every user-facing flow gets a check in the smoke scripts; hostname/date logic stays pure so it behaves identically under wrangler dev and any future host. The phase plan, Decision Log and roles design live in [project.md](./project.md); contribution rules in [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-## Roles & permissions *(planned — Phases 5–6)*
+## Roles & permissions *(Phases 5–6 — core slice landed)*
 
-Four roles across two scopes, designed in [project.md](./project.md) ("Roles & permissions"): **Site Owner** (global platform admin — bootstrapped via a `SITE_OWNER_EMAILS` allowlist, approves new-village requests, can add other Site Owners), **Village Owner** (per village — approves listing applications for their village and can grant co-owners), **Site User** (any signed-in visitor — sees and interacts with every village) and an emergent **business/group owner** identity (`listings.owner_user_id`) that lets one organisation apply to appear in multiple villages. Nothing is implemented yet; the design section records the approval matrix, bootstrap mechanism and migration plan.
+Four roles across two scopes, designed in [project.md](./project.md) ("Roles & permissions"): **Site Owner** (global platform admin — bootstrapped via a `SITE_OWNER_EMAILS` allowlist, approves new-village requests, can add other Site Owners), **Village Owner** (per village — approves listing applications for their village and can grant co-owners), **Site User** (any signed-in visitor — sees and interacts with every village) and an emergent **business/group owner** identity (`listings.owner_user_id`) that lets one organisation apply to appear in multiple villages. The Site Owner bootstrap, the `/manage` admin card (village-request approval queue + Site Owner management) and co-owner granting are implemented and smoke-tested (`npm run smoke:roles`); listing moderation UI, feed posting and the public village-request form are still pending.
 
 ## Local development
 
 Requires Node ≥ 18 (global Web Crypto) — develop on wrangler 4.x (`npm install`).
 
-1. **Secrets:** copy `.dev.vars.example` → `.dev.vars` and set `SESSION_SECRET` to any random string. (A planned `SITE_OWNER_EMAILS` allowlist variable — Site Owner bootstrap, Phase 5 — will be added here once implemented; see Roles & permissions above.)
+1. **Secrets:** copy `.dev.vars.example` → `.dev.vars` and set `SESSION_SECRET` to any random string. Add `SITE_OWNER_EMAILS=you@example.org` (comma-separated) to make those emails Site Owners at first sign-in — the Phase 5 roles bootstrap; see Roles & permissions above.
 2. **Database:** `npm run db:migrate:local`, then `npm run db:seed` (seeds Tideswell + sample events/posts/group page; idempotent, safe to re-run).
 3. **Run:** `npx wrangler dev --ip 127.0.0.1 --port 8787 > dev-server.log 2>&1`
 
@@ -69,3 +73,4 @@ With the dev server running (output redirected as above):
 
 - `npm run smoke:auth` — magic-link auth flow (Phase 3).
 - `npm run smoke:village` — village subdomain routing, events calendar + ICS export, listing submission, auto-owner identity wiring (Phase 4). Runs ~70 s longer than the others because it waits out the app's 60-second per-email rate limit to prove repeat sign-ins don't duplicate ownership rows; set `SMOKE_COOLDOWN_WAIT=0` to skip that check during fast iteration. Because "first signer becomes owner" is stateful, the script first wipes membership rows for smoke-pattern users (`scripts/reset-smoke-members.sql`) so every run is deterministic; set `SMOKE_RESET_MEMBERS=0` to keep previous runs' memberships instead.
+- `npm run smoke:roles` — Site Owner bootstrap from `SITE_OWNER_EMAILS`, village-request approval queue (approve creates the village + grants its requester owner), Site Owner add/remove with last-owner guard, co-owner granting rules (Phase 5). Adds the required `SITE_OWNER_EMAILS` entry to `.dev.vars` itself and resets smoke-pattern roles state first (`scripts/reset-smoke-roles.sql`); if the running dev server doesn't hot-reload that change it says so — restart once and re-run.

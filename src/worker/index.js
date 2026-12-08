@@ -8,6 +8,7 @@
  */
 import { handleRequestLink, handleVerify, handleLogout } from './routes/auth.js';
 import { handleManage } from './routes/manage.js';
+import { handleAdminAction } from './routes/admin.js';
 import { handleVillageHost } from './routes/village.js';
 
 export default {
@@ -20,6 +21,9 @@ export default {
     if (path === '/api/auth/verify') return handleVerify(request, env);
     if (path === '/api/auth/logout') return handleLogout(request, env);
     if (path === '/manage' || path === '/manage/') return handleManage(request, env);
+
+    // Phase 5: Site Owner / Village Owner governance endpoints (POST-redirect-GET).
+    if (path.startsWith('/api/manage/')) return handleAdminAction(request, env);
 
     // Future API routes.
     if (path.startsWith('/api/')) {

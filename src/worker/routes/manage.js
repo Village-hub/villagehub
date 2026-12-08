@@ -1,11 +1,13 @@
 /**
  * /manage — gated management section.
  * Phase 4: shows the signed-in user's village memberships (auto-owner for
- * moderation_level='auto' villages). Listing CRUD, feed posting and the
- * moderation queue arrive in Phase 5; village pages link here from Phase 4.
+ * moderation_level='auto' villages). Phase 5 adds a Site Owner admin card
+ * (village-request approval queue + Site Owner management); listing CRUD,
+ * feed posting and the per-village moderation queue arrive later in Phase 5.
  */
 import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } from '../lib/auth.js';
 import { getAll } from '../lib/db.js';
+import { isSiteOwner } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { villageDomain } from '../lib/village.js';
 
@@ -31,7 +33,28 @@ export async function handleManage(request, env) {
       ORDER BY v.name ASC`,
     [email],
   );
-  return renderDashboard(email, memberships, env);
+  // Phase 5: Site Owner admin data — pending village-request queue + current owners.
+  let admin = null;
+  if (await isSiteOwner(env, email)) {
+    const pending = await getAll(
+      env,
+      `SELECT id, requested_slug, requested_name, contact_email, note, created_at
+         FROM village_requests
+        WHERE status = 'pending'
+        ORDER BY created_at ASC`,
+    );
+    const owners = (await getAll(env, `SELECT email FROM users WHERE is_site_owner = 1 ORDER BY email`)).map(
+      (r) => r.email,
+    );
+    admin = { pending, owners };
+  }
+
+  // POST-redirect-GET banners from routes/admin.js mutations.
+  const okMsg = url.searchParams.get('ok');
+  const errMsg = url.searchParams.get('err');
+  const notice = okMsg ? { ok: true, msg: okMsg } : errMsg ? { ok: false, msg: errMsg } : null;
+
+  return renderDashboard(email, memberships, env, admin, notice);
 }
 
 function htmlPage(title, body) {
@@ -56,7 +79,7 @@ function renderLogin(url) {
   return htmlPage('Sign in', body);
 }
 
-function renderDashboard(email, memberships, env) {
+function renderDashboard(email, memberships, env, admin = null, notice = null) {
   const domain = villageDomain(env); // 'villagehub.uk' by default; overridable via VILLAGE_DOMAIN
   const villageLinks = memberships.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
@@ -64,13 +87,43 @@ function renderDashboard(email, memberships, env) {
       </ul>`
     : `<p class="muted">No village memberships yet. Sign in on a village subdomain (e.g. tideswell.villagehub.uk) to claim ownership of an auto-moderated village.</p>`;
 
+  const adminCard = admin ? renderAdminCard(admin, notice) : '';
   const body = `
     <h1>Manage</h1>
     <p class="muted">Signed in as <strong>${escapeHtml(email)}</strong></p>
+    ${notice ? `<div class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
     <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
     <div class="card">
       <h2 style="margin-top:0">Your villages</h2>
       ${villageLinks}
-    </div>`;
+    </div>${adminCard}`;
   return htmlPage('Manage', body);
+}
+
+/** Phase 5 Site Owner admin card — plain server-rendered forms, no client JS. */
+function renderAdminCard(admin, notice) {
+  const pendingList = admin.pending.length
+    ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
+        ${admin.pending.map(r => `<li><strong>${escapeHtml(r.requested_slug)}</strong> — contact ${escapeHtml(r.contact_email)}${r.note ? ` (${escapeHtml(r.note)})` : ''} <form method="post" action="/api/manage/village-requests/${r.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/village-requests/${r.id}/reject" style="display:inline"><button type="submit">Reject</button></form></li>`).join('\n        ')}
+      </ul>`
+    : '<p class="muted">Nothing waiting for review.</p>';
+
+  const ownerList = `<ul style="padding-left:1.2rem;margin:.5rem 0">
+        ${admin.owners.map(o => `<li>${escapeHtml(o)} <form method="post" action="/api/manage/site-owners" style="display:inline"><input type="hidden" name="action" value="remove"><input type="hidden" name="email" value="${escapeHtml(o)}"><button type="submit">Remove</button></form></li>`).join('\n        ')}
+      </ul>
+      <form method="post" action="/api/manage/site-owners">
+        <input type="hidden" name="action" value="add">
+        <label for="new-site-owner">Add a Site Owner by email</label>
+        <input id="new-site-owner" name="email" type="email" required autocomplete="email" placeholder="you@example.org">
+        <button type="submit">Add Site Owner</button>
+      </form>`;
+
+  return `
+    <div class="card">
+      <h2 style="margin-top:0">Site Owner admin</h2>
+      <h3>Pending village requests</h3>
+      ${pendingList}
+      <h3>Site Owners</h3>
+      ${ownerList}
+    </div>`;
 }
