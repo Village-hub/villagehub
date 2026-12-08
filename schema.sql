@@ -1,20 +1,24 @@
--- Village Hub — D1 schema outline (Phase 2)
+﻿-- Village Hub — D1 data model (human-readable summary)
 --
--- SUPERSEDED: the real, versioned schema now lives in migrations/0001_initial.sql.
--- This file is kept as a human-readable summary of the data model.
+-- The real, versioned schema lives in migrations/:
+--   0001_initial.sql  villages, users, village_members, categories, listings, listing_images, village_requests
+--   0002_auth.sql      magic_links
+-- Apply locally: npm run db:migrate:local · remotely: npm run db:migrate:remote
 --
--- Planned tables:
---   villages         id, slug (subdomain), name, moderation_level TEXT
---                    CHECK (moderation_level IN ('auto','approve_featured_only','approve_all')),
---                    created_at
---   users            id, email, created_at
---   village_members  village_id, user_id, role TEXT CHECK (role IN ('owner','editor'))
---   listings         id, village_id, category_id, title, description, url,
---                    status TEXT CHECK (status IN ('pending','published','rejected')),
---                    featured INTEGER DEFAULT 0, created_at
---   listing_images   id, listing_id, r2_key, sort_order
---   categories       id, village_id, name, slug, sort_order
---                    (e.g. clubs, pubs & restaurants, community groups)
---   village_requests id, requested_slug, contact_email, note,
---                    status TEXT CHECK (status IN ('pending','approved','rejected')),
---                    created_at
+-- Model overview:
+--   villages         id, slug (subdomain label, UNIQUE), name, moderation_level TEXT
+--                    CHECK ('auto'|'approve_featured_only'|'approve_all'), created_at
+--   users            id, email (UNIQUE), created_at
+--   village_members  village_id FK→villages CASCADE, user_id FK→users CASCADE,
+--                    role TEXT CHECK ('owner'|'editor'), PK (village_id, user_id)
+--   categories       id, village_id FK CASCADE, name, slug, sort_order, UNIQUE (village_id, slug)
+--   listings         id, village_id FK CASCADE, category_id FK→categories SET NULL, title,
+--                    description, url, status TEXT CHECK ('pending'|'published'|'rejected'),
+--                    featured INTEGER 0/1, created_at, updated_at; index (village_id, status)
+--   listing_images   id, listing_id FK CASCADE, r2_key, sort_order; index (listing_id, sort_order)
+--   village_requests id, requested_slug, contact_email, note, status TEXT CHECK
+--                    ('pending'|'approved'|'rejected'), created_at
+--   magic_links      id, email, token_hash (UNIQUE, SHA-256), expires_at, used_at, created_at;
+--                    index (email, created_at) — tokens single-use, stored hashed
+--
+-- Planned for Phase 4 (migration 0003): events, posts, group_pages, listings.kind.

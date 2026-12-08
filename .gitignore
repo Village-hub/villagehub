@@ -8,6 +8,12 @@ node_modules/
 # Build output
 dist/
 
+# Exported database dumps (exit dry-runs)
+exports/
+
+# Local dev server log capture
+dev-server.log
+
 # Environment & secrets — never commit
 *.env
 .env.*

@@ -1,0 +1,28 @@
+/**
+ * Database access seam — EXIT_PLAN.md rule 1.
+ * All D1 queries go through here so swapping to another SQLite host only
+ * changes this module (and the binding config), never business logic.
+ */
+
+export function getDb(env) {
+  if (!env.DB) {
+    throw new Error('D1 binding "DB" is not configured — check wrangler.jsonc');
+  }
+  return env.DB;
+}
+
+/** First matching row, or null. */
+export async function getFirst(env, sql, params = []) {
+  return getDb(env).prepare(sql).bind(...params).first();
+}
+
+/** All matching rows. */
+export async function getAll(env, sql, params = []) {
+  const { results } = await getDb(env).prepare(sql).bind(...params).all();
+  return results;
+}
+
+/** Write query — returns D1 result metadata ({ meta: { changes, ... } }). */
+export async function run(env, sql, params = []) {
+  return getDb(env).prepare(sql).bind(...params).run();
+}

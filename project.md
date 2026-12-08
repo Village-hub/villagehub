@@ -31,10 +31,10 @@
 | 0 — Repo & tooling foundation | ✅ Done | 2026-12-07 |
 | 1 — Domain & landing page | 🟡 In progress | 2026-12-07 |
 | 2 — Data core (D1 schema) | ✅ Done | 2026-12-07 |
-| 3 — Auth & self-serve management | ⬜ Not started | — |
-| 4 — Public village pages | ⬜ Not started | — |
-| 5 — Listing management & images | ⬜ Not started | — |
-| 6 — Onboarding & growth | ⬜ Not started | — |
+| 3 — Auth & identity (magic links, sessions) | 🟡 In progress | 2026-12-08 |
+| 4 — Public village pages (categories, events calendar, feed summary) | ⬜ Not started | — |
+| 5 — Self-serve management (feeds, templates, images) | ⬜ Not started | — |
+| 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | ⬜ Not started | — |
 | 7 — Polish & launch | ⬜ Not started | — |
 
 Status legend: ⬜ not started · 🟡 in progress · ✅ done
@@ -61,38 +61,51 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done
 - [x] Migrations workflow (`wrangler d1 migrations`) — npm scripts `db:migrate:local` / `db:migrate:remote`, verified against local Miniflare
 - [x] Seed script for Tideswell — `seed.sql` + `npm run db:seed`, idempotent (NOT EXISTS guards, verified by double-run)
 
-## Phase 3 — Auth & self-serve management *(cost: $0)*
+## Phase 3 — Auth & identity *(cost: $0)*
 
-- [ ] Magic-link email login (Worker + free transactional tier)
-- [ ] Session handling, logout
-- [ ] Management section at `/manage` — only visible/usable when logged in
-- [ ] Village-owner approval flow for new subdomain requests (`village_requests`)
-- [ ] Village owner settings page: choose moderation level per village
+- [x] Migration `0002_auth.sql`: `magic_links` (tokens stored hashed, expiry, single-use)
+- [x] Magic-link login behind a `mail.js` provider adapter (dev: console; prod: Resend free tier or SMTP — decision pending)
+- [x] Stateless HMAC signed-cookie sessions (`auth.js`, secret from env — no CF-specific session APIs) + logout
+- [x] `/manage` gated by auth: login page + signed-in dashboard skeleton
+- [ ] Village-owner approval flow for new subdomain requests (`village_requests`) — deferred to Phase 4 (needs village_members wiring first)
+- [ ] Village owner settings page: choose moderation level per village — deferred to Phase 4/5
+- [x] Exit path proven: `npm run db:export` + `npm run exit:dry-run` (D1 export → plain SQLite restore, see EXIT_PLAN.md) — verified 2026-12-08: 9 tables restored, tideswell queryable
+- [x] Smoke test: `node scripts/smoke-auth.mjs` — 14/14 checks pass against local dev server (login flow, cooldown, single-use tokens, tamper rejection, logout)
 
 ## Phase 4 — Public village pages *(cost: $0)*
 
-- [ ] Dynamic rendering of `<slug>.villagehub.uk` from D1 (single Worker, hostname → slug)
-- [ ] Ordered sections: featured carousel (large image posts rotate), clubs, pubs/restaurants, community groups, quick links (Facebook group, Library of Things, housing group etc.)
+- [ ] Migration `0003_village_features.sql`: `events`, `posts`, `group_pages`, `listings.kind` column
+- [ ] Dynamic rendering of `<slug>.villagehub.uk` from D1 (single Worker, pure hostname → slug resolver)
+- [ ] Category sections in owner-defined order (`categories.sort_order`)
+- [ ] Events calendar: server-rendered month grid + upcoming list; one-off events v1 (UTC stored, UK displayed); `.ics` download per event
+- [ ] "Latest from the village" summary block: owner/editor-pinned featured posts, timestamp order
+- [ ] Group template pages rendered from structured fields (about, meets, activities, contacts, how-to-join)
+- [ ] Featured carousel (large pinned posts/images rotate)
 - [ ] 404 / "village not found" page with signup CTA
 
-## Phase 5 — Listing management & images *(cost: $0)*
+## Phase 5 — Self-serve management *(cost: $0)*
 
-- [ ] Business/group signup → claim or create listing
-- [ ] CRUD for listings; image upload to R2 (resize on upload in Worker)
+- [ ] Business/group signup → claim or create listing (flow diverges by `listings.kind`)
+- [ ] Business feed posting UI — chronological, text-first v1 (no comments/likes/reactions by design)
+- [ ] Group template editor (structured optional fields) + "link to existing website" alternative
+- [ ] Image upload with client-side Canvas resize → R2 via `storage.js` adapter; server validates dimensions/size
 - [ ] Moderation queue UI respecting each village's chosen level (`auto` publishes instantly; others route through owner approval); signup copy adapts per-village so businesses aren't surprised by delays
+- [ ] Owner/editor pinning of posts for the village summary block
 
 ## Phase 6 — Onboarding & growth *(cost: $0)*
 
 - [ ] New village request form + owner approval queue UI
 - [ ] SEO/OG meta per village, sitemap, favicon
+- [ ] RSS/Atom feed per village + events `.ics` subscription link
+- [ ] Search: LIKE-based filters first (portable); SQLite FTS5 only if needed later
 - [ ] Accessibility pass (WCAG AA)
-- [ ] Analytics wired up (Cloudflare Web Analytics)
-- [ ] D1 backup/export routine documented
+- [ ] Privacy page + account-deletion flow (FK cascades already support it); note UK ICO position before launch
+- [ ] Analytics wired up (Cloudflare Web Analytics — optional, graceful degradation per EXIT_PLAN.md)
 
 ## Phase 7 — Polish & launch *(cost: $0)*
 
 - [ ] Performance check (CF cache headers, image sizing)
-- [ ] Security review (rate limits on auth endpoints, upload validation)
+- [ ] Security review: app-level rate limiting via D1 counters (portable), upload validation, cookie hardening
 - [ ] Launch Tideswell publicly 🎉
 - [ ] Announce + invite first contributing villages
 
@@ -106,3 +119,8 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done
 | 2026-12-07 | Per-village moderation levels (`auto` / `approve_featured_only` / `approve_all`) chosen by each village owner in settings | Trust-based where appropriate, moderated where needed; keeps approval logic local to the community that owns it |
 | 2026-12-07 | AGPL-3.0 license retained | Community-owned platform; prevents proprietary take-under of hosted modifications |
 | 2026-12-07 | Tideswell is first village / first user | Seed content and design partner |
+| 2026-12-08 | Build order: auth-first (Phase 3 identity → Phase 4 public pages → Phase 5 self-serve) | Everything user-generated flows from identity; building auth first avoids rework in management UIs |
+| 2026-12-08 | Events v1: one-off events only, UTC stored / UK displayed; recurring = multiple rows for now | Single timezone at village scale keeps it simple; RRULE proper is a later nice-to-have |
+| 2026-12-08 | Posts/feed v1: text-only chronological feed; village summary via owner/editor `featured` pin — no comments/likes/reactions | Engagement metrics create moderation burden and ranking questions that contradict timestamp-order intent |
+| 2026-12-08 | Group pages use structured optional fields, not free-form HTML | Predictable rendering, easy moderation, no XSS surface; "link to existing website" reuses `listings.url` |
+| 2026-12-08 | Cloudflare exit discipline: DB/storage/email behind adapters, plain SQL schema, client-side image resize, proven export path | Leaving CF should be a weekend job, not a rescue mission — see EXIT_PLAN.md; any CF-only feature needs a Decision Log entry justifying lock-in |
