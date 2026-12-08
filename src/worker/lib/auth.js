@@ -145,14 +145,55 @@ export function parseCookies(header) {
   return out;
 }
 
-export function sessionCookie(name, value, { maxAgeSeconds, secure }) {
+export function sessionCookie(name, value, { maxAgeSeconds, secure, domain }) {
   const parts = [`${name}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSeconds}`];
+  if (domain) parts.push(`Domain=${domain}`); // '.villagehub.uk' → one sign-in across all village subdomains
   if (secure) parts.push('Secure');
   return parts.join('; ');
 }
 
-export function clearedSessionCookie(name, secure) {
+export function clearedSessionCookie(name, secure, domain) {
   const parts = [`${name}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0', 'Expires=Thu, 01 Jan 1970 00:00:00 GMT'];
+  if (domain) parts.push(`Domain=${domain}`); // must match the setting cookie's domain or clearing fails
   if (secure) parts.push('Secure');
   return parts.join('; ');
+}
+
+/* ---------- identity wiring (Phase 4, Decision Log 2026-12-08 "Option B") ---------- */
+
+/** Ensure a users row exists for this email; returns its id (or null). */
+export async function upsertUser(env, email) {
+  await run(env, `INSERT OR IGNORE INTO users (email) VALUES (?)`, [email]);
+  const row = await getFirst(env, `SELECT id FROM users WHERE email = ?`, [email]);
+  return row?.id ?? null;
+}
+
+/**
+ * First signer of a village with moderation_level='auto' becomes its owner.
+ * Idempotent and race-safe: one atomic statement (D1 serialises writes) guarded
+ * by NOT EXISTS, so repeat visits never duplicate or demote anyone.
+ */
+export async function ensureAutoOwner(env, email, village) {
+  if (!village || village.moderation_level !== 'auto') return null;
+  const userId = await upsertUser(env, email);
+  if (!userId) return null;
+  await run(
+    env,
+    `INSERT INTO village_members (village_id, user_id, role)
+     SELECT ?, ?, 'owner'
+     WHERE NOT EXISTS (SELECT 1 FROM village_members WHERE village_id = ? AND role = 'owner')`,
+    [village.id, userId, village.id],
+  );
+  return userId;
+}
+
+/** Session email from the request's cookies, or null. Never throws. */
+export async function getSessionEmail(request, env) {
+  const cookies = parseCookies(request.headers.get('cookie') || '');
+  try {
+    return await verifySession(env, cookies[SESSION_COOKIE]);
+  } catch (err) {
+    console.error('[auth] session verification failed:', err?.message ?? err);
+    return null;
+  }
 }

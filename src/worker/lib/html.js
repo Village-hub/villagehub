@@ -7,8 +7,8 @@ export function escapeHtml(value) {
   );
 }
 
-/** Shared page shell for /manage routes. Self-contained styling; Phase 4 unifies with the landing theme. */
-export function layout({ title, body }) {
+/** Shared page shell. Self-contained styling; Phase 4 unifies with the landing theme. */
+export function layout({ title, body, extraHead = '' }) {
   return `<!doctype html>
 <html lang="en-GB">
 <head>
@@ -34,6 +34,7 @@ export function layout({ title, body }) {
   button:hover { background: #3d6130; }
   a { color: var(--green); }
   .muted { color: #6b7261; font-size: .9rem; }
+${extraHead}
 </style>
 </head>
 <body>

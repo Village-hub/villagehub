@@ -3,3 +3,5 @@ SESSION_SECRET=change-me-to-any-random-string
 # Optional — leave unset in dev to use the console mail provider (magic links print in wrangler logs):
 # RESEND_API_KEY=re_xxx
 # MAIL_FROM=Village Hub <hello@villagehub.uk>
+# Optional — override the village subdomain suffix (default: villagehub.uk). Local dev uses *.localhost, which is always recognised regardless of this setting.
+# VILLAGE_DOMAIN=villagehub.uk

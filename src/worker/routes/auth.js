@@ -13,9 +13,11 @@ import {
   createSession,
   sessionCookie,
   clearedSessionCookie,
+  upsertUser,
   SESSION_COOKIE,
   MAGIC_LINK_TTL_MINUTES,
 } from '../lib/auth.js';
+import { cookieDomainFor } from '../lib/village.js';
 import { sendMail } from '../lib/mail.js';
 import { layout, escapeHtml } from '../lib/html.js';
 
@@ -70,20 +72,26 @@ export async function handleVerify(request, env) {
   if (!email) {
     return errorResponse(request, 400, 'That sign-in link is invalid or has expired. Please request a new one.');
   }
+  // Phase 4 identity wiring: every verified signer gets a users row (membership joins go through it).
+  await upsertUser(env, email);
   const { value, maxAgeSeconds } = await createSession(env, email);
   const secure = url.protocol === 'https:'; // local dev over http:// gets a non-Secure cookie so it sticks
+  // Domain-scoped cookie on the main domain + subdomains → one sign-in works everywhere (pure string logic).
+  const domain = cookieDomainFor(url.hostname, env);
   return new Response(null, {
     status: 302,
-    headers: { Location: '/manage', 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure }) },
+    headers: { Location: '/manage', 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure, domain }) },
   });
 }
 
 export async function handleLogout(request, env) {
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { Allow: 'POST' } });
-  const secure = new URL(request.url).protocol === 'https:';
+  const url = new URL(request.url);
+  const secure = url.protocol === 'https:';
+  const domain = cookieDomainFor(url.hostname, env); // must match the setting cookie or clearing silently fails
   return new Response(null, {
     status: 302,
-    headers: { Location: '/', 'Set-Cookie': clearedSessionCookie(SESSION_COOKIE, secure) },
+    headers: { Location: '/', 'Set-Cookie': clearedSessionCookie(SESSION_COOKIE, secure, domain) },
   });
 }
 
