@@ -14,6 +14,7 @@
     "db:export": "wrangler d1 export village-hub-db --local --output=./exports/local-dump.sql",
     "smoke:auth": "node scripts/smoke-auth.mjs",
     "smoke:village": "node scripts/smoke-village.mjs",
+    "smoke:roles": "node scripts/smoke-roles.mjs",
     "exit:dry-run": "node scripts/exit-dry-run.mjs"
   },
   "devDependencies": {

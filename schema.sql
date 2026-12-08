@@ -3,21 +3,25 @@
 -- The real, versioned schema lives in migrations/:
 --   0001_initial.sql  villages, users, village_members, categories, listings, listing_images, village_requests
 --   0002_auth.sql      magic_links
+--   0003_village_features.sql  events, posts, group_pages, listings.kind
+--   0004_roles.sql      users.is_site_owner, listings.owner_user_id (+ index), village_requests audit columns
 -- Apply locally: npm run db:migrate:local · remotely: npm run db:migrate:remote
 --
 -- Model overview:
 --   villages         id, slug (subdomain label, UNIQUE), name, moderation_level TEXT
 --                    CHECK ('auto'|'approve_featured_only'|'approve_all'), created_at
---   users            id, email (UNIQUE), created_at
+--   users            id, email (UNIQUE), created_at, is_site_owner INTEGER 0/1 CHECK — global Site Owner flag (0004)
 --   village_members  village_id FK→villages CASCADE, user_id FK→users CASCADE,
 --                    role TEXT CHECK ('owner'|'editor'), PK (village_id, user_id)
 --   categories       id, village_id FK CASCADE, name, slug, sort_order, UNIQUE (village_id, slug)
 --   listings         id, village_id FK CASCADE, category_id FK→categories SET NULL, title,
 --                    description, url, status TEXT CHECK ('pending'|'published'|'rejected'),
---                    featured INTEGER 0/1, created_at, updated_at; index (village_id, status)
+--                    featured INTEGER 0/1, created_at, updated_at; index (village_id, status);
+--                    owner_user_id FK→users SET NULL (0004) — emergent business/group owner identity; index
 --   listing_images   id, listing_id FK CASCADE, r2_key, sort_order; index (listing_id, sort_order)
 --   village_requests id, requested_slug, contact_email, note, status TEXT CHECK
---                    ('pending'|'approved'|'rejected'), created_at
+--                    ('pending'|'approved'|'rejected'), created_at; requested_name (0004),
+--                    reviewed_by/reviewed_at audit columns (0004)
 --   magic_links      id, email, token_hash (UNIQUE, SHA-256), expires_at, used_at, created_at;
 --                    index (email, created_at) — tokens single-use, stored hashed
 --   events         id, village_id FK CASCADE, title, description, location, starts_at (UTC),

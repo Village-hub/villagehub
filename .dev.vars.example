@@ -5,3 +5,6 @@ SESSION_SECRET=change-me-to-any-random-string
 # MAIL_FROM=Village Hub <hello@villagehub.uk>
 # Optional — override the village subdomain suffix (default: villagehub.uk). Local dev uses *.localhost, which is always recognised regardless of this setting.
 # VILLAGE_DOMAIN=villagehub.uk
+# Phase 5 roles bootstrap: comma-separated emails that become Site Owners at first sign-in
+# (see project.md "Roles & permissions" and the Decision Log entry for 2026-12-08).
+# SITE_OWNER_EMAILS=you@example.org

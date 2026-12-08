@@ -63,7 +63,7 @@ A club that spans multiple villages appears in each of them as **one listing row
 | 2 — Data core (D1 schema) | ✅ Done | 2026-12-07 |
 | 3 — Auth & identity (magic links, sessions) | 🟡 In progress | 2026-12-08 |
 | 4 — Public village pages (categories, events calendar, feed summary) | 🟡 In progress | 2026-12-08 |
-| 5 — Self-serve management (feeds, templates, images) | ⬜ Not started | — |
+| 5 — Self-serve management (feeds, templates, images) | 🟡 In progress | 2026-12-08 |
 | 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | ⬜ Not started | — |
 | 7 — Polish & launch | ⬜ Not started | — |
 
@@ -123,10 +123,10 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 - [ ] Image upload with client-side Canvas resize → R2 via `storage.js` adapter; server validates dimensions/size
 - [ ] Moderation queue UI respecting each village's chosen level (`auto` publishes instantly; others route through owner approval); signup copy adapts per-village so businesses aren't surprised by delays
 - [ ] Owner/editor pinning of posts for the village summary block
-- [ ] Migration `0004_roles.sql` (additive only): `users.is_site_owner`, `listings.owner_user_id` (+ index), optional `village_requests.reviewed_by/reviewed_at` audit columns — see Roles & permissions
-- [ ] Site Owner bootstrap: `SITE_OWNER_EMAILS` env allowlist checked at sign-in sets `users.is_site_owner`; portable, survives DB resets, no chicken-and-egg seeding (Decision Log 2026-12-08)
-- [ ] Admin block on `/manage` for Site Owners: village_requests approval queue (approve → create village + grant requester Village Owner; reject) and add/remove Site Owners by email
-- [ ] Village Owner member management: owners can grant `village_members.role = 'owner'` (co-owners) within their own village — v1 grants only to emails that already have a `users` row (invitee must have signed in once); invite flow for unknown emails is a later refinement
+- [x] Migration `0004_roles.sql` (additive only): `users.is_site_owner`, `listings.owner_user_id` (+ index), `village_requests.requested_name` + `reviewed_by/reviewed_at` audit columns — see Roles & permissions; folded into one migration so the approval queue ships complete
+- [x] Site Owner bootstrap: `SITE_OWNER_EMAILS` env allowlist checked at sign-in sets `users.is_site_owner`; portable, survives DB resets, no chicken-and-egg seeding (Decision Log 2026-12-08) — smoke-tested (`npm run smoke:roles`)
+- [x] Admin block on `/manage` for Site Owners: village_requests approval queue (approve → create village + grant requester Village Owner; reject) and add/remove Site Owners by email — plain server-rendered forms, POST-redirect-GET banners
+- [x] Village Owner member management: owners can grant `village_members.role = 'owner'` (co-owners) within their own village — v1 grants only to emails that already have a `users` row (invitee must have signed in once); invite flow for unknown emails is a later refinement
 
 ## Phase 6 — Onboarding & growth *(cost: $0)*
 
@@ -168,3 +168,4 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 | 2026-12-08 | First Site Owner bootstrapped via `SITE_OWNER_EMAILS` env allowlist checked at sign-in (not a DB seed or first-signer-wins) | Portable (plain env var, no CF-specific APIs), survives local/remote DB resets, and avoids the chicken-and-egg problem of who appoints the first owner. Alternative considered: separate `site_owners(user_id, added_by)` audit table — revisit if an accountability trail becomes valuable |
 | 2026-12-08 | Cross-village businesses/groups appear as one listing row per village linked by `listings.owner_user_id`; normalised `entities` + `entity_villages` deferred as an optional Phase 6+ evolution | Satisfies "a club spanning three villages appears in all three" with no new tables and reuses the existing moderation flow; avoids a large schema/UI change before self-serve exists. Trade-off accepted: business details duplicate per village row until (if) the entities table lands |
 | 2026-12-08 | Brand graphics integrated from Gemini-generated PNGs, processed at import: logo mark cropped to its inscribed full-bleed square, OG image centre-cropped to exact 1200×630, `favicon.svg` retired in favour of derived PNG icons; `placeholder-listing.png` committed ahead of the Phase 5 listing fallback | Generated masters carried opaque white corner cutouts and off-spec dimensions; System.Drawing processing keeps repo assets web-ready with no new npm dependencies. Inventory + regeneration prompts: docs/brand-assets.md |
+| 2026-12-08 | `village_requests.requested_name` (NOT NULL DEFAULT '') folded into migration `0004_roles.sql` alongside the roles columns, rather than added by a later migration | The approval matrix promises "approve → create village" and `villages.name` is NOT NULL, so a request must carry its display name; adding it while the admin queue is still unshipped avoids a second schema change. Additive-only convention preserved — the DEFAULT keeps existing rows valid |
