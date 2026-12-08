@@ -27,7 +27,7 @@ src/worker/
     village.js             hostname → slug resolution and cookie-domain logic (pure strings)
     dates.js               UTC storage / Europe-London display formatting (pure functions)
     ics.js                 RFC 5545 .ics builder for event downloads
-public/                    static assets: landing page, stylesheet, favicon
+public/                    static assets: landing page, stylesheet, img/ brand graphics (logo mark, OG image, hero banner, icons)
 schema.sql                 human-readable summary of the D1 schema (definitions live in migrations/)
 migrations/                numbered additive-only SQL migrations (wrangler d1 migrations)
 seed.sql                   idempotent Tideswell seed data (npm run db:seed)
