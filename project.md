@@ -32,7 +32,7 @@
 | 1 — Domain & landing page | 🟡 In progress | 2026-12-07 |
 | 2 — Data core (D1 schema) | ✅ Done | 2026-12-07 |
 | 3 — Auth & identity (magic links, sessions) | 🟡 In progress | 2026-12-08 |
-| 4 — Public village pages (categories, events calendar, feed summary) | ⬜ Not started | — |
+| 4 — Public village pages (categories, events calendar, feed summary) | 🟡 In progress | 2026-12-08 |
 | 5 — Self-serve management (feeds, templates, images) | ⬜ Not started | — |
 | 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | ⬜ Not started | — |
 | 7 — Polish & launch | ⬜ Not started | — |
@@ -74,14 +74,14 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done
 
 ## Phase 4 — Public village pages *(cost: $0)*
 
-- [ ] Migration `0003_village_features.sql`: `events`, `posts`, `group_pages`, `listings.kind` column
-- [ ] Dynamic rendering of `<slug>.villagehub.uk` from D1 (single Worker, pure hostname → slug resolver)
-- [ ] Category sections in owner-defined order (`categories.sort_order`)
-- [ ] Events calendar: server-rendered month grid + upcoming list; one-off events v1 (UTC stored, UK displayed); `.ics` download per event
-- [ ] "Latest from the village" summary block: owner/editor-pinned featured posts, timestamp order
-- [ ] Group template pages rendered from structured fields (about, meets, activities, contacts, how-to-join)
+- [x] Migration `0003_village_features.sql`: `events`, `posts`, `group_pages`, `listings.kind` column
+- [x] Dynamic rendering of `<slug>.villagehub.uk` from D1 (single Worker, pure hostname → slug resolver) — verified locally via the `*.localhost` convention (`npm run smoke:village`, 20/20); production wildcard custom domain is Phase 1 config
+- [x] Category sections in owner-defined order (`categories.sort_order`)
+- [x] Events calendar: server-rendered month grid + upcoming list; one-off events v1 (UTC stored, UK displayed); `.ics` download per event — smoke-tested incl. invalid-month redirect and missing-event 404
+- [x] "Latest from the village" summary block — v1 renders the chronological feed; featured-pin *ordering* arrives with the Phase 5 pinning UI (`posts.featured` column already exists)
+- [ ] Group template pages rendered from structured fields (about, meets, activities, contacts, how-to-join) — table + seed data exist; route rendering pending
 - [ ] Featured carousel (large pinned posts/images rotate)
-- [ ] 404 / "village not found" page with signup CTA
+- [ ] 404 / "village not found" page with signup CTA — page exists and is smoke-tested; signup CTA copy pending Phase 6 onboarding
 
 ## Phase 5 — Self-serve management *(cost: $0)*
 
@@ -124,3 +124,5 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done
 | 2026-12-08 | Posts/feed v1: text-only chronological feed; village summary via owner/editor `featured` pin — no comments/likes/reactions | Engagement metrics create moderation burden and ranking questions that contradict timestamp-order intent |
 | 2026-12-08 | Group pages use structured optional fields, not free-form HTML | Predictable rendering, easy moderation, no XSS surface; "link to existing website" reuses `listings.url` |
 | 2026-12-08 | Cloudflare exit discipline: DB/storage/email behind adapters, plain SQL schema, client-side image resize, proven export path | Leaving CF should be a weekend job, not a rescue mission — see EXIT_PLAN.md; any CF-only feature needs a Decision Log entry justifying lock-in |
+| 2026-12-08 | `assets.run_worker_first: ["/"]` in wrangler.jsonc so `/` reaches the Worker for hostname dispatch | Wrangler's asset-first routing serves `public/index.html` for `/` *without* invoking the script — village subdomains never rendered until this fix. Apex hosts still fall through to `ASSETS.fetch()` and get the static landing page. Config-only; no CF lock-in (any host can order its middleware similarly) |
+| 2026-12-08 | Local village testing uses the `*.localhost` convention + per-request DNS override in smoke tests | Browsers resolve every `<slug>.localhost` to loopback natively; Node on Windows does not (ENOTFOUND). `scripts/smoke-village.mjs` overrides DNS lookup per request instead of editing the hosts file — zero system config needed |

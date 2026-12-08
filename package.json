@@ -12,6 +12,8 @@
     "db:seed": "wrangler d1 execute village-hub-db --local --file=./seed.sql",
     "db:seed:remote": "wrangler d1 execute village-hub-db --remote --file=./seed.sql",
     "db:export": "wrangler d1 export village-hub-db --local --output=./exports/local-dump.sql",
+    "smoke:auth": "node scripts/smoke-auth.mjs",
+    "smoke:village": "node scripts/smoke-village.mjs",
     "exit:dry-run": "node scripts/exit-dry-run.mjs"
   },
   "devDependencies": {

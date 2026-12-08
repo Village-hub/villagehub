@@ -20,5 +20,10 @@
 --                    ('pending'|'approved'|'rejected'), created_at
 --   magic_links      id, email, token_hash (UNIQUE, SHA-256), expires_at, used_at, created_at;
 --                    index (email, created_at) — tokens single-use, stored hashed
---
--- Planned for Phase 4 (migration 0003): events, posts, group_pages, listings.kind.
+--   events         id, village_id FK CASCADE, title, description, location, starts_at (UTC),
+--                    ends_at (nullable), created_by_email, created_at; index (village_id, starts_at)
+--   posts          id, village_id FK CASCADE, author_email, body, featured 0/1, created_at;
+--                    index (village_id, created_at) — text-only chronological feed
+--   group_pages    id, village_id FK CASCADE, slug, title, about, meets, activities, contacts,
+--                    how_to_join, sort_order, UNIQUE (village_id, slug) — structured optional fields
+--   listings.kind  TEXT CHECK ('business'|'group') DEFAULT 'business' — Phase 5 signup-flow branching

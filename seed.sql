@@ -27,3 +27,30 @@ SELECT v.id, c.id, 'Walkers group example', 'Placeholder listing — replace wit
 FROM villages v JOIN categories c ON c.village_id = v.id AND c.slug = 'clubs'
 WHERE v.slug = 'tideswell'
   AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.village_id = v.id AND l.title = 'Walkers group example');
+
+-- Phase 4 sample content: events, feed posts and a group page for Tideswell.
+-- Dates are relative to "now" so the calendar always has something upcoming.
+
+INSERT INTO events (village_id, title, description, location, starts_at, ends_at, created_by_email)
+SELECT v.id, 'Village litter pick', 'Bring gloves and a bag — we provide the rest.', 'Village Hall car park',
+       datetime('now', '+3 days', 'start of day', '+10 hours'), NULL, ''
+FROM villages v WHERE v.slug = 'tideswell'
+  AND NOT EXISTS (SELECT 1 FROM events e WHERE e.village_id = v.id AND e.title = 'Village litter pick');
+
+INSERT INTO events (village_id, title, description, location, starts_at, ends_at, created_by_email)
+SELECT v.id, 'Coffee morning', 'Raise money for the village funds. Cake provided.', 'St Mary''s Church hall',
+       datetime('now', '+7 days', 'start of day', '+9 hours', '+30 minutes'), NULL, ''
+FROM villages v WHERE v.slug = 'tideswell'
+  AND NOT EXISTS (SELECT 1 FROM events e WHERE e.village_id = v.id AND e.title = 'Coffee morning');
+
+INSERT INTO posts (village_id, author_email, body, featured)
+SELECT v.id, '', 'Welcome to the Village Hub feed! Local news, notices and photos will appear here.', 1
+FROM villages v WHERE v.slug = 'tideswell'
+  AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.village_id = v.id AND p.featured = 1);
+
+INSERT INTO group_pages (village_id, slug, title, about, meets, activities, contacts, how_to_join, sort_order)
+SELECT v.id, 'parish-council', 'Tideswell Parish Council', 'The parish council for Tideswell and surrounding hamlets.',
+       'First Monday of the month, 7:30pm, Village Hall', 'Planning applications, community grants, village hall bookings',
+       'Clerk: clerk@tideswell.example.org', 'Attend a meeting or email the clerk', 1
+FROM villages v WHERE v.slug = 'tideswell'
+  AND NOT EXISTS (SELECT 1 FROM group_pages g WHERE g.village_id = v.id AND g.slug = 'parish-council');

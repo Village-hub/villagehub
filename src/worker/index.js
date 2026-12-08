@@ -3,11 +3,12 @@
  *
  * Routing note (Cloudflare default with static assets): files in ./public are
  * served automatically WITHOUT invoking this script; only requests that match
- * no asset reach here. Phase 4 will add village subdomain routing
+ * no asset reach here. Phase 4 adds village subdomain routing
  * (<slug>.villagehub.uk -> D1 lookup) on top of this.
  */
 import { handleRequestLink, handleVerify, handleLogout } from './routes/auth.js';
 import { handleManage } from './routes/manage.js';
+import { handleVillageHost } from './routes/village.js';
 
 export default {
   async fetch(request, env) {
@@ -24,6 +25,10 @@ export default {
     if (path.startsWith('/api/')) {
       return Response.json({ error: 'Not implemented yet' }, { status: 501 });
     }
+
+    // Phase 4: village subdomains (<slug>.villagehub.uk). Pure string logic — no CF APIs.
+    const villageResponse = await handleVillageHost(request, env);
+    if (villageResponse) return villageResponse;
 
     // Delegate everything else to the static assets in ./public.
     if (env.ASSETS) {

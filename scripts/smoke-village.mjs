@@ -1,0 +1,260 @@
+#!/usr/bin/env node
+/**
+ * Village subdomain smoke test (Phase 4). Requires a running dev server whose stdout is
+ * captured to dev-server.log (the console mail provider prints magic links there):
+ *
+ *   npx wrangler dev --ip 127.0.0.1 --port 8787 > dev-server.log 2>&1
+ *   npm run db:seed          (so tideswell + sample events exist)
+ *   node scripts/smoke-village.mjs
+ *
+ * Uses the *.localhost convention (lib/village.js). Browsers resolve every
+ * <slug>.localhost to loopback natively, but Node does not (ENOTFOUND on Windows),
+ * so village-host requests go through vfetch() below, which overrides DNS lookup
+ * per-request via node:http — no hosts-file edits needed.
+ */
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { request as nodeRequest } from 'node:http';
+import { execSync } from 'node:child_process';
+
+const BASE = process.env.BASE_URL || 'http://127.0.0.1:8787';
+const VILLAGE_HOST = process.env.VILLAGE_HOST || 'tideswell.localhost';
+const LOG = join(dirname(fileURLToPath(import.meta.url)), '..', 'dev-server.log');
+
+const base = new URL(BASE);
+const PORT = Number(base.port || (base.protocol === 'https:' ? 443 : 80));
+
+/**
+ * fetch-alike for village-subdomain hosts: resolves any hostname to loopback via a
+ * custom DNS lookup, so <slug>.localhost works without OS-level resolution.
+ * Returns { status, headers, text() } — enough for the checks below.
+ */
+function vfetch(pathname, { host = VILLAGE_HOST, method = 'GET', headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = nodeRequest(
+      {
+        hostname: host,
+        port: PORT,
+        path: pathname,
+        method,
+        headers,
+        // Node 24 calls custom lookups with all:true — must return an address array.
+        lookup: (_hostname, _options, callback) => callback(null, [{ address: '127.0.0.1', family: 4 }]),
+      },
+      (res) => {
+        const chunks = [];
+        res.setEncoding('utf8');
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () =>
+          resolve({ status: res.statusCode, headers: res.headers, text: async () => chunks.join('') }),
+        );
+      },
+    );
+    req.on('error', reject);
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
+let pass = 0;
+let fail = 0;
+function check(name, cond) {
+  if (cond) {
+    pass++;
+    console.log(`  PASS  ${name}`);
+  } else {
+    fail++;
+    console.error(`  FAIL  ${name}`);
+  }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// --- wait for the dev server to be ready -----------------------------------
+let up = false;
+for (let i = 0; i < 15 && !up; i++) {
+  try {
+    const res = await fetch(`${BASE}/`, { signal: AbortSignal.timeout(3000) });
+    if (res.status === 200) up = true;
+  } catch {
+    await sleep(2000);
+  }
+}
+if (!up) {
+  console.error(`Dev server not reachable at ${BASE}. Start it with:\n  npx wrangler dev --ip 127.0.0.1 --port 8787 > dev-server.log 2>&1`);
+  process.exit(1);
+}
+console.log(`Server ready at ${BASE}; village host: ${VILLAGE_HOST}`);
+
+// --- 0. deterministic state: clear previous smoke runs' memberships -----------
+// "First signer of an auto-moderated village becomes its owner" is stateful: once a
+// previous run claimed Tideswell, this run's fresh user correctly does NOT become
+// owner — which would fail the ownership check despite correct app behaviour. Wipe
+// only smoke-pattern users' membership rows first (SMOKE_RESET_MEMBERS=0 to keep).
+if (process.env.SMOKE_RESET_MEMBERS !== '0') {
+  const sqlFile = join(dirname(fileURLToPath(import.meta.url)), 'reset-smoke-members.sql');
+  try {
+    execSync(`npx wrangler d1 execute village-hub-db --local --file "${sqlFile}"`, { stdio: 'ignore' });
+    console.log('  ...   cleared smoke-test membership rows for a deterministic run');
+  } catch {
+    console.warn('  ...   WARNING: could not clear smoke memberships via wrangler; the ownership check may fail if a previous run already claimed Tideswell');
+  }
+}
+
+const logLen = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').length : 0);
+async function freshTokens(sinceLen) {
+  for (let i = 0; i < 5; i++) {
+    await sleep(700);
+    if (!existsSync(LOG)) continue;
+    const fresh = readFileSync(LOG, 'utf8').slice(sinceLen);
+    const tokens = [...fresh.matchAll(/verify\?token=([A-Za-z0-9_-]+)/g)].map((m) => m[1]);
+    if (tokens.length) return tokens.at(-1);
+  }
+  return null;
+}
+
+// --- 1. village subdomain renders the village page ----------------------------
+{
+  const res = await vfetch('/');
+  const html = await res.text();
+  check('village subdomain / renders 200 with village name', res.status === 200 && html.includes('Tideswell'));
+  check('village page links to events + submit', html.includes('/events') && html.includes('/submit'));
+}
+
+// --- 2. apex/localhost still serves the landing page --------------------------
+{
+  const res = await fetch(`${BASE}/`);
+  const html = await res.text();
+  check('apex host serves landing page (not a village)', res.status === 200 && html.includes('Every village deserves a hub'));
+}
+
+// --- 3. unknown village subdomain → friendly not-found ------------------------
+{
+  const res = await vfetch('/', { host: 'nowhere.localhost' });
+  const html = await res.text();
+  check('unknown village slug shows not-found page', res.status === 200 && html.includes('Village not found'));
+}
+
+// --- 4. events calendar + month navigation ----------------------------------
+{
+  const res = await vfetch('/events');
+  const html = await res.text();
+  check('/events renders calendar table', res.status === 200 && html.includes('<table'));
+  // seeded events are upcoming; at least one should appear somewhere in the next months
+  let foundEvent = false;
+  for (const delta of [0, 1, 2]) {
+    const d = new Date();
+    d.setMonth(d.getMonth() + delta);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const m = await vfetch(`/events?month=${key}`);
+    const mh = await m.text();
+    if (mh.includes('Litter pick') || mh.includes('Coffee morning')) { foundEvent = true; break; }
+  }
+  check('seeded events appear in the calendar', foundEvent);
+
+  const bad = await vfetch('/events?month=not-a-month');
+  check('invalid month param redirects to default (302)', bad.status === 302);
+}
+
+// --- 5. event detail + ICS download -----------------------------------------
+{
+  // find an event id from the calendar page links
+  const cal = await vfetch('/events');
+  const calHtml = await cal.text();
+  const idMatch = calHtml.match(/\/events\/(\d+)/);
+  check('calendar links to at least one event detail', Boolean(idMatch));
+  if (idMatch) {
+    const id = idMatch[1];
+    const det = await vfetch(`/events/${id}`);
+    const detHtml = await det.text();
+    check('event detail page renders with .ics link', det.status === 200 && detHtml.includes('/ics.ics'));
+
+    const ics = await vfetch(`/events/${id}/ics.ics`);
+    const icsText = await ics.text();
+    check('ICS download is a valid VCALENDAR', ics.status === 200 && icsText.includes('BEGIN:VCALENDAR') && icsText.includes('END:VCALENDAR'));
+
+    const missing = await vfetch('/events/999999');
+    check('missing event id → not-found page', missing.status === 200 && (await missing.text()).includes('Village not found'));
+  }
+}
+
+// --- 6. listing submission creates a pending listing ---------------------------
+{
+  const form = new URLSearchParams({ title: `Smoke test listing ${Date.now()}`, description: 'Added by smoke-village.mjs', url: '' });
+  const res = await vfetch('/submit', { method: 'POST', body: form.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  const html = await res.text();
+  check('POST /submit shows thank-you banner', res.status === 200 && html.includes('awaiting review'));
+
+  // pending listings must NOT appear on the public village page
+  const home = await vfetch('/');
+  const homeHtml = await home.text();
+  check('pending submission is not publicly visible', !homeHtml.includes('Smoke test listing'));
+}
+
+// --- 7. identity wiring: sign in on a village subdomain → auto-owner -----------
+{
+  const email = `smoke-village-${Date.now()}@example.org`;
+  const before = logLen();
+  await fetch(`${BASE}/api/auth/request-link`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  const token = await freshTokens(before);
+  check('magic link token captured for village sign-in', Boolean(token));
+  if (!token) {
+    console.error(`No token captured — is ${LOG} being written?`);
+    process.exit(1);
+  }
+
+  // verify on the apex host (as a real user would: sign in once, use everywhere)
+  const verifyRes = await fetch(`${BASE}/api/auth/verify?token=${encodeURIComponent(token)}`, { redirect: 'manual' });
+  const cookies = verifyRes.headers.getSetCookie?.() ?? [];
+  const session = cookies.map((c) => c.split(';')[0]).find((c) => c.startsWith('vh_session='));
+  check('verify sets session cookie', verifyRes.status === 302 && Boolean(session));
+
+  // the same session cookie must unlock /manage on the apex host...
+  const dash = await fetch(`${BASE}/manage`, { headers: { cookie: session } });
+  const dashHtml = await dash.text();
+  check('session unlocks /manage dashboard', dash.status === 200 && dashHtml.includes('Signed in as'));
+
+  // ...and the village page should greet the signed-in user (auto-owner wiring ran)
+  const villageHome = await vfetch('/', { headers: { cookie: session } });
+  const vh = await villageHome.text();
+  check('village page shows signed-in state', villageHome.status === 200 && vh.includes('Signed in as'));
+
+  // dashboard should now list the auto-moderated village (Tideswell is moderation_level='auto')
+  const dash2 = await fetch(`${BASE}/manage`, { headers: { cookie: session } });
+  const d2 = await dash2.text();
+  check('/manage lists Tideswell membership with owner role', d2.includes('Tideswell') && d2.includes('owner'));
+
+  // Idempotence: signing in again must not duplicate the ownership row.
+  // The app-level rate limit (60s per email, routes/auth.js) rejects an immediate
+  // second request-link with 429 — so wait out the cooldown before retrying.
+  // Set SMOKE_COOLDOWN_WAIT=0 to skip this check during fast iteration.
+  const cooldownWait = process.env.SMOKE_COOLDOWN_WAIT === '0' ? 0 : 61;
+  if (cooldownWait) {
+    console.log(`  ...   waiting ${cooldownWait}s out the request-link rate limit`);
+    await sleep(cooldownWait * 1000);
+  } else {
+    console.log('  ...   SMOKE_COOLDOWN_WAIT=0 — skipping repeat sign-in idempotence check');
+  }
+  if (cooldownWait) {
+    const before2 = logLen();
+    await fetch(`${BASE}/api/auth/request-link`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) });
+    const token2 = await freshTokens(before2);
+    check('second magic link issued after cooldown', Boolean(token2));
+    if (token2) {
+      await fetch(`${BASE}/api/auth/verify?token=${encodeURIComponent(token2)}`, { redirect: 'manual' });
+      const dash3 = await fetch(`${BASE}/manage`, { headers: { cookie: session } });
+      const d3 = await dash3.text();
+      // Count rendered "(owner)" role labels specifically — a bare /owner/g would
+      // also match the word "ownership" in the empty-state fallback text.
+      const ownerMentions = (d3.match(/\(owner\)/g) || []).length;
+      check('repeat sign-in does not duplicate ownership', ownerMentions <= 1);
+    }
+  }
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

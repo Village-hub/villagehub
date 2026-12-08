@@ -4,7 +4,12 @@
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./public",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    // Asset-first routing would serve public/index.html for "/" without invoking
+    // the Worker — breaking village subdomains (<slug>.villagehub.uk/). Running
+    // the Worker first for "/" lets it dispatch on hostname; apex hosts fall
+    // through to ASSETS.fetch() and still get the static landing page.
+    "run_worker_first": ["/"]
   },
   "d1_databases": [
     {

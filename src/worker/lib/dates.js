@@ -1,0 +1,127 @@
+/**
+ * Date/time helpers — pure functions, no CF-specific APIs (EXIT_PLAN.md rule 2).
+ *
+ * Storage convention (Decision Log 2026-12-08): events are stored UTC as
+ * 'YYYY-MM-DD HH:MM:SS' (SQLite datetime() format) and displayed in the
+ * Europe/London timezone. All display formatting goes through here so the
+ * Worker, smoke tests and any future host behave identically.
+ */
+
+const UK_TZ = 'Europe/London';
+
+/** Parse a stored UTC string ('YYYY-MM-DD HH:MM:SS') to epoch ms; NaN if invalid. */
+export function parseUtc(utc) {
+  const s = String(utc ?? '').trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!m) return NaN;
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0));
+}
+
+/** Epoch ms → 'YYYY-MM-DD HH:MM:SS' UTC string (same shape SQLite stores). */
+export function toUtcString(epochMs) {
+  const d = new Date(epochMs);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0, 19).replace('T', ' ');
+}
+
+/** Epoch ms → ICS stamp 'YYYYMMDDTHHMMSSZ'. */
+export function toIcsStampUtc(epochMs) {
+  const d = new Date(epochMs);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+/** Break an epoch ms into Europe/London calendar parts. */
+export function ukParts(epochMs) {
+  const d = new Date(epochMs);
+  if (Number.isNaN(d.getTime())) return null;
+  const fmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone: UK_TZ,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', weekday: 'short',
+  });
+  const parts = {};
+  for (const p of fmt.formatToParts(d)) parts[p.type] = p.value;
+  return {
+    year: +parts.year,
+    month: +parts.month,          // 1-12
+    day: +parts.day,
+    hour: +parts.hour % 24,      // en-GB can render '24' at midnight
+    minute: +parts.minute,
+    weekday: parts.weekday,       // e.g. 'Sat'
+  };
+}
+
+/** 'YYYY-MM' key (UK-local) for an epoch ms — used by the events calendar. */
+export function ukMonthKey(epochMs) {
+  const p = ukParts(epochMs);
+  return p ? `${p.year}-${String(p.month).padStart(2, '0')}` : '';
+}
+
+/** Validate a 'YYYY-MM' query param; returns {year, month} or null. */
+export function parseMonthKey(key) {
+  const m = String(key ?? '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return null;
+  const month = +m[2];
+  if (month < 1 || month > 12) return null;
+  return { year: +m[1], month };
+}
+
+/** Shift a 'YYYY-MM' key by ±n months (handles year rollover). */
+export function shiftMonthKey(key, delta) {
+  const p = parseMonthKey(key);
+  if (!p) return key;
+  const d = new Date(Date.UTC(p.year, p.month - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Days in a month (month is 1-12). */
+export function daysInMonth(year, month) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/**
+ * Monday-first month grid for the events calendar.
+ * Returns an array of weeks; each week is 7 cells: { day } or null (padding).
+ */
+export function monthGrid(year, month) {
+  const first = new Date(Date.UTC(year, month - 1, 1));
+  const weekday = first.getUTCDay();               // 0=Sun..6=Sat
+  const leading = (weekday + 6) % 7;               // Monday-first offset
+  const total = daysInMonth(year, month);
+  const cells = [];
+  for (let i = 0; i < leading; i++) cells.push(null);
+  for (let day = 1; day <= total; day++) cells.push({ day });
+  while (cells.length % 7 !== 0) cells.push(null);
+  const weeks = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+const DATE_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: UK_TZ, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+});
+const TIME_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: UK_TZ, hour: 'numeric', minute: '2-digit', hour12: false,
+});
+
+/** Human display strings for event times, always in UK local time. */
+export function formatUkDate(utc) {
+  const ms = parseUtc(utc);
+  return Number.isNaN(ms) ? '' : DATE_FMT.format(new Date(ms));
+}
+export function formatUkTime(utc) {
+  const ms = parseUtc(utc);
+  return Number.isNaN(ms) ? '' : TIME_FMT.format(new Date(ms));
+}
+/** 'Sat 14 Feb 2026, 19:30' — date + time in one string. */
+export function formatUkDateTime(utc) {
+  const d = formatUkDate(utc);
+  const t = formatUkTime(utc);
+  return d && t ? `${d}, ${t}` : d || t;
+}
+
+/** Current 'YYYY-MM' (UK-local) — default month for the calendar. */
+export function currentUkMonthKey() {
+  return ukMonthKey(Date.now());
+}

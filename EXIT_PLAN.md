@@ -39,4 +39,5 @@
 
 - Growing reliance on CF-only bindings (KV / DO / Queues / Images / AI) — forbidden by rules 1–2 without a logged exception.
 - Email deliverability reputation tied to one provider — keep the adapter swappable and monitor bounces.
-- Subdomain routing assumptions — `resolveVillage()` must stay a pure hostname→slug function with no CF-specific request properties (Phase 4).
+- Subdomain routing assumptions — `slugFromHostname()` (lib/village.js) must stay a pure hostname→slug function with no CF-specific request properties (Phase 4).
+- Asset-first routing — Wrangler serves `public/` assets *before* the Worker runs; `run_worker_first: ["/"]` in wrangler.jsonc keeps `/` reaching the hostname dispatcher. Any new asset-backed path that needs Worker logic must be added there or it will silently bypass the app.
