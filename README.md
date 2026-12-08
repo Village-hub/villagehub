@@ -31,6 +31,7 @@ public/                    static assets: landing page, stylesheet, img/ brand g
 schema.sql                 human-readable summary of the D1 schema (definitions live in migrations/)
 migrations/                numbered additive-only SQL migrations (wrangler d1 migrations)
 seed.sql                   idempotent Tideswell seed data (npm run db:seed)
+docs/                      brand asset inventory, processing record and regeneration prompts (brand-assets.md)
 scripts/
   smoke-auth.mjs           magic-link auth flow checks against a running dev server
   smoke-village.mjs        village routing, calendar + ICS, submissions, owner wiring
