@@ -105,6 +105,6 @@ function errorResponse(request, status, message) {
       title: 'Sign-in problem',
       body: `<h1>Couldn't sign you in</h1><div class="banner err">${escapeHtml(message)}</div><p><a href="/manage">Back to sign in</a></p>`,
     }),
-    { status, headers: { 'Content-Type': 'application/html; charset=utf-8' } },
+    { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
   );
 }

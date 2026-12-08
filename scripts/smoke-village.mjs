@@ -119,6 +119,9 @@ async function freshTokens(sinceLen) {
   const html = await res.text();
   check('village subdomain / renders 200 with village name', res.status === 200 && html.includes('Tideswell'));
   check('village page links to events + submit', html.includes('/events') && html.includes('/submit'));
+  // Regression: a non-standard Content-Type (e.g. application/html) makes browsers
+  // DOWNLOAD the page instead of rendering it — curl/body checks alone won't catch that.
+  check('HTML pages served as text/html (browsers render, not download)', (res.headers['content-type'] || '').startsWith('text/html'));
 }
 
 // --- 2. apex/localhost still serves the landing page --------------------------
