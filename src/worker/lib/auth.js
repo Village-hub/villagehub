@@ -1,0 +1,158 @@
+/**
+ * Magic-link tokens + stateless HMAC session cookies (Phase 3).
+ *
+ * Uses only Web Crypto (crypto.subtle / crypto.getRandomValues) — no CF-specific
+ * APIs, so this module works unchanged on any host providing global Web Crypto
+ * (Node >= 18 has it). See EXIT_PLAN.md rules 2 & 4.
+ */
+import { getFirst, run } from './db.js';
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+export const SESSION_COOKIE = 'vh_session';
+export const MAGIC_LINK_TTL_MINUTES = 15;
+const DEFAULT_SESSION_TTL_DAYS = 30;
+
+/* ---------- encoding helpers ---------- */
+
+function toHex(bytes) {
+  let hex = '';
+  for (const b of bytes) hex += b.toString(16).padStart(2, '0');
+  return hex;
+}
+
+function bytesToB64Url(bytes) {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function b64UrlToBytes(s) {
+  const b64 = s.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+/* ---------- magic links ---------- */
+
+export async function sha256Hex(text) {
+  return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text))));
+}
+
+/** Generate a fresh 256-bit random token, store its hash in D1, return the raw token. */
+export async function createMagicLinkToken(env, email) {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const token = bytesToB64Url(bytes);
+  await run(
+    env,
+    `INSERT INTO magic_links (email, token_hash, expires_at) VALUES (?, ?, datetime('now', ?))`,
+    [email, await sha256Hex(token), `+${MAGIC_LINK_TTL_MINUTES} minutes`],
+  );
+  return token;
+}
+
+/**
+ * Consume a magic-link token — atomically single-use.
+ * Returns the email on success, or null if invalid / expired / already used.
+ */
+export async function consumeMagicLinkToken(env, token) {
+  const hash = await sha256Hex(token);
+  const res = await run(
+    env,
+    `UPDATE magic_links SET used_at = datetime('now')
+      WHERE token_hash = ? AND used_at IS NULL AND expires_at >= datetime('now')`,
+    [hash],
+  );
+  const changes = res?.meta?.changes ?? res?.changes ?? 0;
+  if (!changes) return null;
+  const row = await getFirst(env, `SELECT email FROM magic_links WHERE token_hash = ?`, [hash]);
+  return row?.email ?? null;
+}
+
+/* ---------- sessions (stateless HMAC cookies) ---------- */
+
+async function importHmacKey(secret) {
+  return crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify'],
+  );
+}
+
+function requireSecret(env) {
+  if (!env.SESSION_SECRET) {
+    throw new Error(
+      'SESSION_SECRET is not set — add it to .dev.vars locally, or run `wrangler secret put SESSION_SECRET` in production',
+    );
+  }
+  return env.SESSION_SECRET;
+}
+
+/** Sign a session value: base64url(JSON{email,exp}).hexHMAC. Returns {value, maxAgeSeconds}. */
+export async function createSession(env, email) {
+  const ttlDays = Number(env.SESSION_TTL_DAYS || DEFAULT_SESSION_TTL_DAYS);
+  const exp = Math.floor(Date.now() / 1000) + ttlDays * 86400;
+  const payload = bytesToB64Url(encoder.encode(JSON.stringify({ email, exp })));
+  const key = await importHmacKey(requireSecret(env));
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(payload)));
+  return { value: `${payload}.${toHex(sig)}`, maxAgeSeconds: ttlDays * 86400 };
+}
+
+function timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** Verify a session cookie value. Returns the email, or null if invalid/expired/tampered. */
+export async function verifySession(env, value) {
+  try {
+    if (!value) return null;
+    const dot = value.lastIndexOf('.');
+    if (dot < 1 || dot === value.length - 1) return null;
+    const payload = value.slice(0, dot);
+    const sigHex = value.slice(dot + 1);
+    const key = await importHmacKey(requireSecret(env));
+    const expected = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(payload)));
+    if (!timingSafeEqual(toHex(expected), sigHex)) return null;
+    const data = JSON.parse(decoder.decode(b64UrlToBytes(payload)));
+    if (typeof data?.email !== 'string' || typeof data?.exp !== 'number') return null;
+    if (data.exp * 1000 <= Date.now()) return null;
+    return data.email;
+  } catch {
+    return null;
+  }
+}
+
+/* ---------- cookies ---------- */
+
+export function parseCookies(header) {
+  const out = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx < 0) continue;
+    const name = part.slice(0, idx).trim();
+    if (name) out[name] = decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return out;
+}
+
+export function sessionCookie(name, value, { maxAgeSeconds, secure }) {
+  const parts = [`${name}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSeconds}`];
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}
+
+export function clearedSessionCookie(name, secure) {
+  const parts = [`${name}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0', 'Expires=Thu, 01 Jan 1970 00:00:00 GMT'];
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}

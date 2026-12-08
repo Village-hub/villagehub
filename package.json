@@ -10,7 +10,9 @@
     "db:migrate:local": "wrangler d1 migrations apply village-hub-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply village-hub-db --remote",
     "db:seed": "wrangler d1 execute village-hub-db --local --file=./seed.sql",
-    "db:seed:remote": "wrangler d1 execute village-hub-db --remote --file=./seed.sql"
+    "db:seed:remote": "wrangler d1 execute village-hub-db --remote --file=./seed.sql",
+    "db:export": "wrangler d1 export village-hub-db --local --output=./exports/local-dump.sql",
+    "exit:dry-run": "node scripts/exit-dry-run.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

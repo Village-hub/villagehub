@@ -5,6 +5,7 @@ Thanks for helping build a free, community-owned platform for villages. 🏡
 ## Ground rules
 
 - **Cost-first:** prefer solutions that stay within Cloudflare's free tier ($0/month). If something costs money, say so in your PR and explain why.
+- **Exit-safe:** keep CF-specific code behind adapters (`src/worker/lib/`). See [EXIT_PLAN.md](./EXIT_PLAN.md) — any new CF-only feature needs a Decision Log entry justifying lock-in before it ships.
 - **Keep it simple:** server-rendered HTML from the Worker, minimal dependencies. A village committee volunteer should be able to read this codebase.
 - **License:** by contributing you agree your contributions are licensed under AGPL-3.0-only, the project license.
 
@@ -23,8 +24,8 @@ npm install
 npm run dev      # wrangler dev — local Worker at http://localhost:8787
 ```
 
-- Secrets for local dev go in `.dev.vars` (gitignored). Never commit secrets.
-- Database changes go through `schema.sql` + D1 migrations, not manual edits.
+- Secrets for local dev go in `.dev.vars` (gitignored) — copy `.dev.vars.example` to start. Never commit secrets.
+- Database changes go through versioned D1 migrations in `migrations/` (`npm run db:migrate:local`), never manual edits. `schema.sql` is a human-readable summary only.
 
 ## Pull requests
 
