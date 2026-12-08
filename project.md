@@ -2,7 +2,7 @@
 
 **villagehub.uk** — an open source community hub where villages get their own subdomain page (e.g. `tideswell.villagehub.uk`) linking to Facebook groups, community groups, clubs, pubs and restaurants. Self-serve: businesses and groups manage their own listings through a management section; everyone else just sees the site.
 
-**First village:** Tideswell (`tideswell.villagehub.uk`). New villages self-register and are approved by the platform owner before a subdomain is created.
+**First village:** Tideswell (`tideswell.villagehub.uk`). New villages self-register and are approved by a **Site Owner** (see Roles & permissions below) before a subdomain is created.
 
 ---
 
@@ -12,6 +12,36 @@
 2. **Open source (AGPL-3.0).** The repo is public on GitHub so community members can contribute. Phases below are written as tickable checkboxes — claim one by opening a PR that ticks it. See [CONTRIBUTING.md](./CONTRIBUTING.md).
 3. **Community-owned.** AGPL means no one can take the platform proprietary by hosting a modified copy without open-sourcing it. Villages own their content; the platform stays free at the point of use.
 4. **No framework bloat.** Server-rendered HTML from a single Worker keeps CPU, cost and contributor onboarding minimal.
+
+## Roles & permissions *(design settled 2026-12-08; implementation lands with Phases 5–6)*
+
+Four roles across two scopes. **Global** roles apply platform-wide; **per-village** roles apply to one village subdomain only. Privileged roles are always granted by an approval from the right authority, so "change role later" is safe by construction — nobody can self-elevate. The schema already half-supports this: `village_members.role` exists (`owner` | `editor`) and `village_requests` (the new-village approval queue) was created in Phase 2 but has no route yet.
+
+| Role | Scope | How granted | Can do |
+|---|---|---|---|
+| **Site Owner** | Global (platform) | Bootstrap: `SITE_OWNER_EMAILS` env allowlist checked at sign-in; afterwards existing Site Owners add more via the admin block on `/manage` | Approve/reject new-village requests (`village_requests`) — approval creates the village and makes the requester its Village Owner; manage Site Owners; implicit authority over everything else |
+| **Village Owner** | Per village | Three paths: auto-owner wiring (first signer of an `auto`-moderated village — already built), Site Owner approval of a village request, or an existing owner of that village granting it | Add co-owners for their village; approve/reject listing applications (`listings.status`) respecting the village's `moderation_level`; set moderation level (settings page) |
+| **Site User** | Global (default) | Any verified magic-link signer gets a `users` row — no request needed | See and interact with every village: submit listing applications, post to feeds, etc. as phases land |
+| **Business/group owner** | Emergent — not a stored role | Identity = owning listing applications across villages (`listings.owner_user_id`, via the Phase 5 claim flow) | Apply to be listed in any village; each village's owners approve independently, so a club spanning three villages appears in all three |
+
+The schema's existing `village_members.role` values are `'owner'` and `'editor'`; this design maps Village Owner → `'owner'`. The `'editor'` tier (pinning rights, Phase 5) keeps its per-village scope — granting rules land with member management.
+
+### Approval matrix
+
+| Action | Requested by | Approved by | Storage |
+|---|---|---|---|
+| New village / subdomain | Anyone (public form — Phase 6) | **Site Owner** (admin block on `/manage` — Phase 5) | `village_requests` (table exists; first consumer is the admin queue) |
+| Business/group listing in a village | Applicant (`/submit`) | **Village Owner(s)** of that village, per `moderation_level` | `listings.status` pending → published/rejected |
+| New Village Owner for village X | Existing owner of X | Self-service grant — v1 only to emails that already have a `users` row (invitee must have signed in once) | `village_members.role = 'owner'` |
+| New Site Owner | Existing Site Owner | Self-service via the admin block | `users.is_site_owner` flag (migration `0004_roles.sql`) |
+
+### Role request at signup / update later
+
+Magic-link auth collects only an email address, so role intent is captured **after** first sign-in by a "What best describes you?" onboarding block on `/manage` (Phase 6): *resident* (nothing to do) · *I'd like to start a village* (creates a `village_requests` row → Site Owner approval queue) · *I run a business or group* (points at the claim-or-create listing flow). The same page lets people update their answer later; privileged roles always require approval by the right authority.
+
+### Cross-village businesses & groups
+
+A club that spans multiple villages appears in each of them as **one listing row per village**, linked by `listings.owner_user_id` (migration `0004_roles.sql`, additive only), each approved independently by that village's owners. This satisfies "appears in all its villages" with no new tables and reuses the existing moderation flow. The normalised alternative — a single `entities` source of truth plus an `entity_villages` join so business details aren't duplicated per village — is recorded as an optional Phase 6+ evolution; revisit if duplication becomes a real problem at scale (see Decision Log).
 
 ## Stack (all Cloudflare free tier)
 
@@ -38,6 +68,8 @@
 | 7 — Polish & launch | ⬜ Not started | — |
 
 Status legend: ⬜ not started · 🟡 in progress · ✅ done
+
+Roles & governance work spans Phases 5–6 rather than forming its own phase — the design lives in the "Roles & permissions" section above.
 
 ---
 
@@ -67,15 +99,15 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done
 - [x] Magic-link login behind a `mail.js` provider adapter (dev: console; prod: Resend free tier or SMTP — decision pending)
 - [x] Stateless HMAC signed-cookie sessions (`auth.js`, secret from env — no CF-specific session APIs) + logout
 - [x] `/manage` gated by auth: login page + signed-in dashboard skeleton
-- [ ] Village-owner approval flow for new subdomain requests (`village_requests`) — deferred to Phase 4 (needs village_members wiring first)
-- [ ] Village owner settings page: choose moderation level per village — deferred to Phase 4/5
+- [ ] New-village request approval flow (`village_requests`) — deferred to Phase 5 (Site Owner admin queue; see Roles & permissions)
+- [ ] Village Owner settings page: choose moderation level per village — deferred to Phase 5 (self-serve management)
 - [x] Exit path proven: `npm run db:export` + `npm run exit:dry-run` (D1 export → plain SQLite restore, see EXIT_PLAN.md) — verified 2026-12-08: 9 tables restored, tideswell queryable
-- [x] Smoke test: `node scripts/smoke-auth.mjs` — 14/14 checks pass against local dev server (login flow, cooldown, single-use tokens, tamper rejection, logout)
+- [x] Smoke test: `node scripts/smoke-auth.mjs` — 15/15 checks pass against local dev server (login flow, cooldown, single-use tokens, tamper rejection, logout, HTML responses carry a `text/html` content type)
 
 ## Phase 4 — Public village pages *(cost: $0)*
 
 - [x] Migration `0003_village_features.sql`: `events`, `posts`, `group_pages`, `listings.kind` column
-- [x] Dynamic rendering of `<slug>.villagehub.uk` from D1 (single Worker, pure hostname → slug resolver) — verified locally via the `*.localhost` convention (`npm run smoke:village`, 20/20); production wildcard custom domain is Phase 1 config
+- [x] Dynamic rendering of `<slug>.villagehub.uk` from D1 (single Worker, pure hostname → slug resolver) — verified locally via the `*.localhost` convention (`npm run smoke:village`, 21/21 incl. HTML content-type regression checks); production wildcard custom domain is Phase 1 config
 - [x] Category sections in owner-defined order (`categories.sort_order`)
 - [x] Events calendar: server-rendered month grid + upcoming list; one-off events v1 (UTC stored, UK displayed); `.ics` download per event — smoke-tested incl. invalid-month redirect and missing-event 404
 - [x] "Latest from the village" summary block — v1 renders the chronological feed; featured-pin *ordering* arrives with the Phase 5 pinning UI (`posts.featured` column already exists)
@@ -91,10 +123,16 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done
 - [ ] Image upload with client-side Canvas resize → R2 via `storage.js` adapter; server validates dimensions/size
 - [ ] Moderation queue UI respecting each village's chosen level (`auto` publishes instantly; others route through owner approval); signup copy adapts per-village so businesses aren't surprised by delays
 - [ ] Owner/editor pinning of posts for the village summary block
+- [ ] Migration `0004_roles.sql` (additive only): `users.is_site_owner`, `listings.owner_user_id` (+ index), optional `village_requests.reviewed_by/reviewed_at` audit columns — see Roles & permissions
+- [ ] Site Owner bootstrap: `SITE_OWNER_EMAILS` env allowlist checked at sign-in sets `users.is_site_owner`; portable, survives DB resets, no chicken-and-egg seeding (Decision Log 2026-12-08)
+- [ ] Admin block on `/manage` for Site Owners: village_requests approval queue (approve → create village + grant requester Village Owner; reject) and add/remove Site Owners by email
+- [ ] Village Owner member management: owners can grant `village_members.role = 'owner'` (co-owners) within their own village — v1 grants only to emails that already have a `users` row (invitee must have signed in once); invite flow for unknown emails is a later refinement
 
 ## Phase 6 — Onboarding & growth *(cost: $0)*
 
-- [ ] New village request form + owner approval queue UI
+- [ ] Public new-village request form (creates `village_requests` rows; approved via the Site Owner admin block built in Phase 5 — see Roles & permissions)
+- [ ] "What best describes you?" onboarding block on `/manage` after first sign-in: resident / would like to start a village (→ village request) / runs a business or group (→ claim-or-create listing flow); updatable later from the same page — see Roles & permissions
+- [ ] Optional evolution if per-village duplication of business details becomes a problem: normalised `entities` + `entity_villages` tables giving one source of truth across villages (see Roles & permissions)
 - [ ] SEO/OG meta per village, sitemap, favicon
 - [ ] RSS/Atom feed per village + events `.ics` subscription link
 - [ ] Search: LIKE-based filters first (portable); SQLite FTS5 only if needed later
@@ -126,3 +164,6 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done
 | 2026-12-08 | Cloudflare exit discipline: DB/storage/email behind adapters, plain SQL schema, client-side image resize, proven export path | Leaving CF should be a weekend job, not a rescue mission — see EXIT_PLAN.md; any CF-only feature needs a Decision Log entry justifying lock-in |
 | 2026-12-08 | `assets.run_worker_first: ["/"]` in wrangler.jsonc so `/` reaches the Worker for hostname dispatch | Wrangler's asset-first routing serves `public/index.html` for `/` *without* invoking the script — village subdomains never rendered until this fix. Apex hosts still fall through to `ASSETS.fetch()` and get the static landing page. Config-only; no CF lock-in (any host can order its middleware similarly) |
 | 2026-12-08 | Local village testing uses the `*.localhost` convention + per-request DNS override in smoke tests | Browsers resolve every `<slug>.localhost` to loopback natively; Node on Windows does not (ENOTFOUND). `scripts/smoke-village.mjs` overrides DNS lookup per request instead of editing the hosts file — zero system config needed |
+| 2026-12-08 | Role model: two scopes — global Site Owner (`users.is_site_owner`) and per-village Village Owner (`village_members.role='owner'`); Business/group owner is an emergent identity via `listings.owner_user_id`, not a stored role; Site User = any verified signer | Maps onto the existing schema with additive-only changes; privileged roles always require approval by the right authority, so self-elevation is impossible by construction. See Roles & permissions section |
+| 2026-12-08 | First Site Owner bootstrapped via `SITE_OWNER_EMAILS` env allowlist checked at sign-in (not a DB seed or first-signer-wins) | Portable (plain env var, no CF-specific APIs), survives local/remote DB resets, and avoids the chicken-and-egg problem of who appoints the first owner. Alternative considered: separate `site_owners(user_id, added_by)` audit table — revisit if an accountability trail becomes valuable |
+| 2026-12-08 | Cross-village businesses/groups appear as one listing row per village linked by `listings.owner_user_id`; normalised `entities` + `entity_villages` deferred as an optional Phase 6+ evolution | Satisfies "a club spanning three villages appears in all three" with no new tables and reuses the existing moderation flow; avoids a large schema/UI change before self-serve exists. Trade-off accepted: business details duplicate per village row until (if) the entities table lands |

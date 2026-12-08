@@ -4,11 +4,53 @@ Village hub for community pages and sharing — every village gets its own subdo
 
 Host: https://dash.cloudflare.com/
 
+## How the site is built
+
+A **single Cloudflare Worker** serves everything — no framework, no client-side JavaScript bundle. Village pages are server-rendered HTML strings assembled in `src/worker/lib/html.js`; routing is plain string logic on the request hostname (no CF-specific APIs), so the whole app would run unchanged on any host that can serve JavaScript and speak SQL (see [EXIT_PLAN.md](./EXIT_PLAN.md)).
+
+**Request flow:** browser → Worker `fetch` handler (`src/worker/index.js`) → path match for auth API routes (`/api/auth/*`) and `/manage` → village-subdomain dispatch (`<slug>.villagehub.uk` resolved from the hostname, data loaded from D1) → everything else falls through to the static assets in `public/`. State lives in Cloudflare D1 (SQLite, binding `DB`); sessions are stateless HMAC-signed cookies; magic-link tokens are stored hashed and single-use.
+
+### File layout
+
+```
+src/worker/
+  index.js                 entry point: path routing, village-host dispatch, asset fallback
+  routes/
+    auth.js                magic-link request / verify / logout endpoints
+    manage.js              /manage — gated dashboard (login page + membership list)
+    village.js             <slug>.villagehub.uk village page renderer
+  lib/
+    db.js                  D1 access seam — every query goes through here (EXIT_PLAN rule 1)
+    auth.js                magic-link tokens, HMAC session cookies, identity wiring
+    mail.js                email provider adapter (console in dev; Resend in prod)
+    html.js                page shell + escaping helpers for server-rendered HTML
+    village.js             hostname → slug resolution and cookie-domain logic (pure strings)
+    dates.js               UTC storage / Europe-London display formatting (pure functions)
+    ics.js                 RFC 5545 .ics builder for event downloads
+public/                    static assets: landing page, stylesheet, favicon
+schema.sql                 human-readable summary of the D1 schema (definitions live in migrations/)
+migrations/                numbered additive-only SQL migrations (wrangler d1 migrations)
+seed.sql                   idempotent Tideswell seed data (npm run db:seed)
+scripts/
+  smoke-auth.mjs           magic-link auth flow checks against a running dev server
+  smoke-village.mjs        village routing, calendar + ICS, submissions, owner wiring
+  exit-dry-run.mjs         proves D1 export → plain SQLite restore (EXIT_PLAN.md)
+  reset-smoke-members.sql  deterministic state reset for smoke runs
+wrangler.jsonc             Worker config: bindings, routes, assets.run_worker_first
+.dev.vars.example          local secrets template — copy to .dev.vars (never committed)
+```
+
+**Conventions:** migrations are additive only; every user-facing flow gets a check in the smoke scripts; hostname/date logic stays pure so it behaves identically under wrangler dev and any future host. The phase plan, Decision Log and roles design live in [project.md](./project.md); contribution rules in [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+## Roles & permissions *(planned — Phases 5–6)*
+
+Four roles across two scopes, designed in [project.md](./project.md) ("Roles & permissions"): **Site Owner** (global platform admin — bootstrapped via a `SITE_OWNER_EMAILS` allowlist, approves new-village requests, can add other Site Owners), **Village Owner** (per village — approves listing applications for their village and can grant co-owners), **Site User** (any signed-in visitor — sees and interacts with every village) and an emergent **business/group owner** identity (`listings.owner_user_id`) that lets one organisation apply to appear in multiple villages. Nothing is implemented yet; the design section records the approval matrix, bootstrap mechanism and migration plan.
+
 ## Local development
 
 Requires Node ≥ 18 (global Web Crypto) — develop on wrangler 4.x (`npm install`).
 
-1. **Secrets:** copy `.dev.vars.example` → `.dev.vars` and set `SESSION_SECRET` to any random string.
+1. **Secrets:** copy `.dev.vars.example` → `.dev.vars` and set `SESSION_SECRET` to any random string. (A planned `SITE_OWNER_EMAILS` allowlist variable — Site Owner bootstrap, Phase 5 — will be added here once implemented; see Roles & permissions above.)
 2. **Database:** `npm run db:migrate:local`, then `npm run db:seed` (seeds Tideswell + sample events/posts/group page; idempotent, safe to re-run).
 3. **Run:** `npx wrangler dev --ip 127.0.0.1 --port 8787 > dev-server.log 2>&1`
 
