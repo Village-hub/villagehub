@@ -13,6 +13,10 @@ exports/
 
 # Local dev server log capture
 dev-server.log
+dev-server.err.log
+
+# Smoke-run output captured at repo root (npm run smoke:* > roles-run.log etc.)
+roles-run.log
 
 # Environment & secrets — never commit
 *.env

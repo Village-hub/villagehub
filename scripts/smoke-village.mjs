@@ -101,12 +101,22 @@ if (process.env.SMOKE_RESET_MEMBERS !== '0') {
   }
 }
 
-const logLen = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').length : 0);
+// Encoding-aware log read: Windows PowerShell 5.1 redirects stdout as UTF-16LE *with BOM*; reading
+// those bytes as utf8 yields NUL-interleaved text in which the token regex never matches. Detect the
+// BOM and decode accordingly so scraping works under either redirection style.
+function readLog() {
+  if (!existsSync(LOG)) return '';
+  const buf = readFileSync(LOG);
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.toString('utf16le').slice(1); // drop BOM char
+  return buf.toString('utf8');
+}
+
+const logLen = () => readLog().length;
 async function freshTokens(sinceLen) {
   for (let i = 0; i < 5; i++) {
     await sleep(700);
     if (!existsSync(LOG)) continue;
-    const fresh = readFileSync(LOG, 'utf8').slice(sinceLen);
+    const fresh = readLog().slice(sinceLen);
     const tokens = [...fresh.matchAll(/verify\?token=([A-Za-z0-9_-]+)/g)].map((m) => m[1]);
     if (tokens.length) return tokens.at(-1);
   }
@@ -181,17 +191,18 @@ async function freshTokens(sinceLen) {
   }
 }
 
-// --- 6. listing submission creates a pending listing ---------------------------
+// --- 6. /submit respects moderation_level (Tideswell is 'auto') ----------------
 {
   const form = new URLSearchParams({ title: `Smoke test listing ${Date.now()}`, description: 'Added by smoke-village.mjs', url: '' });
   const res = await vfetch('/submit', { method: 'POST', body: form.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
   const html = await res.text();
-  check('POST /submit shows thank-you banner', res.status === 200 && html.includes('awaiting review'));
+  check('POST /submit shows thank-you banner', res.status === 200 && html.includes('Thank you'));
 
-  // pending listings must NOT appear on the public village page
+  // Tideswell is moderation_level='auto' → submissions publish instantly (Phase 5 promise kept).
+  // The moderated-queue path (pending → approve/reject) is covered by smoke-listings.mjs.
   const home = await vfetch('/');
   const homeHtml = await home.text();
-  check('pending submission is not publicly visible', !homeHtml.includes('Smoke test listing'));
+  check("submission to an 'auto' village appears immediately", homeHtml.includes('Smoke test listing'));
 }
 
 // --- 7. identity wiring: sign in on a village subdomain → auto-owner -----------

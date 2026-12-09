@@ -61,9 +61,9 @@ A club that spans multiple villages appears in each of them as **one listing row
 | 0 — Repo & tooling foundation | ✅ Done | 2026-12-07 |
 | 1 — Domain & landing page | 🟡 In progress | 2026-12-07 |
 | 2 — Data core (D1 schema) | ✅ Done | 2026-12-07 |
-| 3 — Auth & identity (magic links, sessions) | 🟡 In progress | 2026-12-08 |
+| 3 — Auth & identity (magic links, sessions) | 🟡 In progress | 2026-12-09 |
 | 4 — Public village pages (categories, events calendar, feed summary) | 🟡 In progress | 2026-12-08 |
-| 5 — Self-serve management (feeds, templates, images) | 🟡 In progress | 2026-12-08 |
+| 5 — Self-serve management (feeds, templates, images) | 🟡 In progress | 2026-12-09 |
 | 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | ⬜ Not started | — |
 | 7 — Polish & launch | ⬜ Not started | — |
 
@@ -100,7 +100,7 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 - [x] Stateless HMAC signed-cookie sessions (`auth.js`, secret from env — no CF-specific session APIs) + logout
 - [x] `/manage` gated by auth: login page + signed-in dashboard skeleton
 - [ ] New-village request approval flow (`village_requests`) — deferred to Phase 5 (Site Owner admin queue; see Roles & permissions)
-- [ ] Village Owner settings page: choose moderation level per village — deferred to Phase 5 (self-serve management)
+- [x] Village Owner settings page: choose moderation level per village — landed with the listing-moderation slice: per-owned-village "Village management" card on `/manage` (POST `/api/manage/villages/:slug/settings`, validated against the schema CHECK values)
 - [x] Exit path proven: `npm run db:export` + `npm run exit:dry-run` (D1 export → plain SQLite restore, see EXIT_PLAN.md) — verified 2026-12-08: 9 tables restored, tideswell queryable
 - [x] Smoke test: `node scripts/smoke-auth.mjs` — 15/15 checks pass against local dev server (login flow, cooldown, single-use tokens, tamper rejection, logout, HTML responses carry a `text/html` content type)
 
@@ -121,7 +121,7 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 - [ ] Business feed posting UI — chronological, text-first v1 (no comments/likes/reactions by design)
 - [ ] Group template editor (structured optional fields) + "link to existing website" alternative
 - [ ] Image upload with client-side Canvas resize → R2 via `storage.js` adapter; server validates dimensions/size
-- [ ] Moderation queue UI respecting each village's chosen level (`auto` publishes instantly; others route through owner approval); signup copy adapts per-village so businesses aren't surprised by delays
+- [x] Moderation queue UI respecting each village's chosen level — `/submit` is now level-aware (`auto` publishes instantly, others stay pending for the owner), signed-in submitters are stamped as `listings.owner_user_id`, and the `/manage` "Village management" card gives owners an approve/reject queue + moderation-level setting; submit-form/thank-you copy adapts per-village so businesses aren't surprised by delays — smoke-tested (`npm run smoke:listings`)
 - [ ] Owner/editor pinning of posts for the village summary block
 - [x] Migration `0004_roles.sql` (additive only): `users.is_site_owner`, `listings.owner_user_id` (+ index), `village_requests.requested_name` + `reviewed_by/reviewed_at` audit columns — see Roles & permissions; folded into one migration so the approval queue ships complete
 - [x] Site Owner bootstrap: `SITE_OWNER_EMAILS` env allowlist checked at sign-in sets `users.is_site_owner`; portable, survives DB resets, no chicken-and-egg seeding (Decision Log 2026-12-08) — smoke-tested (`npm run smoke:roles`)
@@ -169,3 +169,5 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 | 2026-12-08 | Cross-village businesses/groups appear as one listing row per village linked by `listings.owner_user_id`; normalised `entities` + `entity_villages` deferred as an optional Phase 6+ evolution | Satisfies "a club spanning three villages appears in all three" with no new tables and reuses the existing moderation flow; avoids a large schema/UI change before self-serve exists. Trade-off accepted: business details duplicate per village row until (if) the entities table lands |
 | 2026-12-08 | Brand graphics integrated from Gemini-generated PNGs, processed at import: logo mark cropped to its inscribed full-bleed square, OG image centre-cropped to exact 1200×630, `favicon.svg` retired in favour of derived PNG icons; `placeholder-listing.png` committed ahead of the Phase 5 listing fallback | Generated masters carried opaque white corner cutouts and off-spec dimensions; System.Drawing processing keeps repo assets web-ready with no new npm dependencies. Inventory + regeneration prompts: docs/brand-assets.md |
 | 2026-12-08 | `village_requests.requested_name` (NOT NULL DEFAULT '') folded into migration `0004_roles.sql` alongside the roles columns, rather than added by a later migration | The approval matrix promises "approve → create village" and `villages.name` is NOT NULL, so a request must carry its display name; adding it while the admin queue is still unshipped avoids a second schema change. Additive-only convention preserved — the DEFAULT keeps existing rows valid |
+| 2026-12-09 | `approve_featured_only` v1 semantics: approving a listing in such a village also sets `featured=1`; the queue UI is otherwise identical to `approve_all` | Gives the level distinct meaning ahead of the pinning slice (#13) without new schema; revisit once featured ordering/pinning UI lets owners choose featured listings directly |
+| 2026-12-09 | `/submit` respects `moderation_level` (`auto` → published instantly, others → pending) and stamps `listings.owner_user_id` for signed-in submitters; listing review audit is status + `updated_at` only (no reviewed_by/reviewed_at columns like village_requests has) | Keeps the Phase 5 "auto publishes instantly" promise on both submit and approve sides and finally materialises the emergent business/group-owner identity — all with zero schema change. Audit trail deferred; add columns if accountability ever matters |
