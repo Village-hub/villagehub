@@ -9,7 +9,7 @@
  * lib/village.js.
  */
 import { getFirst, getAll, run } from '../lib/db.js';
-import { verifySession, parseCookies, SESSION_COOKIE, ensureAutoOwner } from '../lib/auth.js';
+import { verifySession, parseCookies, SESSION_COOKIE, ensureAutoOwner, upsertUser } from '../lib/auth.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey } from '../lib/dates.js';
 import { buildEventIcs } from '../lib/ics.js';
@@ -264,7 +264,10 @@ async function handleEventIcs(env, village, id) {
 async function handleListingSubmission(request, env, village, url) {
   if (request.method === 'GET') return renderSubmitForm(village, url);
 
-  // POST: create a pending listing. No auth required — moderation queue handles review.
+  // POST: create a listing. No auth required — the village's moderation_level decides whether it
+  // publishes instantly ('auto') or waits in the owner's queue (Phase 5). Signed-in submitters are
+  // stamped as owner_user_id: the emergent business/group-owner identity (migration 0004) that lets
+  // one organisation apply to appear in several villages.
   const formData = await request.formData();
   const title = String(formData.get('title') || '').trim().slice(0, 200);
   const description = String(formData.get('description') || '').trim().slice(0, 2000);
@@ -272,15 +275,21 @@ async function handleListingSubmission(request, env, village, url) {
 
   if (!title) return renderSubmitForm(village, url, 'Please enter a title.');
 
-  await run(env,
-    `INSERT INTO listings (village_id, category_id, title, description, url, status, featured, kind)
-     VALUES (?, NULL, ?, ?, ?, 'pending', 0, 'business')`,
-    [village.id, title, description, urlField],
+  const instant = village.moderation_level === 'auto';
+  const email = await getSessionEmail(request, env);
+  const ownerId = email ? await upsertUser(env, email) : null;
+  await run(
+    env,
+    `INSERT INTO listings (village_id, category_id, title, description, url, status, featured, kind, owner_user_id)
+     VALUES (?, NULL, ?, ?, ?, ?, 0, 'business', ?)`,
+    [village.id, title, description, urlField, instant ? 'published' : 'pending', ownerId],
   );
 
   const body = `
     <h1>Thank you!</h1>
-    <div class="banner ok">Your suggestion for <strong>${escapeHtml(village.name)}</strong> has been submitted and is awaiting review.</div>
+    ${instant
+      ? `<div class="banner ok">Your listing for <strong>${escapeHtml(village.name)}</strong> is live on the village page.</div>`
+      : `<div class="banner ok">Your suggestion for <strong>${escapeHtml(village.name)}</strong> has been submitted and is awaiting review.</div>`}
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
   return htmlPage('Suggestion received', body);
 }
@@ -299,7 +308,7 @@ function renderSubmitForm(village, url, error) {
         <input id="url" name="url" type="url" maxlength="500" placeholder="https://...">
         <button type="submit">Submit suggestion</button>
       </form>
-      <p class="muted">Listings are reviewed before appearing on the village page.</p>
+      <p class="muted">${village.moderation_level === 'auto' ? 'This village publishes listings instantly.' : 'Listings are reviewed by the village owners before appearing on the village page.'}</p>
     </div>
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
   return htmlPage('Suggest a listing', body);

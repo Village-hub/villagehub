@@ -3,8 +3,9 @@
  * back to /manage with ?ok= or ?err= so the dashboard can show a banner without client JS.
  *
  * Guards follow the approval matrix in project.md: village-request review and Site Owner
- * management require Site Owner; co-owner granting requires an owner of that village (or a
- * Site Owner). Unknown callers fall through to the login page via /manage?err=.
+ * management require Site Owner; co-owner granting, listing review and the moderation-level
+ * setting require an owner of that village (or a Site Owner). Unknown callers fall through to
+ * the login page via /manage?err=.
  */
 import { getSessionEmail } from '../lib/auth.js';
 import { getFirst, getAll, run } from '../lib/db.js';
@@ -121,6 +122,51 @@ export async function handleAdminAction(request, env) {
     if (!targetRow) return fail(`${target} has not signed in yet — v1 can only grant co-owners to people with an account.`);
     await grantVillageOwner(env, target, village.id);
     return redirect('/manage?ok=' + encodeURIComponent(`${target} is now a Village Owner of ${slug}.`));
+  }
+
+  // POST /api/manage/villages/:slug/listings/:id/approve|reject — Village Owner listing queue.
+  if (segs[0] === 'villages' && segs.length === 5 && segs[2] === 'listings') {
+    const slug = String(segs[1] || '').trim().toLowerCase();
+    const village = await getFirst(env, `SELECT * FROM villages WHERE slug = ?`, [slug]);
+    if (!village) return fail(`No village with the slug "${slug}".`);
+    if (!(await isVillageOwner(env, email, village.id)) && !(await isSiteOwner(env, email))) {
+      return fail('Only an owner of that village (or a Site Owner) can review its listings.');
+    }
+    const id = Number(segs[3]);
+    const action = segs[4];
+    if (!Number.isInteger(id) || !['approve', 'reject'].includes(action)) return fail('Unknown admin action.');
+
+    const listing = await getFirst(env, `SELECT * FROM listings WHERE id = ? AND village_id = ?`, [id, village.id]);
+    if (!listing) return fail('That listing no longer exists.');
+    if (listing.status !== 'pending') return fail(`That listing has already been reviewed (${listing.status}).`);
+
+    if (action === 'reject') {
+      await run(env, `UPDATE listings SET status = 'rejected', updated_at = datetime('now') WHERE id = ?`, [id]);
+      return redirect('/manage?ok=' + encodeURIComponent(`Rejected listing #${id} in ${slug}.`));
+    }
+    // approve: publish. In an approve_featured_only village, approval also features the listing
+    // (Decision Log 2026-12-09) — featured ordering pays off once pinning lands.
+    const feature = village.moderation_level === 'approve_featured_only' ? 1 : 0;
+    await run(
+      env,
+      `UPDATE listings SET status = 'published', featured = ?, updated_at = datetime('now') WHERE id = ?`,
+      [feature, id],
+    );
+    return redirect('/manage?ok=' + encodeURIComponent(`Approved listing #${id} in ${slug}${feature ? ' (featured)' : ''}.`));
+  }
+
+  // POST /api/manage/villages/:slug/settings — Village Owner moderation-level setting.
+  if (segs[0] === 'villages' && segs.length === 3 && segs[2] === 'settings') {
+    const slug = String(segs[1] || '').trim().toLowerCase();
+    const village = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
+    if (!village) return fail(`No village with the slug "${slug}".`);
+    if (!(await isVillageOwner(env, email, village.id)) && !(await isSiteOwner(env, email))) {
+      return fail('Only an owner of that village (or a Site Owner) can change its settings.');
+    }
+    const level = String(form.get('moderation_level') || '');
+    if (!['auto', 'approve_featured_only', 'approve_all'].includes(level)) return fail('Unknown moderation level.');
+    await run(env, `UPDATE villages SET moderation_level = ? WHERE id = ?`, [level, village.id]);
+    return redirect('/manage?ok=' + encodeURIComponent(`${slug} now uses "${level}" moderation.`));
   }
 
   return fail('Unknown admin action.');

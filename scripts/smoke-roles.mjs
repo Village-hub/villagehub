@@ -57,12 +57,22 @@ if (!up) {
 }
 console.log(`Server ready at ${BASE}`);
 
-const logLen = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').length : 0);
+// Encoding-aware log read: Windows PowerShell 5.1 redirects stdout as UTF-16LE *with BOM*; reading
+// those bytes as utf8 yields NUL-interleaved text in which the token regex never matches. Detect the
+// BOM and decode accordingly so scraping works under either redirection style.
+function readLog() {
+  if (!existsSync(LOG)) return '';
+  const buf = readFileSync(LOG);
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.toString('utf16le').slice(1); // drop BOM char
+  return buf.toString('utf8');
+}
+
+const logLen = () => readLog().length;
 async function freshTokens(sinceLen) {
   for (let i = 0; i < 5; i++) {
     await sleep(700);
     if (!existsSync(LOG)) continue;
-    const fresh = readFileSync(LOG, 'utf8').slice(sinceLen);
+    const fresh = readLog().slice(sinceLen);
     const tokens = [...fresh.matchAll(/verify\?token=([A-Za-z0-9_-]+)/g)].map((m) => m[1]);
     if (tokens.length) return tokens.at(-1);
   }
