@@ -11,9 +11,8 @@ dist/
 # Exported database dumps (exit dry-runs)
 exports/
 
-# Local dev server log capture
-dev-server.log
-dev-server.err.log
+# Local dev server log capture (any redirect-naming variant)
+dev-server*.log
 
 # Smoke-run output captured at repo root (npm run smoke:* > roles-run.log etc.)
 roles-run.log

@@ -3,11 +3,12 @@
  * Phase 4: shows the signed-in user's village memberships (auto-owner for
  * moderation_level='auto' villages). Phase 5 adds a Site Owner admin card
  * (village-request approval queue + Site Owner management) and per-owned-village
- * management cards (pending listing queue + moderation-level setting); feed
- * posting, pinning and the group editor arrive later in Phase 5.
+ * management cards (pending listing queue + moderation-level setting); Phase 6 adds
+ * the "What best describes you?" onboarding card. Feed posting, pinning and the
+ * group editor arrive later in Phase 5.
  */
 import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } from '../lib/auth.js';
-import { getAll } from '../lib/db.js';
+import { getFirst, getAll } from '../lib/db.js';
 import { isSiteOwner } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { villageDomain } from '../lib/village.js';
@@ -67,12 +68,16 @@ export async function handleManage(request, env) {
     );
   }
 
+  // Phase 6: "What best describes you?" onboarding answer (migration 0005).
+  const intentRow = await getFirst(env, `SELECT role_intent FROM users WHERE email = ?`, [email]);
+  const roleIntent = intentRow?.role_intent || '';
+
   // POST-redirect-GET banners from routes/admin.js mutations.
   const okMsg = url.searchParams.get('ok');
   const errMsg = url.searchParams.get('err');
   const notice = okMsg ? { ok: true, msg: okMsg } : errMsg ? { ok: false, msg: errMsg } : null;
 
-  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings);
+  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent);
 }
 
 function htmlPage(title, body) {
@@ -97,7 +102,7 @@ function renderLogin(url) {
   return htmlPage('Sign in', body);
 }
 
-function renderDashboard(email, memberships, env, admin = null, notice = null, owned = [], pendingListings = []) {
+function renderDashboard(email, memberships, env, admin = null, notice = null, owned = [], pendingListings = [], roleIntent = '') {
   const domain = villageDomain(env); // 'villagehub.uk' by default; overridable via VILLAGE_DOMAIN
   const villageLinks = memberships.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
@@ -117,8 +122,39 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     <div class="card">
       <h2 style="margin-top:0">Your villages</h2>
       ${villageLinks}
-    </div>${ownerCards}${adminCard}`;
+    </div>${renderOnboardingCard(roleIntent)}${ownerCards}${adminCard}`;
   return htmlPage('Manage', body);
+}
+
+/** Phase 6 "What best describes you?" onboarding card — three plain server-rendered forms, no client JS. */
+function renderOnboardingCard(roleIntent) {
+  const labels = { resident: 'resident', start_village: "would like to start a village", business_group: 'runs a business or group' };
+  const current = roleIntent && labels[roleIntent]
+    ? `<p class="muted">You told us you <strong>${escapeHtml(labels[roleIntent])}</strong> — change your answer below any time.</p>`
+    : '<p class="muted">Pick whichever sounds like you — it only personalises this page, and you can change it later.</p>';
+  const textInput = 'width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;background:#fff';
+  return `
+    <div class="card">
+      <h2 style="margin-top:0">What best describes you?</h2>
+      ${current}
+      <form method="post" action="/api/manage/onboarding" style="display:inline-block;margin-right:.5rem">
+        <input type="hidden" name="intent" value="resident">
+        <button type="submit">I'm a resident</button>
+      </form>
+      <form method="post" action="/api/manage/onboarding" style="display:inline-block;margin-right:.5rem">
+        <input type="hidden" name="intent" value="business_group">
+        <button type="submit">I run a business or group</button>
+      </form>
+      <form method="post" action="/api/manage/onboarding" style="margin-top:.75rem;border-top:1px solid #e3ddcf;padding-top:.25rem">
+        <input type="hidden" name="intent" value="start_village">
+        <p class="muted" style="margin:.5rem 0"><strong>I'd like to start a village</strong> — this creates a request in the Site Owner's approval queue:</p>
+        <label for="ob-name">Village name *</label>
+        <input id="ob-name" name="name" type="text" required maxlength="200" placeholder="e.g. Smoky Vale" style="${textInput}">
+        <label for="ob-slug">Suggested subdomain (optional)</label>
+        <input id="ob-slug" name="slug" type="text" maxlength="63" placeholder="leave blank to use the village name" style="${textInput}">
+        <button type="submit">Request my village</button>
+      </form>
+    </div>`;
 }
 
 /** Phase 5 Site Owner admin card — plain server-rendered forms, no client JS. */

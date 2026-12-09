@@ -16,6 +16,7 @@
     "smoke:village": "node scripts/smoke-village.mjs",
     "smoke:roles": "node scripts/smoke-roles.mjs",
     "smoke:listings": "node scripts/smoke-listings.mjs",
+    "smoke:onboarding": "node scripts/smoke-onboarding.mjs",
     "exit:dry-run": "node scripts/exit-dry-run.mjs"
   },
   "devDependencies": {

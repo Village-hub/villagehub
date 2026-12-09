@@ -70,6 +70,20 @@ function check(name, cond) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// D1 access for state checks/seeding (same local DB the dev server uses) — same pattern as smoke-roles.mjs.
+function d1(sql) {
+  const out = execSync(`npx wrangler d1 execute village-hub-db --local --json --command "${sql}"`, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  const start = out.indexOf('[');
+  if (start === -1) return [];
+  const parsed = JSON.parse(out.slice(start));
+  const entry = Array.isArray(parsed) ? parsed[0] : parsed;
+  return entry?.results ?? [];
+}
+
 // --- wait for the dev server to be ready -----------------------------------
 let up = false;
 for (let i = 0; i < 15 && !up; i++) {
@@ -227,6 +241,17 @@ async function freshTokens(sinceLen) {
   const session = cookies.map((c) => c.split(';')[0]).find((c) => c.startsWith('vh_session='));
   check('verify sets session cookie', verifyRes.status === 302 && Boolean(session));
 
+  // Precondition for the auto-owner check below: "first signer of an auto village becomes its
+  // owner" only holds while NO owner exists. A real local-dev user (e.g. the developer's own
+  // email, from manual browsing) may already own this village — snapshot those memberships,
+  // clear them so this run's fresh user correctly claims ownership, then restore afterwards.
+  const villageSlug = VILLAGE_HOST.split('.')[0].toLowerCase();
+  const villageId = d1(`SELECT id FROM villages WHERE slug = '${villageSlug}'`)[0]?.id ?? null;
+  const memberSnapshot = villageId == null ? [] : d1(`SELECT user_id, role FROM village_members WHERE village_id = ${villageId}`);
+  if (memberSnapshot.length) {
+    execSync(`npx wrangler d1 execute village-hub-db --local --command "DELETE FROM village_members WHERE village_id = ${villageId}"`, { stdio: 'ignore' });
+  }
+
   // the same session cookie must unlock /manage on the apex host...
   const dash = await fetch(`${BASE}/manage`, { headers: { cookie: session } });
   const dashHtml = await dash.text();
@@ -241,6 +266,14 @@ async function freshTokens(sinceLen) {
   const dash2 = await fetch(`${BASE}/manage`, { headers: { cookie: session } });
   const d2 = await dash2.text();
   check('/manage lists Tideswell membership with owner role', d2.includes('Tideswell') && d2.includes('owner'));
+
+  // Restore the real memberships snapshotted before sign-in, so local-dev state is preserved
+  // exactly. This run's fresh smoke-user row stays behind — reset-smoke-members.sql wipes
+  // smoke-pattern rows at the start of every future run.
+  if (memberSnapshot.length) {
+    const values = memberSnapshot.map((m) => `(${villageId}, ${m.user_id}, '${String(m.role).replace(/'/g, "''")}')`).join(', ');
+    execSync(`npx wrangler d1 execute village-hub-db --local --command "INSERT INTO village_members (village_id, user_id, role) VALUES ${values}"`, { stdio: 'ignore' });
+  }
 
   // Idempotence: signing in again must not duplicate the ownership row.
   // The app-level rate limit (60s per email, routes/auth.js) rejects an immediate
