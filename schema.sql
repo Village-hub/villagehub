@@ -5,12 +5,14 @@
 --   0002_auth.sql      magic_links
 --   0003_village_features.sql  events, posts, group_pages, listings.kind
 --   0004_roles.sql      users.is_site_owner, listings.owner_user_id (+ index), village_requests audit columns
+--   0005_onboarding.sql users.role_intent ("What best describes you?" capture)
 -- Apply locally: npm run db:migrate:local · remotely: npm run db:migrate:remote
 --
 -- Model overview:
 --   villages         id, slug (subdomain label, UNIQUE), name, moderation_level TEXT
 --                    CHECK ('auto'|'approve_featured_only'|'approve_all'), created_at
---   users            id, email (UNIQUE), created_at, is_site_owner INTEGER 0/1 CHECK — global Site Owner flag (0004)
+--   users            id, email (UNIQUE), created_at, is_site_owner INTEGER 0/1 CHECK — global Site Owner flag (0004);
+--                    role_intent TEXT CHECK (''|'resident'|'start_village'|'business_group') — onboarding answer (0005)
 --   village_members  village_id FK→villages CASCADE, user_id FK→users CASCADE,
 --                    role TEXT CHECK ('owner'|'editor'), PK (village_id, user_id)
 --   categories       id, village_id FK CASCADE, name, slug, sort_order, UNIQUE (village_id, slug)

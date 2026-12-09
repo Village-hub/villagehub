@@ -64,7 +64,7 @@ A club that spans multiple villages appears in each of them as **one listing row
 | 3 — Auth & identity (magic links, sessions) | 🟡 In progress | 2026-12-09 |
 | 4 — Public village pages (categories, events calendar, feed summary) | 🟡 In progress | 2026-12-08 |
 | 5 — Self-serve management (feeds, templates, images) | 🟡 In progress | 2026-12-09 |
-| 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | ⬜ Not started | — |
+| 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | 🟡 In progress | 2026-12-09 |
 | 7 — Polish & launch | ⬜ Not started | — |
 
 Status legend: ⬜ not started · 🟡 in progress · ✅ done
@@ -130,8 +130,8 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 
 ## Phase 6 — Onboarding & growth *(cost: $0)*
 
-- [ ] Public new-village request form (creates `village_requests` rows; approved via the Site Owner admin block built in Phase 5 — see Roles & permissions)
-- [ ] "What best describes you?" onboarding block on `/manage` after first sign-in: resident / would like to start a village (→ village request) / runs a business or group (→ claim-or-create listing flow); updatable later from the same page — see Roles & permissions
+- [x] Public new-village request form (creates `village_requests` rows; approved via the Site Owner admin block built in Phase 5 — see Roles & permissions) — shipped as `/request-village` + `POST /api/village-requests`; smoke:onboarding covers anonymous/signed-in submission, slug validation, pending-dedupe and post-rejection cooldown
+- [x] "What best describes you?" onboarding block on `/manage` after first sign-in: resident / would like to start a village (→ village request) / runs a business or group (→ claim-or-create listing flow); updatable later from the same page — see Roles & permissions. Intent persisted as `users.role_intent` (migration 0005); the business/group branch currently points at the existing `/submit` flow rather than a dedicated claim-or-create UI
 - [ ] Optional evolution if per-village duplication of business details becomes a problem: normalised `entities` + `entity_villages` tables giving one source of truth across villages (see Roles & permissions)
 - [ ] SEO/OG meta per village, sitemap (site-level OG image + PNG favicon landed with the brand graphics — see docs/brand-assets.md)
 - [ ] RSS/Atom feed per village + events `.ics` subscription link
@@ -171,3 +171,5 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 | 2026-12-08 | `village_requests.requested_name` (NOT NULL DEFAULT '') folded into migration `0004_roles.sql` alongside the roles columns, rather than added by a later migration | The approval matrix promises "approve → create village" and `villages.name` is NOT NULL, so a request must carry its display name; adding it while the admin queue is still unshipped avoids a second schema change. Additive-only convention preserved — the DEFAULT keeps existing rows valid |
 | 2026-12-09 | `approve_featured_only` v1 semantics: approving a listing in such a village also sets `featured=1`; the queue UI is otherwise identical to `approve_all` | Gives the level distinct meaning ahead of the pinning slice (#13) without new schema; revisit once featured ordering/pinning UI lets owners choose featured listings directly |
 | 2026-12-09 | `/submit` respects `moderation_level` (`auto` → published instantly, others → pending) and stamps `listings.owner_user_id` for signed-in submitters; listing review audit is status + `updated_at` only (no reviewed_by/reviewed_at columns like village_requests has) | Keeps the Phase 5 "auto publishes instantly" promise on both submit and approve sides and finally materialises the emergent business/group-owner identity — all with zero schema change. Audit trail deferred; add columns if accountability ever matters |
+| 2026-12-09 | Role-intent capture stored as a CHECK-constrained TEXT column on `users` (migration 0005); the "start a village" intent reuses the public form's request-creation path (`createVillageRequest`) instead of duplicating validation/spam control | Additive-only schema convention; one code path means dedupe + cooldown guards apply identically to anonymous and signed-in submitters. Plain TEXT column — no CF-specific lock-in |
+| 2026-12-09 | Smoke suites isolate themselves from pre-existing real-user state in-script (snapshot → mutate → restore) rather than relying on reset SQL alone | Reset scripts deliberately wipe only `smoke-%` pattern rows, so documented preconditions ("first signer owns an auto village", "OWNER_EMAIL is the last Site Owner") could be violated by a developer's own flagged account; suites now control their own preconditions and leave real state untouched |

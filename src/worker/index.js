@@ -9,6 +9,7 @@
 import { handleRequestLink, handleVerify, handleLogout } from './routes/auth.js';
 import { handleManage } from './routes/manage.js';
 import { handleAdminAction } from './routes/admin.js';
+import { handleVillageRequestPage, handleVillageRequestCreate } from './routes/village-requests.js';
 import { handleVillageHost } from './routes/village.js';
 
 export default {
@@ -21,6 +22,10 @@ export default {
     if (path === '/api/auth/verify') return handleVerify(request, env);
     if (path === '/api/auth/logout') return handleLogout(request, env);
     if (path === '/manage' || path === '/manage/') return handleManage(request, env);
+
+    // Phase 6: public new-village request form (approval matrix: "Anyone (public form)").
+    if (path === '/request-village' || path === '/request-village/') return handleVillageRequestPage(request, env);
+    if (path === '/api/village-requests') return handleVillageRequestCreate(request, env);
 
     // Phase 5: Site Owner / Village Owner governance endpoints (POST-redirect-GET).
     if (path.startsWith('/api/manage/')) return handleAdminAction(request, env);

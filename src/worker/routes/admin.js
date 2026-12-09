@@ -10,6 +10,7 @@
 import { getSessionEmail } from '../lib/auth.js';
 import { getFirst, getAll, run } from '../lib/db.js';
 import { isSiteOwner, grantVillageOwner, isVillageOwner } from '../lib/roles.js';
+import { createVillageRequest } from './village-requests.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // same shape as routes/auth.js
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/; // subdomain labels: lowercase, hyphen-separated
@@ -167,6 +168,31 @@ export async function handleAdminAction(request, env) {
     if (!['auto', 'approve_featured_only', 'approve_all'].includes(level)) return fail('Unknown moderation level.');
     await run(env, `UPDATE villages SET moderation_level = ? WHERE id = ?`, [level, village.id]);
     return redirect('/manage?ok=' + encodeURIComponent(`${slug} now uses "${level}" moderation.`));
+  }
+
+  // POST /api/manage/onboarding — "What best describes you?" role-intent capture (Phase 6).
+  if (segs[0] === 'onboarding' && segs.length === 1) {
+    const intent = String(form.get('intent') || '');
+    if (!['resident', 'start_village', 'business_group'].includes(intent)) return fail('Unknown role intent.');
+
+    if (intent === 'start_village') {
+      // Same validation + spam control as the public form — one shared code path.
+      const result = await createVillageRequest(env, {
+        slug: String(form.get('slug') || ''),
+        name: String(form.get('name') || ''),
+        contactEmail: email,
+        note: String(form.get('note') || ''),
+      });
+      if (!result.ok) return fail(result.error);
+      await run(env, `UPDATE users SET role_intent = 'start_village' WHERE email = ?`, [email]);
+      return redirect('/manage?ok=' + encodeURIComponent("Thanks! Your village request is in the Site Owner's approval queue."));
+    }
+
+    await run(env, `UPDATE users SET role_intent = ? WHERE email = ?`, [intent, email]);
+    if (intent === 'resident') {
+      return redirect('/manage?ok=' + encodeURIComponent('Saved — you are set up as a resident. Enjoy the village pages!'));
+    }
+    return redirect('/manage?ok=' + encodeURIComponent("Saved — use \"Suggest a listing\" on your village page to apply; each village's owners approve independently."));
   }
 
   return fail('Unknown admin action.');

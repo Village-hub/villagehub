@@ -330,6 +330,7 @@ function renderVillageNotFound(url, slug) {
   const body = `
     <h1>Village not found</h1>
     <div class="banner err">No village with the slug <span class="slug">${escapeHtml(slug)}</span> exists yet.</div>
+    <p><a href="/request-village">Request a page for ${escapeHtml(slug)} →</a> — new villages are approved by a Site Owner.</p>
     <p><a href="/">← Village Hub home</a></p>`;
   return htmlPage('Village not found', body);
 }

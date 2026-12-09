@@ -217,8 +217,21 @@ check('plain user does NOT see the admin card', !dashPlainHtml.includes('Site Ow
 
   const rm = await postForm('/api/manage/site-owners', ownerCookie, { action: 'remove', email: ADDED_EMAIL });
   check('Site Owner can remove another Site Owner', rm.status === 302 && rm.location.startsWith('/manage?ok='));
+
+  // The last-owner guard counts ALL flagged users — a real local-dev Site Owner (e.g. the
+  // developer's own email in SITE_OWNER_EMAILS, flagged by ensureSiteOwner at sign-in) would
+  // make OWNER_EMAIL never "the last". Snapshot non-smoke flags, clear them for this one check,
+  // then restore exactly so real state is preserved.
+  const realOwners = d1(`SELECT email FROM users WHERE is_site_owner = 1 AND email NOT LIKE 'smoke-%@example.org'`)
+    .map((r) => String(r.email).replace(/'/g, "''"));
+  const setFlags = (emails, value) => {
+    if (!emails.length) return;
+    execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE users SET is_site_owner = ${value} WHERE email IN ('${emails.join("','")}')`, { stdio: 'ignore' });
+  };
+  setFlags(realOwners, 0);
   const lastGuard = await postForm('/api/manage/site-owners', ownerCookie, { action: 'remove', email: OWNER_EMAIL });
   check('removing the last remaining Site Owner is refused', lastGuard.status === 302 && lastGuard.location.includes('Cannot remove the last Site Owner'));
+  setFlags(realOwners, 1);
 }
 
 // --- 6. co-owner granting rules (v1: target must have signed in once) --------------
