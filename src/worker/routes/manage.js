@@ -150,9 +150,9 @@ function renderOnboardingCard(roleIntent) {
         <input type="hidden" name="intent" value="start_village">
         <p class="muted" style="margin:.5rem 0"><strong>I'd like to start a village</strong> — this creates a request in the Site Owner's approval queue:</p>
         <label for="ob-name">Village name *</label>
-        <input id="ob-name" name="name" type="text" required maxlength="200" placeholder="e.g. Smoky Vale" style="${textInput}">
+        <input id="ob-name" name="name" type="text" required maxlength="200" autocomplete="off" placeholder="e.g. Smoky Vale" style="${textInput}">
         <label for="ob-slug">Suggested subdomain (optional)</label>
-        <input id="ob-slug" name="slug" type="text" maxlength="63" placeholder="leave blank to use the village name" style="${textInput}">
+        <input id="ob-slug" name="slug" type="text" maxlength="63" autocomplete="off" placeholder="leave blank to use the village name" style="${textInput}">
         <button type="submit">Request my village</button>
       </form>
     </div>`;
@@ -162,7 +162,7 @@ function renderOnboardingCard(roleIntent) {
 function renderAdminCard(admin, notice) {
   const pendingList = admin.pending.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${admin.pending.map(r => `<li><strong>${escapeHtml(r.requested_slug)}</strong> — contact ${escapeHtml(r.contact_email)}${r.note ? ` (${escapeHtml(r.note)})` : ''} <form method="post" action="/api/manage/village-requests/${r.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/village-requests/${r.id}/reject" style="display:inline"><button type="submit">Reject</button></form></li>`).join('\n        ')}
+        ${admin.pending.map(r => `<li><strong>${escapeHtml(r.requested_slug)}</strong> — contact ${escapeHtml(r.contact_email)}${r.note ? ` (${escapeHtml(r.note)})` : ''} <form method="post" action="/api/manage/village-requests/${r.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/village-requests/${r.id}/reject" style="display:inline"><button type="submit" class="reject">Reject</button></form></li>`).join('\n        ')}
       </ul>`
     : '<p class="muted">Nothing waiting for review.</p>';
 
@@ -172,7 +172,7 @@ function renderAdminCard(admin, notice) {
       <form method="post" action="/api/manage/site-owners">
         <input type="hidden" name="action" value="add">
         <label for="new-site-owner">Add a Site Owner by email</label>
-        <input id="new-site-owner" name="email" type="email" required autocomplete="email" placeholder="you@example.org">
+        <input id="new-site-owner" name="email" type="email" required autocomplete="off" placeholder="you@example.org">
         <button type="submit">Add Site Owner</button>
       </form>`;
 
@@ -190,7 +190,7 @@ function renderAdminCard(admin, notice) {
 function renderOwnerCard(v, pending) {
   const queue = pending.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${pending.map((p) => `<li><strong>${escapeHtml(p.title)}</strong>${p.description ? ` — ${escapeHtml(p.description)}` : ''}${p.url ? ` (${escapeHtml(p.url)})` : ''} <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/reject" style="display:inline"><button type="submit">Reject</button></form></li>`).join('\n        ')}
+        ${pending.map((p) => `<li><strong>${escapeHtml(p.title)}</strong>${p.description ? ` — ${escapeHtml(p.description)}` : ''}${p.url ? ` (${escapeHtml(p.url)})` : ''} <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/reject" style="display:inline"><button type="submit" class="reject">Reject</button></form></li>`).join('\n        ')}
       </ul>`
     : '<p class="muted">No listings waiting for review.</p>';
 
@@ -211,7 +211,10 @@ function renderOwnerCard(v, pending) {
       ${queue}
       <h3>Moderation level</h3>
       <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/settings">
-        ${radios}
+        <fieldset>
+          <legend class="sr-only">Moderation level for ${escapeHtml(v.name)}</legend>
+          ${radios}
+        </fieldset>
         <button type="submit">Save settings</button>
       </form>
     </div>`;

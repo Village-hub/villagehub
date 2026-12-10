@@ -125,3 +125,14 @@ export function formatUkDateTime(utc) {
 export function currentUkMonthKey() {
   return ukMonthKey(Date.now());
 }
+
+const MONTH_LABEL_FMT = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/**
+ * Human label for a 'YYYY-MM' key ('2026-12' → 'December 2026') — used by the events
+ * calendar's prev/next nav buttons so they never show raw keys to visitors.
+ */
+export function monthKeyLabel(key) {
+  const p = parseMonthKey(key);
+  return p ? MONTH_LABEL_FMT.format(new Date(Date.UTC(p.year, p.month - 1, 1))) : String(key ?? '');
+}

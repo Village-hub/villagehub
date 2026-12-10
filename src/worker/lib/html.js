@@ -14,6 +14,8 @@ export function layout({ title, body, extraHead = '' }) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#2d4a22">
 <title>${escapeHtml(title)} · Village Hub</title>
 <link rel="icon" href="/img/favicon.png" type="image/png">
 <style>
@@ -23,6 +25,7 @@ export function layout({ title, body, extraHead = '' }) {
   header.site { background: var(--green); color: var(--cream); padding: .75rem 1.25rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
   header.site a { color: var(--honey); text-decoration: none; font-weight: 700; }
   main { max-width: 44rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  h1, h2, h3 { text-wrap: balance; }
   h1 { font-family: Georgia, "Times New Roman", serif; color: var(--green); margin-top: 0; }
   .card { background: #fff; border: 1px solid #e3ddcf; border-radius: 12px; padding: 1.25rem 1.5rem; margin: 1rem 0; box-shadow: 0 1px 3px rgba(38,48,31,.06); }
   .banner { border-radius: 10px; padding: .75rem 1rem; margin: 1rem 0; }
@@ -34,12 +37,19 @@ export function layout({ title, body, extraHead = '' }) {
   button:hover { background: #3d6130; }
   a { color: var(--green); }
   .muted { color: #6b7261; font-size: .9rem; }
+.skip-link { position: absolute; left: -9999px; top: 0; z-index: 100; background: var(--green); color: #fff; padding: .6rem 1.25rem; border-radius: 0 0 8px 0; font-weight: 700; text-decoration: none; }
+.skip-link:focus { left: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+fieldset { border: 0; padding: 0; margin: 0; }
+button.reject { background: #8f3a2e; }
+button.reject:hover { background: #7c2f24; }
 ${extraHead}
 </style>
 </head>
 <body>
-<header class="site"><a href="/">🏡 Village Hub</a><span class="muted" style="color:#d8e2cf">${escapeHtml(title)}</span></header>
-<main>${body}</main>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site"><a href="/"><span aria-hidden="true">🏡</span> Village Hub</a><span class="muted" style="color:#d8e2cf">${escapeHtml(title)}</span></header>
+<main id="main">${body}</main>
 </body>
 </html>`;
 }
