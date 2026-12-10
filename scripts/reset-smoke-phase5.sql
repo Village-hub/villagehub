@@ -1,0 +1,22 @@
+-- Reset smoke-test state so `npm run smoke:phase5` is repeatable.
+--
+-- The Phase 5 self-serve suite runs against a dedicated village ('smokephase5',
+-- moderation_level='auto') that it seeds itself. This file (a) guarantees the village
+-- exists at the level the tests assume — an earlier run's settings check may have left
+-- it 'approve_all' — and (b) wipes the village's child rows so every run starts from
+-- empty feed/groups/listings/memberships, making the auto-owner wiring deterministic.
+-- Only this one smoke village is touched; real local-dev state and other suites' villages
+-- are preserved.
+
+INSERT OR IGNORE INTO villages (slug, name, moderation_level) VALUES ('smokephase5', 'Smoke Phase Five', 'auto');
+UPDATE villages SET moderation_level = 'auto' WHERE slug = 'smokephase5';
+
+DELETE FROM village_members WHERE village_id = (SELECT id FROM villages WHERE slug = 'smokephase5');
+DELETE FROM posts           WHERE village_id = (SELECT id FROM villages WHERE slug = 'smokephase5');
+DELETE FROM group_pages     WHERE village_id = (SELECT id FROM villages WHERE slug = 'smokephase5');
+DELETE FROM listings        WHERE village_id = (SELECT id FROM villages WHERE slug = 'smokephase5');
+
+-- /api/auth/request-link rate-limits per email with a 60s D1 count query (routes/auth.js),
+-- so stale magic-link rows from an earlier run within the last minute would 429 this one.
+-- Same trick as reset-smoke-roles.sql: clear smoke-pattern link history before each run.
+DELETE FROM magic_links WHERE email LIKE 'smoke-%@example.org';

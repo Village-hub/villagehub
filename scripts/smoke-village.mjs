@@ -235,8 +235,14 @@ async function freshTokens(sinceLen) {
     process.exit(1);
   }
 
-  // verify on the apex host (as a real user would: sign in once, use everywhere)
-  const verifyRes = await fetch(`${BASE}/api/auth/verify?token=${encodeURIComponent(token)}`, { redirect: 'manual' });
+  // verify on the apex host (as a real user would: sign in once, use everywhere).
+  // Issue #13 hardening: tokens are consumed via POST form-submit, not GET.
+  const verifyRes = await fetch(`${BASE}/api/auth/verify`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token }),
+    redirect: 'manual',
+  });
   const cookies = verifyRes.headers.getSetCookie?.() ?? [];
   const session = cookies.map((c) => c.split(';')[0]).find((c) => c.startsWith('vh_session='));
   check('verify sets session cookie', verifyRes.status === 302 && Boolean(session));
@@ -292,12 +298,17 @@ async function freshTokens(sinceLen) {
     const token2 = await freshTokens(before2);
     check('second magic link issued after cooldown', Boolean(token2));
     if (token2) {
-      await fetch(`${BASE}/api/auth/verify?token=${encodeURIComponent(token2)}`, { redirect: 'manual' });
+      await fetch(`${BASE}/api/auth/verify`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token: token2 }),
+        redirect: 'manual',
+      });
       const dash3 = await fetch(`${BASE}/manage`, { headers: { cookie: session } });
       const d3 = await dash3.text();
-      // Count rendered "(owner)" role labels specifically — a bare /owner/g would
+      // Count rendered "(Village owner)" role labels specifically — a bare /owner/g would
       // also match the word "ownership" in the empty-state fallback text.
-      const ownerMentions = (d3.match(/\(owner\)/g) || []).length;
+      const ownerMentions = (d3.match(/\(Village owner\)/g) || []).length;
       check('repeat sign-in does not duplicate ownership', ownerMentions <= 1);
     }
   }

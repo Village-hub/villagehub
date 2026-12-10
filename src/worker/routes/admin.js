@@ -3,13 +3,13 @@
  * back to /manage with ?ok= or ?err= so the dashboard can show a banner without client JS.
  *
  * Guards follow the approval matrix in project.md: village-request review and Site Owner
- * management require Site Owner; co-owner granting, listing review and the moderation-level
- * setting require an owner of that village (or a Site Owner). Unknown callers fall through to
- * the login page via /manage?err=.
+ * management require Site Owner; co-owner/editor granting, listing review, listing claims
+ * and the moderation-level setting require an owner of that village (or a Site Owner).
+ * Unknown callers fall through to the login page via /manage?err=.
  */
 import { getSessionEmail } from '../lib/auth.js';
 import { getFirst, getAll, run } from '../lib/db.js';
-import { isSiteOwner, grantVillageOwner, isVillageOwner } from '../lib/roles.js';
+import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage } from '../lib/roles.js';
 import { createVillageRequest } from './village-requests.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // same shape as routes/auth.js
@@ -71,7 +71,7 @@ export async function handleAdminAction(request, env) {
       [slug, name],
     );
     const village = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
-    await grantVillageOwner(env, reqRow.contact_email, village.id);
+    await grantVillageRole(env, reqRow.contact_email, village.id, 'owner');
     await run(
       env,
       `UPDATE village_requests SET status = 'approved', reviewed_by = ?, reviewed_at = datetime('now') WHERE id = ?`,
@@ -107,22 +107,125 @@ export async function handleAdminAction(request, env) {
     return fail('Unknown site-owner action.');
   }
 
-  // POST /api/manage/villages/:slug/members/grant-owner — Village Owner co-owner granting.
-  if (segs[0] === 'villages' && segs.length === 4 && segs[2] === 'members' && segs[3] === 'grant-owner') {
+  // POST /api/manage/villages/:slug/members/grant-owner|grant-editor — Village Owner member management.
+  if (segs[0] === 'villages' && segs.length === 4 && segs[2] === 'members' && ['grant-owner', 'grant-editor'].includes(segs[3])) {
     const slug = String(segs[1] || '').trim().toLowerCase();
     const village = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
     if (!village) return fail(`No village with the slug "${slug}".`);
     const callerIsOwner = await isVillageOwner(env, email, village.id);
     if (!(callerIsOwner || (await isSiteOwner(env, email)))) {
-      return fail('Only an owner of that village (or a Site Owner) can grant co-owners.');
+      return fail('Only an owner of that village (or a Site Owner) can grant village roles.');
     }
     const target = String(form.get('email') || '').trim().toLowerCase();
     if (!EMAIL_RE.test(target)) return fail('Please enter a valid email address.');
     // v1 rule: grants only to emails that already have a users row (invitee must have signed in once).
     const targetRow = await getFirst(env, `SELECT id FROM users WHERE email = ?`, [target]);
-    if (!targetRow) return fail(`${target} has not signed in yet — v1 can only grant co-owners to people with an account.`);
-    await grantVillageOwner(env, target, village.id);
-    return redirect('/manage?ok=' + encodeURIComponent(`${target} is now a Village Owner of ${slug}.`));
+    if (!targetRow) return fail(`${target} has not signed in yet — v1 can only grant roles to people with an account.`);
+    const role = segs[3] === 'grant-editor' ? 'editor' : 'owner';
+    await grantVillageRole(env, target, village.id, role);
+    return redirect('/manage?ok=' + encodeURIComponent(`${target} is now a Village ${role} of ${slug}.`));
+  }
+
+  // POST /api/manage/villages/:slug/groups — Village Owner group-page CRUD (create/update/delete).
+  if (segs[0] === 'villages' && segs.length >= 3 && segs[2] === 'groups') {
+    const slug = String(segs[1] || '').trim().toLowerCase();
+    const village = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
+    if (!village) return fail(`No village with the slug "${slug}".`);
+    if (!(await canModerateVillage(env, email, village.id)) && !(await isSiteOwner(env, email))) {
+      return fail('Only an owner or editor of that village (or a Site Owner) can manage its group pages.');
+    }
+
+    const id = segs.length === 4 ? Number(segs[3]) : null; // /groups/:id → update|delete
+    if (segs.length === 3) {
+      // create
+      const gSlug = String(form.get('slug') || '').trim().toLowerCase();
+      const title = String(form.get('title') || '').trim();
+      if (!SLUG_RE.test(gSlug)) return fail('Group page slug must be lowercase letters, numbers and hyphens.');
+      if (!title) return fail('Group page needs a title.');
+      const dupe = await getFirst(env, `SELECT id FROM group_pages WHERE village_id = ? AND slug = ?`, [village.id, gSlug]);
+      if (dupe) return fail(`A group page with the slug "${gSlug}" already exists in ${slug}.`);
+      await run(
+        env,
+        `INSERT INTO group_pages (village_id, slug, title, about, meets, activities, contacts, how_to_join, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+        [village.id, gSlug, title, String(form.get('about') || ''), String(form.get('meets') || ''),
+         String(form.get('activities') || ''), String(form.get('contacts') || ''), String(form.get('how_to_join') || '')],
+      );
+      return redirect('/manage?ok=' + encodeURIComponent(`Created group page "${title}" in ${slug}.`));
+    }
+
+    if (!Number.isInteger(id)) return fail('Unknown admin action.');
+    const existing = await getFirst(env, `SELECT * FROM group_pages WHERE id = ? AND village_id = ?`, [id, village.id]);
+    if (!existing) return fail('That group page no longer exists.');
+
+    if (String(form.get('_action') || '') === 'delete') {
+      await run(env, `DELETE FROM group_pages WHERE id = ?`, [id]);
+      return redirect('/manage?ok=' + encodeURIComponent(`Deleted group page #${id} in ${slug}.`));
+    }
+
+    // update (POST /api/manage/villages/:slug/groups/:id)
+    const title = String(form.get('title') || '').trim();
+    if (!title) return fail('Group page needs a title.');
+    await run(
+      env,
+      `UPDATE group_pages SET title = ?, about = ?, meets = ?, activities = ?, contacts = ?, how_to_join = ? WHERE id = ?`,
+      [title, String(form.get('about') || ''), String(form.get('meets') || ''), String(form.get('activities') || ''),
+       String(form.get('contacts') || ''), String(form.get('how_to_join') || ''), id],
+    );
+    return redirect('/manage?ok=' + encodeURIComponent(`Updated group page "${title}" in ${slug}.`));
+  }
+
+  // POST /api/manage/villages/:slug/posts/:id/feature|unfeature|delete — Village Owner feed moderation.
+  if (segs[0] === 'villages' && segs.length === 5 && segs[2] === 'posts') {
+    const slug = String(segs[1] || '').trim().toLowerCase();
+    const village = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
+    if (!village) return fail(`No village with the slug "${slug}".`);
+    if (!(await canModerateVillage(env, email, village.id)) && !(await isSiteOwner(env, email))) {
+      return fail('Only an owner or editor of that village (or a Site Owner) can moderate its feed.');
+    }
+    const id = Number(segs[3]);
+    const action = segs[4];
+    if (!Number.isInteger(id) || !['feature', 'unfeature', 'delete'].includes(action)) return fail('Unknown admin action.');
+
+    const post = await getFirst(env, `SELECT * FROM posts WHERE id = ? AND village_id = ?`, [id, village.id]);
+    if (!post) return fail('That feed post no longer exists.');
+
+    if (action === 'delete') {
+      await run(env, `DELETE FROM posts WHERE id = ?`, [id]);
+      return redirect('/manage?ok=' + encodeURIComponent(`Deleted feed post #${id} in ${slug}.`));
+    }
+    // feature: pinning is exclusive — one featured post drives the village summary block.
+    const featured = action === 'feature' ? 1 : 0;
+    if (featured) await run(env, `UPDATE posts SET featured = 0 WHERE village_id = ?`, [village.id]);
+    await run(env, `UPDATE posts SET featured = ? WHERE id = ?`, [featured, id]);
+    return redirect('/manage?ok=' + encodeURIComponent(featured ? `Pinned feed post #${id} in ${slug}.` : `Unpinned feed post #${id} in ${slug}.`));
+  }
+
+  // POST /api/manage/villages/:slug/listings/claim — owner-mediated listing claim (Phase 5).
+  if (segs[0] === 'villages' && segs.length === 4 && segs[2] === 'listings' && segs[3] === 'claim') {
+    const slug = String(segs[1] || '').trim().toLowerCase();
+    const village = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
+    if (!village) return fail(`No village with the slug "${slug}".`);
+    // Owner-only (Decision Log 2026-12-10): same guard as listing approve/reject below. An
+    // unguarded claim let any signed-in user self-elevate to Village Editor in any village;
+    // businesses/groups establish identity through /submit + an owner granting them editor.
+    if (!(await isVillageOwner(env, email, village.id)) && !(await isSiteOwner(env, email))) {
+      return fail('Only an owner of that village (or a Site Owner) can record claims.');
+    }
+    const id = Number(form.get('listing_id') || '');
+    if (!Number.isInteger(id)) return fail('Unknown listing.');
+    const listing = await getFirst(env, `SELECT * FROM listings WHERE id = ? AND village_id = ?`, [id, village.id]);
+    if (!listing) return fail('That listing no longer exists.');
+    if (listing.owner_user_id) {
+      const ownerRow = await getFirst(env, `SELECT email FROM users WHERE id = ?`, [listing.owner_user_id]);
+      return fail(`That listing already has an owner (${ownerRow?.email ?? 'unknown'}).`);
+    }
+    // The caller is already an owner or Site Owner, so this is a no-op for owners (NOT EXISTS
+    // guard) and merely gives a non-member Site Owner an editor membership row.
+    const userId = await grantVillageRole(env, email, village.id, 'editor');
+    if (!userId) return fail('Could not record your claim — please sign in again.');
+    await run(env, `UPDATE listings SET owner_user_id = ?, updated_at = datetime('now') WHERE id = ?`, [userId, id]);
+    return redirect('/manage?ok=' + encodeURIComponent(`Claim recorded for listing #${id} in ${slug} — you are now its listed owner.`));
   }
 
   // POST /api/manage/villages/:slug/listings/:id/approve|reject — Village Owner listing queue.

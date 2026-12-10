@@ -50,22 +50,26 @@ export async function isSiteOwner(env, email) {
 }
 
 /**
- * Grant Village Owner for a village to an email. v1 rule (project.md approval matrix): grants go
- * only to emails that already have a users row — the invitee must have signed in once. The approve
- * path satisfies this itself via upsertUser before calling here.
+ * Grant a per-village membership role ('owner' | 'editor') to an email. v1 rule
+ * (project.md approval matrix): grants go only to emails that already have a users row —
+ * the invitee must have signed in once. The approve path satisfies this itself via
+ * upsertUser before calling here; the grant-owner/grant-editor endpoints check first.
  */
-export async function grantVillageOwner(env, email, villageId) {
+export async function grantVillageRole(env, email, villageId, role = 'owner') {
   const userId = await upsertUser(env, String(email).toLowerCase());
   if (!userId) return null;
   await run(
     env,
     `INSERT INTO village_members (village_id, user_id, role)
-     SELECT ?, ?, 'owner'
+     SELECT ?, ?, ?
       WHERE NOT EXISTS (SELECT 1 FROM village_members WHERE village_id = ? AND user_id = ?)`,
-    [villageId, userId, villageId, userId],
+    [villageId, userId, role, villageId, userId],
   );
   return userId;
 }
+
+/** Backwards-compatible alias: Village Owner granting. */
+export const grantVillageOwner = (env, email, villageId) => grantVillageRole(env, email, villageId, 'owner');
 
 /** Is this email an owner of the given village? Used to guard co-owner granting. */
 export async function isVillageOwner(env, email, villageId) {
@@ -76,4 +80,26 @@ export async function isVillageOwner(env, email, villageId) {
     [villageId, String(email).toLowerCase()],
   );
   return Boolean(row);
+}
+
+/**
+ * This email's role in one village: 'owner' | 'editor' | null. Village content endpoints
+ * (feed posting/pinning, group pages) accept both owner and editor; governance endpoints
+ * (listing review, settings, membership grants) stay owner-only.
+ */
+export async function villageRole(env, email, villageId) {
+  if (!email) return null;
+  const row = await getFirst(
+    env,
+    `SELECT vm.role FROM village_members vm JOIN users u ON u.id = vm.user_id
+      WHERE vm.village_id = ? AND u.email = ?`,
+    [villageId, String(email).toLowerCase()],
+  );
+  return row?.role ?? null;
+}
+
+/** Owner-or-editor check for village content moderation (feed posts, group pages). */
+export async function canModerateVillage(env, email, villageId) {
+  const role = await villageRole(env, email, villageId);
+  return role === 'owner' || role === 'editor';
 }

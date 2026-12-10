@@ -2,10 +2,11 @@
  * /manage — gated management section.
  * Phase 4: shows the signed-in user's village memberships (auto-owner for
  * moderation_level='auto' villages). Phase 5 adds a Site Owner admin card
- * (village-request approval queue + Site Owner management) and per-owned-village
- * management cards (pending listing queue + moderation-level setting); Phase 6 adds
- * the "What best describes you?" onboarding card. Feed posting, pinning and the
- * group editor arrive later in Phase 5.
+ * (village-request approval queue + Site Owner management) and per-village
+ * management cards (pending listing queue, feed-post pinning/deletion, group-page
+ * CRUD, member-role granting, moderation-level setting); Phase 6 adds the "What best
+ * describes you?" onboarding card. Village content endpoints accept owner AND editor;
+ * governance endpoints stay owner-only.
  */
 import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } from '../lib/auth.js';
 import { getFirst, getAll } from '../lib/db.js';
@@ -68,6 +69,36 @@ export async function handleManage(request, env) {
     );
   }
 
+  // Phase 5: recent feed posts + group pages for every village this user can moderate
+  // (owner OR editor — content moderation is delegated to editors in Phase 5).
+  const moderatable = memberships.filter((m) => m.role === 'owner' || m.role === 'editor');
+  let recentPosts = [];
+  let groupPages = [];
+  if (moderatable.length) {
+    recentPosts = await getAll(
+      env,
+      `SELECT v.slug AS village_slug, p.id, p.body, p.author_email, p.featured, p.created_at
+         FROM posts p
+         JOIN villages v ON v.id = p.village_id
+         JOIN village_members vm ON vm.village_id = v.id
+         JOIN users u ON u.id = vm.user_id
+        WHERE u.email = ? AND vm.role IN ('owner', 'editor')
+        ORDER BY p.created_at DESC LIMIT 50`,
+      [email],
+    );
+    groupPages = await getAll(
+      env,
+      `SELECT v.slug AS village_slug, g.*
+         FROM group_pages g
+         JOIN villages v ON v.id = g.village_id
+         JOIN village_members vm ON vm.village_id = v.id
+         JOIN users u ON u.id = vm.user_id
+        WHERE u.email = ? AND vm.role IN ('owner', 'editor')
+        ORDER BY v.name ASC, g.sort_order ASC, g.title ASC`,
+      [email],
+    );
+  }
+
   // Phase 6: "What best describes you?" onboarding answer (migration 0005).
   const intentRow = await getFirst(env, `SELECT role_intent FROM users WHERE email = ?`, [email]);
   const roleIntent = intentRow?.role_intent || '';
@@ -77,7 +108,7 @@ export async function handleManage(request, env) {
   const errMsg = url.searchParams.get('err');
   const notice = okMsg ? { ok: true, msg: okMsg } : errMsg ? { ok: false, msg: errMsg } : null;
 
-  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent);
+  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent, recentPosts, groupPages);
 }
 
 function htmlPage(title, body) {
@@ -102,17 +133,17 @@ function renderLogin(url) {
   return htmlPage('Sign in', body);
 }
 
-function renderDashboard(email, memberships, env, admin = null, notice = null, owned = [], pendingListings = [], roleIntent = '') {
+function renderDashboard(email, memberships, env, admin = null, notice = null, owned = [], pendingListings = [], roleIntent = '', recentPosts = [], groupPages = []) {
   const domain = villageDomain(env); // 'villagehub.uk' by default; overridable via VILLAGE_DOMAIN
   const villageLinks = memberships.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${memberships.map(m => `<li><a href="https://${escapeHtml(m.slug)}.${domain}">${escapeHtml(m.name)}</a> <span class="muted">(${escapeHtml(m.role)})</span></li>`).join('\n        ')}
+        ${memberships.map(m => `<li><a href="https://${escapeHtml(m.slug)}.${domain}">${escapeHtml(m.name)}</a> <span class="muted">(Village ${escapeHtml(m.role)})</span></li>`).join('\n        ')}
       </ul>`
     : `<p class="muted">No village memberships yet. Sign in on a village subdomain (e.g. tideswell.villagehub.uk) to claim ownership of an auto-moderated village.</p>`;
 
   const adminCard = admin ? renderAdminCard(admin, notice) : '';
   const ownerCards = owned
-    .map((v) => renderOwnerCard(v, pendingListings.filter((p) => p.village_slug === v.slug)))
+    .map((v) => renderOwnerCard(v, pendingListings.filter((p) => p.village_slug === v.slug), recentPosts.filter((p) => p.village_slug === v.slug), groupPages.filter((g) => g.village_slug === v.slug)))
     .join('');
   const body = `
     <h1>Manage</h1>
@@ -186,8 +217,8 @@ function renderAdminCard(admin, notice) {
     </div>`;
 }
 
-/** Phase 5 per-owned-village card — pending listing queue + moderation-level setting. */
-function renderOwnerCard(v, pending) {
+/** Phase 5 per-village card — pending listing queue, feed-post pinning/deletion, group-page CRUD, member-role granting, moderation-level setting. */
+function renderOwnerCard(v, pending, posts = [], groups = []) {
   const queue = pending.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
         ${pending.map((p) => `<li><strong>${escapeHtml(p.title)}</strong>${p.description ? ` — ${escapeHtml(p.description)}` : ''}${p.url ? ` (${escapeHtml(p.url)})` : ''} <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/reject" style="display:inline"><button type="submit" class="reject">Reject</button></form></li>`).join('\n        ')}
@@ -203,12 +234,72 @@ function renderOwnerCard(v, pending) {
     .map(([val, label]) => `<label style="display:block;margin:.15rem 0"><input type="radio" name="moderation_level" value="${val}"${v.moderation_level === val ? ' checked' : ''}> ${label}</label>`)
     .join('\n        ');
 
+  // Phase 5: recent feed posts — pin (exclusive) or delete.
+  const postList = posts.length
+    ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
+        ${posts.map((p) => `<li>${p.featured ? '⭐ ' : ''}<span class="muted">${escapeHtml(p.author_email || 'Anonymous')} · ${escapeHtml(p.created_at)}</span> — <span style="white-space:pre-wrap">${escapeHtml(p.body.slice(0, 120))}${p.body.length > 120 ? '…' : ''}</span>
+          <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/posts/${p.id}/${p.featured ? 'unfeature' : 'feature'}" style="display:inline"><button type="submit">${p.featured ? 'Unpin' : 'Pin'}</button></form>
+          <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/posts/${p.id}/delete" style="display:inline"><button type="submit" class="reject">Delete</button></form></li>`).join('\n        ')}
+      </ul>`
+    : '<p class="muted">No feed posts yet.</p>';
+
+  // Phase 5: group pages — edit (inline fields) or delete.
+  const groupList = groups.length
+    ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
+        ${groups.map((g) => `<li><strong>${escapeHtml(g.title)}</strong> <code class="muted">${escapeHtml(g.slug)}</code>
+          <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/groups/${g.id}" style="margin:.25rem 0">
+            <input type="text" name="title" value="${escapeHtml(g.title)}" required maxlength="200" aria-label="Group page title" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px">
+            <textarea name="about" rows="2" placeholder="About" aria-label="About" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;font-family:inherit">${escapeHtml(g.about)}</textarea>
+            <input type="text" name="meets" value="${escapeHtml(g.meets)}" placeholder="Meets (e.g. 2nd Tuesday, Village Hall, 7:30pm)" aria-label="Meets" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px">
+            <input type="text" name="activities" value="${escapeHtml(g.activities)}" placeholder="Activities" aria-label="Activities" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px">
+            <input type="text" name="contacts" value="${escapeHtml(g.contacts)}" placeholder="Contacts" aria-label="Contacts" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px">
+            <input type="text" name="how_to_join" value="${escapeHtml(g.how_to_join)}" placeholder="How to join" aria-label="How to join" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px">
+            <button type="submit">Save</button>
+          </form>
+          <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/groups/${g.id}" style="display:inline"><input type="hidden" name="_action" value="delete"><button type="submit" class="reject">Delete page</button></form></li>`).join('\n        ')}
+      </ul>`
+    : '<p class="muted">No group pages yet.</p>';
+
+  const newGroupForm = `
+      <details style="margin:.5rem 0">
+        <summary>Add a group page</summary>
+        <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/groups" style="margin-top:.5rem">
+          <input type="text" name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="63" placeholder="page-slug (lowercase, hyphens)" aria-label="Group page slug" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px">
+          <input type="text" name="title" required maxlength="200" placeholder="Title *" aria-label="Group page title" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
+          <textarea name="about" rows="2" placeholder="About" aria-label="About" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;font-family:inherit;margin-top:.35rem"></textarea>
+          <input type="text" name="meets" placeholder="Meets" aria-label="Meets" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
+          <input type="text" name="activities" placeholder="Activities" aria-label="Activities" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
+          <input type="text" name="contacts" placeholder="Contacts" aria-label="Contacts" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
+          <input type="text" name="how_to_join" placeholder="How to join" aria-label="How to join" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
+          <button type="submit" style="margin-top:.35rem">Create group page</button>
+        </form>
+      </details>`;
+
+  // Phase 5: member-role granting (owner-only endpoint — hide the forms from editors).
+  const grantForm = v.role === 'owner' ? `
+      <h3>Village members</h3>
+      <p class="muted">Grant Village Owner or Editor by email. The person must have signed in at least once (v1 rule).</p>
+      <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/members/grant-owner">
+        <label for="grant-owner-${escapeHtml(v.slug)}">Grant Village Owner</label>
+        <div style="display:flex;gap:.5rem"><input id="grant-owner-${escapeHtml(v.slug)}" name="email" type="email" required autocomplete="off" placeholder="person@example.org" style="flex:1;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px"><button type="submit">Grant Owner</button></div>
+      </form>
+      <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/members/grant-editor" style="margin-top:.5rem">
+        <label for="grant-editor-${escapeHtml(v.slug)}">Grant Editor (feed + group pages)</label>
+        <div style="display:flex;gap:.5rem"><input id="grant-editor-${escapeHtml(v.slug)}" name="email" type="email" required autocomplete="off" placeholder="person@example.org" style="flex:1;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px"><button type="submit">Grant Editor</button></div>
+      </form>` : '';
+
   return `
     <div class="card">
       <h2 style="margin-top:0">Village management — ${escapeHtml(v.name)}</h2>
       <p class="muted"><code>${escapeHtml(v.slug)}</code></p>
       <h3>Pending listings</h3>
       ${queue}
+      <h3>Village feed (recent)</h3>
+      ${postList}
+      <h3>Group pages</h3>
+      ${groupList}
+      ${newGroupForm}
+      ${grantForm}
       <h3>Moderation level</h3>
       <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/settings">
         <fieldset>

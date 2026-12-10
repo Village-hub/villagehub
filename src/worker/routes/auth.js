@@ -1,15 +1,18 @@
 /**
- * Magic-link auth routes (Phase 3).
+ * Magic-link auth routes (Phase 3; hardened per issue #13).
  *
  * POST /api/auth/request-link — create + email a single-use sign-in link.
  *   Accepts JSON or form-encoded bodies so the login page works without JS.
- * GET  /api/auth/verify?token=… — consume token, set session cookie, redirect to /manage.
+ * GET  /api/auth/verify?token=… — confirmation interstitial only; NEVER consumes the
+ *   token (email scanners prefetch GET links and would burn it before the user clicks).
+ * POST /api/auth/verify — consume token, set session cookie, redirect to /manage.
  * POST /api/auth/logout — clear session cookie (form posts from /manage).
  */
 import { getFirst } from '../lib/db.js';
 import {
   createMagicLinkToken,
   consumeMagicLinkToken,
+  peekMagicLinkToken,
   createSession,
   sessionCookie,
   clearedSessionCookie,
@@ -68,7 +71,28 @@ export async function handleRequestLink(request, env) {
 
 export async function handleVerify(request, env) {
   const url = new URL(request.url);
-  const token = url.searchParams.get('token') || '';
+
+  // Issue #13 hardening: GET never consumes the token — it renders a confirmation
+  // interstitial whose form POSTs back here. Link-scanners that prefetch GET links
+  // can no longer burn single-use magic links before the user clicks.
+  if (request.method === 'GET') {
+    const email = await peekMagicLinkToken(env, url.searchParams.get('token') || '');
+    if (!email) return errorResponse(request, 400, 'That sign-in link is invalid or has expired. Please request a new one.');
+    return renderConfirmInterstitial(url, email);
+  }
+  if (request.method !== 'POST') {
+    return errorResponse(request, 405, 'Method not allowed.');
+  }
+
+  let token = '';
+  try {
+    const formData = await request.formData();
+    token = String(formData.get('token') || '');
+  } catch {
+    /* non-form POST — treated as empty below */
+  }
+  if (!token) token = url.searchParams.get('token') || '';
+
   const email = token ? await consumeMagicLinkToken(env, token) : null;
   if (!email) {
     return errorResponse(request, 400, 'That sign-in link is invalid or has expired. Please request a new one.');
@@ -96,6 +120,25 @@ export async function handleLogout(request, env) {
   return new Response(null, {
     status: 302,
     headers: { Location: '/', 'Set-Cookie': clearedSessionCookie(SESSION_COOKIE, secure, domain) },
+  });
+}
+
+/** Issue #13: GET confirmation page — one deliberate click consumes the token (form POST). */
+function renderConfirmInterstitial(url, email) {
+  const body = `
+    <h1>Confirm sign-in</h1>
+    <p>You're about to sign in to Village Hub as <strong>${escapeHtml(email)}</strong>.</p>
+    <div class="card">
+      <form method="post" action="/api/auth/verify">
+        <input type="hidden" name="token" value="${escapeHtml(url.searchParams.get('token') || '')}">
+        <button type="submit">Sign in as ${escapeHtml(email)}</button>
+      </form>
+      <p class="muted">This is the one click that activates your magic link — email scanners and link prefetchers can't use it up for you.</p>
+    </div>
+    <p><a href="/manage">← Back to sign in</a></p>`;
+  return new Response(layout({ title: 'Confirm sign-in', body }), {
+    status: 200,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
   });
 }
 

@@ -155,7 +155,14 @@ async function signIn(email) {
   });
   const token = await freshTokens(before);
   if (!token) throw new Error(`no magic link captured for ${email} — check the dev server is running and its stdout goes to ${LOG}`);
-  const res = await fetch(`${BASE}/api/auth/verify?token=${encodeURIComponent(token)}`, { redirect: 'manual' });
+  // Issue #13 hardening: GET verify renders a confirmation interstitial; the token is
+  // consumed by POSTing it back (form-encoded), exactly as the interstitial form does.
+  const res = await fetch(`${BASE}/api/auth/verify`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token }),
+    redirect: 'manual',
+  });
   const cookies = res.headers.getSetCookie?.() ?? [];
   return cookies.map((c) => c.split(';')[0]).find((c) => c.startsWith('vh_session=')) || null;
 }

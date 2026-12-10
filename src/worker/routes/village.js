@@ -10,6 +10,7 @@
  */
 import { getFirst, getAll, run } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, ensureAutoOwner, upsertUser } from '../lib/auth.js';
+import { canModerateVillage } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel } from '../lib/dates.js';
 import { buildEventIcs } from '../lib/ics.js';
@@ -42,6 +43,11 @@ export async function handleVillageHost(request, env) {
   if (icsMatch) return handleEventIcs(env, village, +icsMatch[1]);
   if (path.startsWith('/events/')) return handleEventDetailRoute(request, env, village, url, path);
   if (path === '/submit' || path === '/api/listings/create') return handleListingSubmission(request, env, village, url);
+  // Phase 5: public group pages rendered from structured fields (/groups/<slug>).
+  const groupMatch = path.match(/^\/groups\/([a-z0-9]+(-[a-z0-9]+)*)$/);
+  if (groupMatch) return handleGroupPage(env, village, url, groupMatch[1]);
+  // Phase 5: feed posting — owner/editor only; everyone else gets the login nudge.
+  if (path === '/post' || path === '/api/posts/create') return handleFeedPost(request, env, village, url);
 
   // Unknown paths on a village subdomain → village-specific 404.
   return renderVillageNotFound(url, slug);
@@ -84,9 +90,16 @@ async function renderVillagePage(village, env, url, email) {
   );
   const recentPosts = await getAll(
     env,
-    `SELECT * FROM posts WHERE village_id = ? ORDER BY created_at DESC LIMIT 20`,
+    `SELECT * FROM posts WHERE village_id = ? ORDER BY featured DESC, created_at DESC LIMIT 20`,
     [village.id],
   );
+  // Phase 5: group pages for this village (public /groups/<slug> routes) + viewer's moderation rights.
+  const groups = await getAll(
+    env,
+    `SELECT slug, title FROM group_pages WHERE village_id = ? ORDER BY sort_order ASC, title ASC`,
+    [village.id],
+  );
+  const canPost = email ? await canModerateVillage(env, email, village.id) : false;
 
   // Group listings by category for the page layout.
   const byCategory = new Map();
@@ -102,8 +115,17 @@ async function renderVillagePage(village, env, url, email) {
     <div style="margin:1rem 0">
       <a href="/events" class="btn btn-green">Events calendar</a>
       <a href="/submit" class="btn btn-honey" style="margin-left:.5rem">Suggest a listing</a>
+      ${canPost ? `<a href="/post" class="btn btn-green" style="margin-left:.5rem">Post to feed</a>` : ''}
       ${email ? `<a href="/manage" class="btn" style="margin-left:.5rem;background:#6b7261;color:#fff">Manage</a>` : ''}
     </div>
+
+    ${groups.length ? `
+    <section class="card">
+      <h2>Groups &amp; organisations</h2>
+      <ul style="padding-left:1.2rem;margin:.5rem 0">
+        ${groups.map(g => `<li><a href="/groups/${escapeHtml(g.slug)}">${escapeHtml(g.title)}</a></li>`).join('\n        ')}
+      </ul>
+    </section>` : ''}
 
     ${upcomingEvents.length ? `
     <section class="card">
@@ -118,7 +140,7 @@ async function renderVillagePage(village, env, url, email) {
       <h2>Village feed</h2>
       ${recentPosts.map(p => `
       <article style="border-bottom:1px solid #e3ddcf;padding:.75rem 0">
-        <div class="muted">${escapeHtml(p.author_email || 'Anonymous')} · ${formatEventWhen(p.created_at)}</div>
+        <div class="muted">${p.featured ? '📌 ' : ''}${escapeHtml(p.author_email || 'Anonymous')} · ${formatEventWhen(p.created_at)}</div>
         <p style="margin:.25rem 0;white-space:pre-wrap">${escapeHtml(p.body)}</p>
       </article>`).join('\n      ')}
     </section>` : ''}
@@ -313,6 +335,77 @@ function renderSubmitForm(village, url, error) {
     </div>
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
   return htmlPage('Suggest a listing', body);
+}
+
+/* ---------- Phase 5: public group pages + feed posting ---------- */
+
+/** GET /groups/<slug> — structured group page (about, meets, activities, contacts, how-to-join). */
+async function handleGroupPage(env, village, url, gSlug) {
+  const group = await getFirst(
+    env,
+    `SELECT * FROM group_pages WHERE village_id = ? AND slug = ?`,
+    [village.id, gSlug],
+  );
+  if (!group) return renderVillageNotFound(url, village.slug);
+
+  // Structured optional fields — only render rows that have content (migration 0003 design note).
+  const fieldRows = [];
+  const pushRow = (label, value) => {
+    const text = String(value || '').trim();
+    if (text) fieldRows.push(`<dt style="font-weight:600;color:#2d4a22">${escapeHtml(label)}</dt><dd style="margin:0 0 .75rem;white-space:pre-wrap">${escapeHtml(text)}</dd>`);
+  };
+  pushRow('About', group.about);
+  pushRow('Meets', group.meets);
+  pushRow('Activities', group.activities);
+  pushRow('Contacts', group.contacts);
+  pushRow('How to join', group.how_to_join);
+
+  const body = `
+    <h1>${escapeHtml(group.title)}</h1>
+    <p class="muted">A group in ${escapeHtml(village.name)}</p>
+    ${fieldRows.length ? `<dl class="card" style="margin:1rem 0">${fieldRows.join('\n        ')}</dl>` : '<div class="card"><p class="muted">This group page has no details yet — its owners can add them from the Manage dashboard.</p></div>'}
+    <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
+
+  return htmlPage(group.title, body);
+}
+
+/** POST /post — feed posting for Village Owners and Editors only (text-first v1). */
+async function handleFeedPost(request, env, village, url) {
+  if (request.method === 'GET') return renderPostForm(village, url);
+  const email = await getSessionEmail(request, env);
+  if (!email || !(await canModerateVillage(env, email, village.id))) {
+    return htmlPage('Sign in required', `
+      <h1>Posting to the ${escapeHtml(village.name)} feed</h1>
+      <div class="banner err">Only Village Owners and Editors can post here. Sign in with an account that has one of those roles for this village.</div>
+      <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`);
+  }
+
+  const formData = await request.formData();
+  const body = String(formData.get('body') || '').trim().slice(0, 2000);
+  if (!body) return renderPostForm(village, url, 'Please write something first.');
+
+  await run(env, `INSERT INTO posts (village_id, author_email, body, featured) VALUES (?, ?, ?, 0)`, [village.id, email, body]);
+  const bodyHtml = `
+    <h1>Posted!</h1>
+    <div class="banner ok">Your post is live on the ${escapeHtml(village.name)} feed.</div>
+    <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
+  return htmlPage('Posted', bodyHtml);
+}
+
+function renderPostForm(village, url, error) {
+  const body = `
+    <h1>Post to the ${escapeHtml(village.name)} feed</h1>
+    ${error ? `<div class="banner err">${escapeHtml(error)}</div>` : ''}
+    <div class="card">
+      <form method="post" action="/post">
+        <label for="body">Your post *</label>
+        <textarea id="body" name="body" rows="6" required maxlength="2000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit"></textarea>
+        <button type="submit">Publish to feed</button>
+      </form>
+      <p class="muted">Text-first, chronological — no comments or likes by design.</p>
+    </div>
+    <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
+  return htmlPage('Post to the feed', body);
 }
 
 /* ---------- shared render helpers ---------- */
