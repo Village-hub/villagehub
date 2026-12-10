@@ -128,7 +128,8 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
 
 /** Phase 6 "What best describes you?" onboarding card — three plain server-rendered forms, no client JS. */
 function renderOnboardingCard(roleIntent) {
-  const labels = { resident: 'resident', start_village: "would like to start a village", business_group: 'runs a business or group' };
+  // Labels complete the sentence frame "You told us you …" — keep them grammatical in that frame.
+  const labels = { resident: 'are a resident', start_village: 'would like to start a village', business_group: 'run a business or group' };
   const current = roleIntent && labels[roleIntent]
     ? `<p class="muted">You told us you <strong>${escapeHtml(labels[roleIntent])}</strong> — change your answer below any time.</p>`
     : '<p class="muted">Pick whichever sounds like you — it only personalises this page, and you can change it later.</p>';

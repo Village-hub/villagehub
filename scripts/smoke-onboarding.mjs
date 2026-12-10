@@ -202,6 +202,13 @@ if (!ownerCookie) process.exit(1);
   check('colliding with an existing village subdomain is rejected', clash.status === 302 && clash.location.includes('already exists'));
 }
 
+// --- 2b. slugifyName boundary (L1 fix): truncation happens BEFORE the trailing-hyphen strip, so a
+// name whose character at position 63 is '-' must still yield a SLUG_RE-valid slug, not an error.
+{
+  const edge = await postForm('/api/village-requests', '', { name: 'a'.repeat(62) + '-b', slug: '', email: 'smoke-slugedge@example.org' });
+  check('name truncated at the 63-char hyphen boundary is accepted (no trailing-hyphen slug)', edge.status === 302 && edge.location.startsWith('/request-village?sent'));
+}
+
 // --- 3. anonymous valid submission + pending dedupe -----------------------------
 {
   const ok = await postForm('/api/village-requests', '', { name: 'Smoke Vale', slug: '', email: ANON_EMAIL, note: 'from smoke test' });
@@ -245,8 +252,11 @@ check('plain signer gets a session', Boolean(plainCookie));
   check('role_intent persisted in D1', d1(`SELECT role_intent FROM users WHERE email = '${PLAIN_EMAIL}'`)[0]?.role_intent === 'resident');
   const afterHtml = await (await fetch(`${BASE}/manage`, { headers: { cookie: plainCookie } })).text();
   check('dashboard shows the recorded answer', afterHtml.includes('You told us'));
+  check('resident answer renders as a grammatical sentence', afterHtml.includes('you <strong>are a resident</strong>'));
   const biz = await postForm('/api/manage/onboarding', plainCookie, { intent: 'business_group' });
   check('intent is changeable (resident → business_group)', biz.status === 302 && d1(`SELECT role_intent FROM users WHERE email = '${PLAIN_EMAIL}'`)[0]?.role_intent === 'business_group');
+  const bizHtml = await (await fetch(`${BASE}/manage`, { headers: { cookie: plainCookie } })).text();
+  check('business/group answer renders as a grammatical sentence', bizHtml.includes('you <strong>run a business or group</strong>'));
   const badIntent = await postForm('/api/manage/onboarding', plainCookie, { intent: 'hacker' });
   check('unknown intent value is refused', badIntent.status === 302 && badIntent.location.includes('Unknown role intent'));
 }

@@ -25,8 +25,8 @@ export function slugifyName(name) {
   return String(name || '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 63);
+    .slice(0, 63)
+    .replace(/^-+|-+$/g, ''); // re-strip after truncation: a cut at position 63 can leave a trailing hyphen that SLUG_RE would reject
 }
 
 /**
@@ -41,6 +41,7 @@ export async function createVillageRequest(env, { slug = '', name = '', contactE
   // Suggested subdomain label: use the provided one, else derive it from the village name.
   let label = String(slug).trim().toLowerCase();
   if (!label) label = slugifyName(name);
+  if (!label) return { error: 'Please enter a village name, or suggest a subdomain.' };
   if (!SLUG_RE.test(label) || RESERVED_SLUGS.has(label) || label.length > 63) {
     return { error: 'The suggested subdomain is not valid — use lowercase letters, numbers and hyphens (e.g. my-village).' };
   }
@@ -65,11 +66,22 @@ export async function createVillageRequest(env, { slug = '', name = '', contactE
   );
   if ((recent?.n ?? 0) > 0) return { error: 'Please wait a minute before submitting another request.' };
 
-  await run(
+  // Race-safe insert — same single-statement pattern as ensureAutoOwner/grantVillageOwner: the
+  // pending-dedupe guard lives inside the statement (D1 serialises writes), so two concurrent
+  // submissions from one email can't both land; the loser sees changes = 0 and gets the dedupe error.
+  const res = await run(
     env,
-    `INSERT INTO village_requests (requested_slug, requested_name, contact_email, note) VALUES (?, ?, ?, ?)`,
-    [label, String(name).trim().slice(0, 200), email, String(note).trim().slice(0, 1000)],
+    `INSERT INTO village_requests (requested_slug, requested_name, contact_email, note)
+     SELECT ?, ?, ?, ?
+      WHERE NOT EXISTS (
+        SELECT 1 FROM village_requests
+        WHERE status = 'pending' AND (contact_email = ? OR requested_slug = ?)
+      )`,
+    [label, String(name).trim().slice(0, 200), email, String(note).trim().slice(0, 1000), email, label],
   );
+  if (!(res?.meta?.changes ?? res?.changes ?? 0)) {
+    return { error: 'A request from this email (or for this subdomain) is already waiting for review.' };
+  }
   return { ok: true };
 }
 
