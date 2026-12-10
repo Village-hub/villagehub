@@ -11,7 +11,7 @@
 import { getFirst, getAll, run } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, ensureAutoOwner, upsertUser } from '../lib/auth.js';
 import { layout, escapeHtml } from '../lib/html.js';
-import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey } from '../lib/dates.js';
+import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel } from '../lib/dates.js';
 import { buildEventIcs } from '../lib/ics.js';
 import { slugFromHostname } from '../lib/village.js';
 
@@ -129,7 +129,7 @@ async function renderVillagePage(village, env, url, email) {
       <div style="display:grid;gap:.75rem;margin-top:.5rem">
         ${items.map(l => `
         <article style="border:1px solid #e3ddcf;border-radius:8px;padding:.75rem 1rem;background:#fff">
-          <h3 style="margin:0 0 .25rem;font-size:1.05rem">${escapeHtml(l.title)}${l.featured ? ' ⭐' : ''}</h3>
+          <h3 style="margin:0 0 .25rem;font-size:1.05rem">${escapeHtml(l.title)}${l.featured ? ' <span aria-hidden="true">⭐</span><span class="sr-only">(featured)</span>' : ''}</h3>
           ${l.description ? `<p style="margin:.25rem 0;color:#6b7261">${escapeHtml(l.description)}</p>` : ''}
           ${l.url ? `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener">Visit website</a>` : ''}
         </article>`).join('\n        ')}
@@ -177,7 +177,8 @@ async function handleEventsRoute(request, env, village, url) {
 
   const calendarHtml = `
     <table style="width:100%;border-collapse:collapse;margin-top:1rem">
-      <thead><tr>${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => `<th style="padding:.4rem;text-align:center;font-size:.85rem;color:#6b7261">${d}</th>`).join('')}</tr></thead>
+      <caption class="sr-only">${escapeHtml(village.name)} events, ${escapeHtml(monthLabel)}</caption>
+      <thead><tr>${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => `<th scope="col" style="padding:.4rem;text-align:center;font-size:.85rem;color:#6b7261">${d}</th>`).join('')}</tr></thead>
       <tbody>
         ${weeks.map(week => `
         <tr>${week.map(cell => {
@@ -196,9 +197,9 @@ async function handleEventsRoute(request, env, village, url) {
     <h1>${escapeHtml(village.name)} events</h1>
     <p class="muted">All times shown in UK local time.</p>
     <div style="display:flex;align-items:center;gap:.75rem;margin:1rem 0">
-      <a href="/events?month=${prevMonth}" class="btn" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem">← ${prevMonth}</a>
+      <a href="/events?month=${prevMonth}" class="btn" aria-label="Previous month, ${escapeHtml(monthKeyLabel(prevMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem"><span aria-hidden="true">←</span> ${escapeHtml(monthKeyLabel(prevMonth))}</a>
       <strong style="font-size:1.1rem">${escapeHtml(monthLabel)}</strong>
-      <a href="/events?month=${nextMonth}" class="btn" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem">${nextMonth} →</a>
+      <a href="/events?month=${nextMonth}" class="btn" aria-label="Next month, ${escapeHtml(monthKeyLabel(nextMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem">${escapeHtml(monthKeyLabel(nextMonth))} <span aria-hidden="true">→</span></a>
     </div>
     ${calendarHtml}
     <p style="margin-top:1.5rem"><a href="/">← Village home</a></p>`;
@@ -301,11 +302,11 @@ function renderSubmitForm(village, url, error) {
     <div class="card">
       <form method="post" action="/submit">
         <label for="title">Title *</label>
-        <input id="title" name="title" type="text" required maxlength="200" placeholder="e.g. Village Walkers Group">
+        <input id="title" name="title" type="text" required maxlength="200" autocomplete="off" placeholder="e.g. Village Walkers Group">
         <label for="description">Description</label>
         <textarea id="description" name="description" rows="4" maxlength="2000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit"></textarea>
         <label for="url">Website or social link</label>
-        <input id="url" name="url" type="url" maxlength="500" placeholder="https://...">
+        <input id="url" name="url" type="url" maxlength="500" autocomplete="off" placeholder="https://…">
         <button type="submit">Submit suggestion</button>
       </form>
       <p class="muted">${village.moderation_level === 'auto' ? 'This village publishes listings instantly.' : 'Listings are reviewed by the village owners before appearing on the village page.'}</p>

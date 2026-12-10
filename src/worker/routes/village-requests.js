@@ -108,9 +108,9 @@ export async function handleVillageRequestPage(request, env) {
     <div class="card">
       <form method="post" action="/api/village-requests">
         <label for="name">Village name *</label>
-        <input id="name" name="name" type="text" required maxlength="200" placeholder="e.g. Smoky Vale" style="${textInput}">
+        <input id="name" name="name" type="text" required maxlength="200" autocomplete="off" placeholder="e.g. Smoky Vale" style="${textInput}">
         <label for="slug">Suggested subdomain</label>
-        <input id="slug" name="slug" type="text" maxlength="63" placeholder="leave blank to use the village name (e.g. smoky-vale)" style="${textInput}">
+        <input id="slug" name="slug" type="text" maxlength="63" autocomplete="off" placeholder="leave blank to use the village name (e.g. smoky-vale)" style="${textInput}">
         ${emailField}
         <label for="note">Anything else we should know?</label>
         <textarea id="note" name="note" rows="3" maxlength="1000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit"></textarea>

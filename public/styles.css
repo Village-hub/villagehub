@@ -32,6 +32,7 @@ h1, h2, h3 {
   line-height: 1.15;
   color: var(--green-900);
   margin: 0 0 0.5em;
+  text-wrap: balance;
 }
 
 .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
@@ -190,4 +191,22 @@ h1, h2, h3 {
 @media (max-width: 560px) {
   .search { flex-direction: column; }
   .header-inner { justify-content: center; }
+}
+
+/* Skip link — visually hidden until focused (Web Interface Guidelines: skip link for main content) */
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 100;
+  background: var(--green-700); color: var(--cream);
+  padding: 0.6em 1.2em; border-radius: 0 0 10px 0;
+  font-weight: 600; text-decoration: none;
+}
+.skip-link:focus { left: 0; }
+
+/* Anchored sections must clear the sticky header when jumped to via nav links */
+main[id], section[id] { scroll-margin-top: 5rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .btn { transition: none; }
+  .btn:hover { transform: none; }
 }
