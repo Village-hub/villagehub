@@ -32,3 +32,14 @@ export async function insertAndGetId(env, sql, params = []) {
   const result = await getDb(env).prepare(sql).bind(...params).run();
   return result?.meta?.last_row_id ?? null;
 }
+
+/**
+ * Atomic multi-statement write — D1 runs a batch inside one implicit transaction, so either
+ * every statement lands or none does. Used by account deletion (v0.2.0), which must NOT rely
+ * on FK cascades: `PRAGMA foreign_keys = ON` is never issued anywhere in this codebase
+ * (SQLite defaults it off per connection), so cascade behaviour would silently differ between
+ * hosts. Explicit, portable deletes keep the EXIT_PLAN.md rule 1 seam honest.
+ */
+export async function batch(env, statements) {
+  return getDb(env).batch(statements.map(({ sql, params = [] }) => getDb(env).prepare(sql).bind(...params)));
+}

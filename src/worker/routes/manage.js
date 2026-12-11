@@ -135,6 +135,10 @@ export async function handleManage(request, env) {
   const errMsg = url.searchParams.get('err');
   const notice = okMsg ? { ok: true, msg: okMsg } : errMsg ? { ok: false, msg: errMsg } : null;
 
+  // v0.2.0: /manage?confirm-delete=1 renders the typed-email erasure interstitial instead of
+  // the dashboard (a failed guard bounces back here with an err banner via failDelete()).
+  if (url.searchParams.get('confirm-delete') === '1') return renderConfirmDelete(email, notice);
+
   return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent, recentPosts, groupPages, myListings);
 }
 
@@ -177,6 +181,7 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     .map((v) => renderOwnerCard(v, pendingListings.filter((p) => p.village_slug === v.slug), recentPosts.filter((p) => p.village_slug === v.slug), groupPages.filter((g) => g.village_slug === v.slug)))
     .join('');
   const listingCards = myListings.length ? renderMyListingsCard(myListings) : '';
+  const dangerCard = renderDangerZone(email);
   const body = `
     <h1>Manage</h1>
     <p class="muted">Signed in as <strong>${escapeHtml(email)}</strong></p>
@@ -185,8 +190,41 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     <div class="card">
       <h2 style="margin-top:0">Your villages</h2>
       ${villageLinks}
-    </div>${renderOnboardingCard(roleIntent)}${ownerCards}${listingCards}${adminCard}`;
+    </div>${renderOnboardingCard(roleIntent)}${ownerCards}${listingCards}${adminCard}${dangerCard}`;
   return htmlPage('Manage', body);
+}
+
+/**
+ * v0.2.0 danger zone — self-service account erasure. The card itself only offers a link to the
+ * typed-email interstitial (renderConfirmDelete); the destructive POST lives behind that extra
+ * step so an errant click can never erase an account. Guards (last Site Owner / sole Village
+ * Owner) are enforced server-side in routes/admin.js — this is just the door.
+ */
+function renderDangerZone(email) {
+  return `
+    <div class="card" style="border:1px solid #8f3a2e">
+      <h2 style="margin-top:0;color:#8f3a2e">Danger zone</h2>
+      <p class="muted">Deleting your account removes your sign-in identity, village memberships and listing ownership. It cannot be undone — content you created (feed posts, events, listings) stays visible under your email as an attribution record.</p>
+      <form method="get" action="/manage"><input type="hidden" name="confirm-delete" value="1"><button type="submit" class="reject">Delete my account…</button></form>
+    </div>`;
+}
+
+/** Typed-email confirmation interstitial for account erasure (v0.2.0). No client JS: the form posts straight to the guarded endpoint. */
+function renderConfirmDelete(email, notice) {
+  const body = `
+    <h1>Delete your account</h1>
+    ${notice && !notice.ok ? `<div class="banner err">${escapeHtml(notice.msg)}</div>` : ''}
+    <div class="card">
+      <p>This will permanently erase your account: your sign-in identity, village memberships and listing ownership. It cannot be undone.</p>
+      <p class="muted">Content you created (feed posts, events, listings) stays visible under your email as an attribution record — deletion removes <em>you</em>, not the village's history.</p>
+      <form method="post" action="/api/manage/account/delete">
+        <label for="confirm-email">Type your email address to confirm</label>
+        <input id="confirm-email" name="confirm_email" type="email" required autocomplete="off" placeholder="${escapeHtml(email)}">
+        <button type="submit" class="reject">Permanently delete my account</button>
+      </form>
+      <p><a href="/manage">← Back to Manage</a></p>
+    </div>`;
+  return htmlPage('Delete your account', body);
 }
 
 /**
