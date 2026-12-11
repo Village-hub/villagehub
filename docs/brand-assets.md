@@ -1,6 +1,6 @@
 # Brand assets
 
-Inventory, processing record and regeneration notes for the site's brand graphics. All artwork was generated with Gemini (2026-12-08) from the prompts below; the repo holds only the processed, web-ready derivatives — the unprocessed masters live outside the repo (author's downloads / Gemini history).
+Inventory, processing record and regeneration notes for the site's brand graphics. All artwork was generated with Gemini (2026-12-08) from the prompts below; the repo holds only the processed, web-ready derivatives — unprocessed masters live outside the repo (author's downloads / Gemini history), with one tracked exception: see **Staged for later** below.
 
 ## Asset inventory
 
@@ -12,6 +12,14 @@ Inventory, processing record and regeneration notes for the site's brand graphic
 | `public/img/og-villagehub.png` | 1200×630 exactly | `og:image` / `twitter:image` on the landing page | Centre-cropped from a 1493×640 master; flat cream sky across the top leaves room for future text overlays |
 | `public/img/hero-village.png` | 1493×640 | Landing hero frieze (`img.hero-art`) | Used as generated; its flat cream sky blends into the page background so no seam is visible. ~1.2 MB — a WebP/compression pass is a possible follow-up |
 | `public/img/placeholder-listing.png` | 1024×1024 | Nothing yet | Reserved for the Phase 5 listing-image fallback; committed ahead of need |
+
+## Staged for later (not deployed)
+
+Kept in the repo but deliberately outside `public/` — wrangler only serves `./public` (see `wrangler.jsonc`), so nothing here ships until it earns a place:
+
+| File | Dimensions | Notes |
+|---|---|---|
+| `docs/assets/sheep-sun-top-right.jpeg` | 1024×1024 (~297 KB) | Unprocessed Gemini master — sheep-themed alternative brand mark: cream-fleeced sheep with dark face on a rounded forest-green square, honey sun disc top-right, village vignette (church spire, cottages, dry-stone wall) along the bottom. Opaque white corners around the badge, same shape as the logo-mark master before cropping. Candidate uses: alternate icon set, listing-placeholder motif, error/404 art. Regenerate with the shared style block plus a prompt like: *rounded-square app icon, single cream-fleeced sheep with dark face centred, honey amber sun disc top-right, small village vignette along the bottom edge*. |
 
 ## Processing record (2026-12-08)
 
