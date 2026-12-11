@@ -57,7 +57,7 @@ Prerequisites: Node ≥ 18, `npm install`, a Cloudflare account with the Workers
    ```bash
    npx wrangler d1 create village-hub-db
    ```
-   Copy the printed `database_id` into `wrangler.jsonc` (currently `"database_id": ""`). Commit via PR into `uat`.
+   Copy the printed `database_id` into `wrangler.jsonc`. Commit via PR into `uat`. (Done for UAT: id `0019513e-805a-4114-9697-ec0358825094`, region WEUR.)
 3. **Apply schema + seed:**
    ```bash
    npm run db:migrate:remote   # applies migrations 0001–0006

@@ -15,7 +15,7 @@
     {
       "binding": "DB",
       "database_name": "village-hub-db",
-      "database_id": "",
+      "database_id": "0019513e-805a-4114-9697-ec0358825094",
       "migrations_dir": "./migrations"
     }
   ]
