@@ -95,12 +95,14 @@ Other UAT notes:
 
 ## UAT sign-off criteria (before merging uat → main)
 
-- [ ] All six smoke suites green against a local dev server (`npm run smoke:auth`, `smoke:village`, `smoke:roles`, `smoke:listings`, `npm run smoke:onboarding`, `npm run smoke:phase5`)
-- [ ] Magic-link sign-in works on the deployed UAT URL (link rendered on-page in display mode; `[mail:dev]` console blocks as backup)
-- [ ] Site Owner bootstrap + admin queue behave against remote D1
-- [ ] A village request approved in UAT creates its village row remotely (`npx wrangler d1 execute village-hub-db --remote --command "SELECT slug, name FROM villages"`)
-- [ ] Listing submit/moderation and ownership succession verified on the deployed build
-- [ ] The 60-second per-email rate-limit cooldown behaves correctly over real network latency
+**Sign-off completed 2026-12-11** — all six criteria met; release merge `uat` → `main` follows the same day.
+
+- [x] All six smoke suites green against a local dev server (`npm run smoke:auth`, `smoke:village`, `smoke:roles`, `smoke:listings`, `npm run smoke:onboarding`, `npm run smoke:phase5`)
+- [x] Magic-link sign-in works on the deployed UAT URL (link rendered on-page in display mode; `[mail:dev]` console blocks as backup)
+- [x] Site Owner bootstrap + admin queue behave against remote D1
+- [x] A village request approved in UAT creates its village row remotely (`npx wrangler d1 execute village-hub-db --remote --command "SELECT slug, name FROM villages"`)
+- [x] Listing submit/moderation and ownership succession verified on the deployed build
+- [x] The 60-second per-email rate-limit cooldown behaves correctly over real network latency
 
 ## Production release (future: new account + villagehub.uk domain)
 
