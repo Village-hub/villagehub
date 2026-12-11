@@ -3,12 +3,18 @@
  *   sendMail(env, { to, subject, text })
  *
  * Provider selection (first match wins):
- *   BREVO_API_KEY set  → Brevo transactional API v3 — chosen provider for deployed environments.
- *                        The sender address must be verified in Brevo first (docs/DEPLOYMENT.md).
+ *   BREVO_API_KEY set  → Brevo transactional API v3 — production provider, once villagehub.uk exists.
+ *                        Brevo sender verification requires DNS control of the sender's domain, so a
+ *                        free @proton.me address can't be verified; don't set this key until the domain
+ *                        lands (docs/DEPLOYMENT.md).
  *   RESEND_API_KEY set → Resend — kept as a fallback option; same env-driven switch.
  *   neither             → console provider: magic links print in the wrangler logs as [mail:dev]
  *                        blocks, which is what the smoke suites read tokens back out of. Keep local
  *                        dev on this mode (a Brevo key would send real email and starve the suites).
+ *
+ * UAT display mode bypasses all of the above: when DISPLAY_MAGIC_LINKS is set, routes/auth.js renders
+ * the magic link on the page instead of calling sendMail (workers.dev has no verifiable sender until
+ * the domain exists). consoleMail is exported so that mode can still log [mail:dev] for wrangler tail.
  *
  * MAIL_FROM ("Name <address>" or a bare address) sets the From identity for both API providers;
  * Brevo defaults to Village Hub <villagehub@proton.me> when unset. Swapping email providers is a
@@ -63,6 +69,6 @@ async function sendViaResend(env, { to, subject, text }) {
   }
 }
 
-function consoleMail({ to, subject, text }) {
+export function consoleMail({ to, subject, text }) {
   console.log(`[mail:dev] To: ${to}\nSubject: ${subject}\n\n${text}\n`);
 }

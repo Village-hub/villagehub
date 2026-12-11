@@ -23,7 +23,7 @@ export async function handleManage(request, env) {
   } catch (err) {
     console.error('[manage] session verification failed:', err.message);
   }
-  if (!email) return renderLogin(url);
+  if (!email) return renderLogin(url, env);
 
   // Phase 4: list the villages this user belongs to (membership rows join via users.email).
   const memberships = await getAll(
@@ -142,9 +142,12 @@ function htmlPage(title, body) {
   return new Response(layout({ title, body }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
-function renderLogin(url) {
+function renderLogin(url, env = {}) {
   const sent = url.searchParams.has('sent');
   const error = url.searchParams.get('error');
+  // UAT display mode (DISPLAY_MAGIC_LINKS): no verifiable email sender exists on workers.dev yet —
+  // the sign-in link is rendered on the page after submitting instead of being emailed.
+  const displayMode = Boolean(env.DISPLAY_MAGIC_LINKS);
   const body = `
     <h1>Sign in</h1>
     ${sent ? `<div class="banner ok">Check your inbox — we've emailed you a sign-in link. It works once and expires after ${MAGIC_LINK_TTL_MINUTES} minutes.</div>` : ''}
@@ -153,8 +156,9 @@ function renderLogin(url) {
       <form method="post" action="/api/auth/request-link">
         <label for="email">Your email</label>
         <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.org">
-        <button type="submit">Email me a sign-in link</button>
+        <button type="submit">${displayMode ? 'Show me my sign-in link' : 'Email me a sign-in link'}</button>
       </form>
+      ${displayMode ? '<p class="muted">UAT build: email sending is off — your single-use sign-in link is shown on the page after you submit.</p>' : ''}
       <p class="muted">No passwords, nothing to remember — magic links only. Your email is used solely for sign-in.</p>
     </div>`;
   return htmlPage('Sign in', body);

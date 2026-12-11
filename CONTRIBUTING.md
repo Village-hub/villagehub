@@ -30,7 +30,7 @@ npm run dev      # wrangler dev — local Worker at http://localhost:8787
 ## Branching & releases
 
 - **`uat` is the integration branch.** Cut every feature/fix branch from `uat` and open PRs against it. It deploys to the existing Cloudflare account as a `*.workers.dev` UAT build for extensive testing.
-- **`main` stays production-ready.** The only way code reaches `main` is a merge from `uat`, after the UAT sign-off criteria are met — see [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) for the full runbook (UAT deploy, magic-link collection via `wrangler tail`, and the future production account/domain steps).
+- **`main` stays production-ready.** The only way code reaches `main` is a merge from `uat`, after the UAT sign-off criteria are met — see [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) for the full runbook (UAT deploy with on-page magic links, and the future production account/domain steps).
 - Never open PRs directly against `main` and never branch feature work from it.
 
 ## Pull requests
