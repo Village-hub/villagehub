@@ -103,3 +103,21 @@ export async function canModerateVillage(env, email, villageId) {
   const role = await villageRole(env, email, villageId);
   return role === 'owner' || role === 'editor';
 }
+
+/**
+ * Is this email one of the current owners of a listing (listing_owners, migration 0006)?
+ * Listing ownership is the emergent business/group identity — unlike village roles it is
+ * self-managed: any current owner can add/remove co-owners from /manage, so organisers can
+ * pass ownership on when they change over time. Village Owner/Site Owner keep a governance
+ * override (routes/admin.js), mirroring the listing approve/reject guard.
+ */
+export async function isListingOwner(env, email, listingId) {
+  if (!email || !Number.isInteger(listingId)) return false;
+  const row = await getFirst(
+    env,
+    `SELECT 1 AS ok FROM listing_owners lo JOIN users u ON u.id = lo.user_id
+      WHERE lo.listing_id = ? AND u.email = ?`,
+    [listingId, String(email).toLowerCase()],
+  );
+  return Boolean(row);
+}

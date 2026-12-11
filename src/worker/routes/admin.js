@@ -9,7 +9,7 @@
  */
 import { getSessionEmail } from '../lib/auth.js';
 import { getFirst, getAll, run } from '../lib/db.js';
-import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage } from '../lib/roles.js';
+import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
 import { createVillageRequest } from './village-requests.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // same shape as routes/auth.js
@@ -225,7 +225,79 @@ export async function handleAdminAction(request, env) {
     const userId = await grantVillageRole(env, email, village.id, 'editor');
     if (!userId) return fail('Could not record your claim — please sign in again.');
     await run(env, `UPDATE listings SET owner_user_id = ?, updated_at = datetime('now') WHERE id = ?`, [userId, id]);
+    // Migration 0006 invariant: the primary pointer always has a matching listing_owners row.
+    await run(env, `INSERT OR IGNORE INTO listing_owners (listing_id, user_id) VALUES (?, ?)`, [id, userId]);
     return redirect('/manage?ok=' + encodeURIComponent(`Claim recorded for listing #${id} in ${slug} — you are now its listed owner.`));
+  }
+
+  // POST /api/manage/villages/:slug/listings/owners (action=add|remove|transfer) — listing
+  // ownership succession (migration 0006). Groups/clubs/businesses pass ownership on when
+  // organisers change over time: any current owner of the listing manages its owner set
+  // self-serve; Village Owner/Site Owner keep a governance override (same guard as approve/reject).
+  // Scope is per listing row (= per village): a club spanning three villages manages each
+  // village's owner set independently, consistent with "each village's owners approve independently".
+  if (segs[0] === 'villages' && segs.length === 4 && segs[2] === 'listings' && segs[3] === 'owners') {
+    const slug = String(segs[1] || '').trim().toLowerCase();
+    const village = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
+    if (!village) return fail(`No village with the slug "${slug}".`);
+    const action = String(form.get('action') || '');
+    if (!['add', 'remove', 'transfer'].includes(action)) return fail('Unknown listing-owner action.');
+    const target = String(form.get('email') || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(target)) return fail('Please enter a valid email address.');
+    const id = Number(form.get('listing_id') || '');
+    if (!Number.isInteger(id)) return fail('Unknown listing.');
+    const listing = await getFirst(env, `SELECT * FROM listings WHERE id = ? AND village_id = ?`, [id, village.id]);
+    if (!listing) return fail('That listing no longer exists.');
+
+    // Guard: current owner of THIS listing (self-serve succession), or governance override.
+    const callerIsOwner = await isListingOwner(env, email, id);
+    const callerIsGovernance = (await isVillageOwner(env, email, village.id)) || (await isSiteOwner(env, email));
+    if (!callerIsOwner && !callerIsGovernance) {
+      return fail('Only an owner of that listing (or its Village Owner / a Site Owner) can manage ownership.');
+    }
+
+    // v1 rule: ownership changes only involve emails that already have a users row.
+    const targetRow = await getFirst(env, `SELECT id FROM users WHERE email = ?`, [target]);
+    if (!targetRow) return fail(`${target} has not signed in yet — v1 can only grant roles to people with an account.`);
+
+    if (action === 'add') {
+      await run(env, `INSERT OR IGNORE INTO listing_owners (listing_id, user_id) VALUES (?, ?)`, [id, targetRow.id]);
+      // Invariant: a listing with no primary pointer adopts its first owner.
+      await run(env, `UPDATE listings SET owner_user_id = ?, updated_at = datetime('now') WHERE id = ? AND owner_user_id IS NULL`, [targetRow.id, id]);
+      return redirect('/manage?ok=' + encodeURIComponent(`${target} is now an owner of listing #${id} in ${slug}.`));
+    }
+
+    if (action === 'remove') {
+      const membership = await getFirst(env, `SELECT 1 AS ok FROM listing_owners WHERE listing_id = ? AND user_id = ?`, [id, targetRow.id]);
+      if (!membership) return fail(`${target} is not currently an owner of that listing.`);
+      // Last-owner guard (mirrors "Cannot remove the last Site Owner"): succession happens by
+      // adding a replacement first, then removing the old owner — ownership never empties.
+      const remaining = await getFirst(env, `SELECT COUNT(*) AS n FROM listing_owners WHERE listing_id = ?`, [id]);
+      if (Number(remaining?.n ?? 0) <= 1) return fail('Cannot remove the last owner of that listing — add a replacement first.');
+      await run(env, `DELETE FROM listing_owners WHERE listing_id = ? AND user_id = ?`, [id, targetRow.id]);
+      // Invariant: if the removed user was the primary pointer, re-point it at the earliest-added remaining owner.
+      const after = await getFirst(env, `SELECT owner_user_id FROM listings WHERE id = ?`, [id]);
+      if (Number(after?.owner_user_id ?? -1) === Number(targetRow.id)) {
+        const next = await getFirst(env, `SELECT user_id FROM listing_owners WHERE listing_id = ? ORDER BY added_at ASC, user_id ASC LIMIT 1`, [id]);
+        await run(env, `UPDATE listings SET owner_user_id = ?, updated_at = datetime('now') WHERE id = ?`, [next?.user_id ?? null, id]);
+      }
+      return redirect('/manage?ok=' + encodeURIComponent(`${target} is no longer an owner of listing #${id} in ${slug}.`));
+    }
+
+    // action === 'transfer': primary ownership moves to the target and the old primary is demoted
+    // out of the set. Self-serve transfers require being the current primary owner; governance can override.
+    const callerRow = await getFirst(env, `SELECT id FROM users WHERE email = ?`, [email]);
+    const selfServeTransfer = callerIsOwner && Number(listing.owner_user_id ?? -1) === Number(callerRow?.id ?? -2);
+    if (!selfServeTransfer && !callerIsGovernance) {
+      return fail('Only the current primary owner of that listing (or its Village Owner / a Site Owner) can transfer ownership.');
+    }
+    await run(env, `INSERT OR IGNORE INTO listing_owners (listing_id, user_id) VALUES (?, ?)`, [id, targetRow.id]);
+    const oldPrimary = Number(listing.owner_user_id ?? -1);
+    await run(env, `UPDATE listings SET owner_user_id = ?, updated_at = datetime('now') WHERE id = ?`, [targetRow.id, id]);
+    if (oldPrimary > 0 && oldPrimary !== Number(targetRow.id)) {
+      await run(env, `DELETE FROM listing_owners WHERE listing_id = ? AND user_id = ?`, [id, oldPrimary]);
+    }
+    return redirect('/manage?ok=' + encodeURIComponent(`Primary ownership of listing #${id} in ${slug} transferred to ${target}.`));
   }
 
   // POST /api/manage/villages/:slug/listings/:id/approve|reject — Village Owner listing queue.

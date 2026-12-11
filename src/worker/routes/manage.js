@@ -10,7 +10,7 @@
  */
 import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } from '../lib/auth.js';
 import { getFirst, getAll } from '../lib/db.js';
-import { isSiteOwner } from '../lib/roles.js';
+import { isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { villageDomain } from '../lib/village.js';
 
@@ -69,6 +69,33 @@ export async function handleManage(request, env) {
     );
   }
 
+  // Phase 5 addendum (migration 0006): listings this user OWNS as a business/group identity —
+  // the owner set is self-managed, so these cards appear regardless of village role. Each row
+  // carries its current co-owners and whether the caller is the primary pointer.
+  let myListings = [];
+  {
+    const rows = await getAll(
+      env,
+      `SELECT v.slug AS village_slug, l.id, l.title, l.status, l.owner_user_id, pu.email AS primary_email
+         FROM listing_owners lo
+         JOIN listings l ON l.id = lo.listing_id
+         JOIN villages v ON v.id = l.village_id
+         LEFT JOIN users pu ON pu.id = l.owner_user_id
+         JOIN users me ON me.id = lo.user_id
+        WHERE me.email = ?
+        ORDER BY v.name ASC, l.title ASC`,
+      [email],
+    );
+    for (const row of rows) {
+      const owners = await getAll(
+        env,
+        `SELECT u.email FROM listing_owners lo JOIN users u ON u.id = lo.user_id WHERE lo.listing_id = ? ORDER BY lo.added_at ASC`,
+        [row.id],
+      );
+      myListings.push({ ...row, owner_emails: owners.map((o) => o.email), is_primary: row.primary_email === email });
+    }
+  }
+
   // Phase 5: recent feed posts + group pages for every village this user can moderate
   // (owner OR editor — content moderation is delegated to editors in Phase 5).
   const moderatable = memberships.filter((m) => m.role === 'owner' || m.role === 'editor');
@@ -108,7 +135,7 @@ export async function handleManage(request, env) {
   const errMsg = url.searchParams.get('err');
   const notice = okMsg ? { ok: true, msg: okMsg } : errMsg ? { ok: false, msg: errMsg } : null;
 
-  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent, recentPosts, groupPages);
+  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent, recentPosts, groupPages, myListings);
 }
 
 function htmlPage(title, body) {
@@ -133,7 +160,7 @@ function renderLogin(url) {
   return htmlPage('Sign in', body);
 }
 
-function renderDashboard(email, memberships, env, admin = null, notice = null, owned = [], pendingListings = [], roleIntent = '', recentPosts = [], groupPages = []) {
+function renderDashboard(email, memberships, env, admin = null, notice = null, owned = [], pendingListings = [], roleIntent = '', recentPosts = [], groupPages = [], myListings = []) {
   const domain = villageDomain(env); // 'villagehub.uk' by default; overridable via VILLAGE_DOMAIN
   const villageLinks = memberships.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
@@ -145,6 +172,7 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
   const ownerCards = owned
     .map((v) => renderOwnerCard(v, pendingListings.filter((p) => p.village_slug === v.slug), recentPosts.filter((p) => p.village_slug === v.slug), groupPages.filter((g) => g.village_slug === v.slug)))
     .join('');
+  const listingCards = myListings.length ? renderMyListingsCard(myListings) : '';
   const body = `
     <h1>Manage</h1>
     <p class="muted">Signed in as <strong>${escapeHtml(email)}</strong></p>
@@ -153,8 +181,39 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     <div class="card">
       <h2 style="margin-top:0">Your villages</h2>
       ${villageLinks}
-    </div>${renderOnboardingCard(roleIntent)}${ownerCards}${adminCard}`;
+    </div>${renderOnboardingCard(roleIntent)}${ownerCards}${listingCards}${adminCard}`;
   return htmlPage('Manage', body);
+}
+
+/**
+ * Phase 5 addendum (migration 0006): "Your listings" card — the emergent business/group-owner
+ * identity. Any current owner of a listing manages its owner set self-serve: add co-owners,
+ * remove them, or transfer primary ownership when organisers change over time. v1 rule: targets
+ * must already have signed in once (same as village role grants).
+ */
+function renderMyListingsCard(listings) {
+  const items = listings
+    .map((l) => {
+      const owners = l.owner_emails.join(', ');
+      return `<li><strong>${escapeHtml(l.title)}</strong> <span class="muted">(${escapeHtml(l.village_slug)} · ${escapeHtml(l.status)})</span>
+        <p class="muted" style="margin:.25rem 0">Owners: ${escapeHtml(owners)}${l.is_primary ? ' — you are the primary owner' : ''}</p>
+        <form method="post" action="/api/manage/villages/${encodeURIComponent(l.village_slug)}/listings/owners" style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.25rem 0">
+          <input type="hidden" name="listing_id" value="${l.id}">
+          <input type="email" name="email" required autocomplete="off" placeholder="person@example.org" aria-label="Email of the person to manage" style="flex:1;min-width:12rem;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px">
+          <button type="submit" name="action" value="add">Add owner</button>
+          <button type="submit" name="action" value="remove" class="reject">Remove owner</button>
+          ${l.is_primary ? '<button type="submit" name="action" value="transfer">Transfer ownership to them</button>' : ''}
+        </form></li>`;
+    })
+    .join('\n        ');
+  return `
+    <div class="card">
+      <h2 style="margin-top:0">Your listings (business/group identity)</h2>
+      <p class="muted">Listings you own. Add or remove co-owners by email — they must have signed in at least once (v1 rule). Transferring primary ownership hands the listing to a new organiser and removes you from its owner set.</p>
+      <ul style="padding-left:1.2rem;margin:.5rem 0">
+        ${items}
+      </ul>
+    </div>`;
 }
 
 /** Phase 6 "What best describes you?" onboarding card — three plain server-rendered forms, no client JS. */

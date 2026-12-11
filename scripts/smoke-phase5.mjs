@@ -299,6 +299,10 @@ let editorCookie;
   const claimed = d1(`SELECT l.owner_user_id, u.email FROM listings l JOIN users u ON u.id = l.owner_user_id WHERE l.id = ${listingId}`);
   check('claim stamps owner_user_id with the owner identity', claimed.length === 1 && String(claimed[0].email) === OWNER_EMAIL);
 
+  // Migration 0006 invariant: the claim also seeds the listing_owners set.
+  const loAfterClaim = d1(`SELECT COUNT(*) AS n FROM listing_owners WHERE listing_id = ${listingId}`);
+  check('claim seeds exactly one listing_owners row', Number(loAfterClaim[0]?.n) === 1);
+
   // The claim's grantVillageRole call must be a no-op for an existing owner (no duplicate row).
   const memberships = d1(`SELECT COUNT(*) AS n FROM village_members WHERE village_id = ${VID} AND user_id = (SELECT id FROM users WHERE email = '${OWNER_EMAIL}')`);
   check('owner claim does not duplicate the owner membership row', Number(memberships[0]?.n) === 1);
@@ -310,6 +314,73 @@ let editorCookie;
   // Owner approval of the (now claimed) pending listing still works — claims don't touch review.
   const approve = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/${listingId}/approve`, ownerCookie, {});
   check('owner can approve a listing', approve.status === 302 && approve.location.startsWith('/manage?ok='));
+}
+
+// --- 4b. listing ownership succession (migration 0006) -----------------------------------
+{
+  // A second listing owned by the plain user — seeded via /submit on the auto village, which
+  // stamps owner_user_id AND (new invariant) a matching listing_owners row.
+  const submit = await vpost('/submit', plainCookie, { title: 'P5 succession target', description: '', url: '' });
+  check('plain user can submit a listing on the auto village', (await submit.text()).includes('is live'));
+  const rows = d1(`SELECT id FROM listings WHERE village_id = ${VID} AND title = 'P5 succession target'`);
+  check('submitted listing is visible in D1', rows.length === 1);
+  const listingId = rows[0]?.id;
+  const loSeed = d1(`SELECT COUNT(*) AS n FROM listing_owners WHERE listing_id = ${listingId}`);
+  check('/submit stamps the submitter into listing_owners (migration 0006 invariant)', Number(loSeed[0]?.n) === 1);
+
+  // v1 rule: ownership targets must already have signed in once.
+  const ghostAdd = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'add', email: GHOST_EMAIL });
+  check('adding an owner who never signed in is refused (v1 rule)', ghostAdd.status === 302 && ghostAdd.location.includes('has not signed in yet'));
+
+  // Governance override: the Village Owner CAN manage ownership of any listing in their village…
+  const govAdd = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, ownerCookie, { listing_id: String(listingId), action: 'add', email: EDITOR_EMAIL });
+  check('village owner can manage ownership via the governance override', govAdd.status === 302 && govAdd.location.includes('is now an owner'));
+  const loAfterGov = d1(`SELECT COUNT(*) AS n FROM listing_owners WHERE listing_id = ${listingId}`);
+  check('governance override adds the editor to the owner set', Number(loAfterGov[0]?.n) === 2);
+
+  // …but self-serve add by the actual listing owner works too.
+  const plainAdd = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'add', email: OWNER_EMAIL });
+  check('listing owner can add a co-owner self-serve', plainAdd.status === 302 && plainAdd.location.includes('is now an owner'));
+
+  // Self-serve removal of the governance-added editor; set returns to two.
+  const edRemove = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'remove', email: EDITOR_EMAIL });
+  check('current listing owner can remove a co-owner self-serve', edRemove.status === 302 && edRemove.location.includes('is no longer an owner'));
+  const loAfterRemove = d1(`SELECT COUNT(*) AS n FROM listing_owners WHERE listing_id = ${listingId}`);
+  check('owner set is back to two after the removal', Number(loAfterRemove[0]?.n) === 2);
+
+  // Removing a registered user who is not in the owner set is refused. Target must be a signed-in
+  // user (the v1-rule guard at admin.js rejects unknown emails earlier with 'has not signed in yet');
+  // EDITOR was removed from this listing's owners just above, so they are exactly that case.
+  const notMember = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'remove', email: EDITOR_EMAIL });
+  check('removing someone who is not an owner is refused', notMember.status === 302 && notMember.location.includes('is not currently an owner'));
+
+  // Last-owner guard: with two owners left, one removal succeeds and the next refuses.
+  const firstRemove = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'remove', email: OWNER_EMAIL });
+  check('co-owner can be removed while another owner remains', firstRemove.status === 302 && firstRemove.location.includes('is no longer an owner'));
+  const lastRemove = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'remove', email: PLAIN_EMAIL });
+  check('removing the last owner is refused — add a replacement first', lastRemove.status === 302 && lastRemove.location.includes('Cannot remove the last owner'));
+
+  // Transfer: primary ownership moves to a new co-owner and the old primary is demoted out.
+  const transferAdd = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'add', email: EDITOR_EMAIL });
+  check('owner can add a replacement before transferring', transferAdd.status === 302 && transferAdd.location.includes('is now an owner'));
+  const transfer = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'transfer', email: EDITOR_EMAIL });
+  check('primary owner can transfer ownership to a co-owner', transfer.status === 302 && transfer.location.includes('transferred'));
+  const afterTransfer = d1(`SELECT l.owner_user_id, u.email FROM listings l JOIN users u ON u.id = l.owner_user_id WHERE l.id = ${listingId}`);
+  check('transfer moves the primary pointer to the new owner', afterTransfer.length === 1 && String(afterTransfer[0].email) === EDITOR_EMAIL);
+  const loAfterTransfer = d1(`SELECT COUNT(*) AS n FROM listing_owners WHERE listing_id = ${listingId}`);
+  check('old primary is demoted out of the set on transfer', Number(loAfterTransfer[0]?.n) === 1);
+
+  // The demoted user can no longer manage ownership; the new owner's dashboard shows the card.
+  const refusedAdd = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'add', email: PLAIN_EMAIL });
+  check('demoted user cannot manage ownership after transfer', refusedAdd.status === 302 && refusedAdd.location.includes('Only an owner of that listing'));
+  const edDash = await (await fetch(`${BASE}/manage`, { headers: { cookie: editorCookie } })).text();
+  check('new primary owner sees the "Your listings" card with succession forms', edDash.includes('Your listings') && edDash.includes('Transfer ownership to them'));
+  // …and the demoted user's dashboard shows no such card (it renders only for listing owners).
+  const plainDash = await (await fetch(`${BASE}/manage`, { headers: { cookie: plainCookie } })).text();
+  check('demoted user sees no "Your listings" card', !plainDash.includes('Your listings'));
+
+  // Cleanup so later sections/runs start clean: remove the succession listing (cascades owners).
+  execSync(`npx wrangler d1 execute village-hub-db --local --command "DELETE FROM listings WHERE id = ${listingId}"`, { stdio: 'ignore' });
 }
 
 // --- 5. feed moderation: pinning exclusivity, unpin, delete ------------------------------

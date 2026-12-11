@@ -8,7 +8,7 @@
  * test overrides DNS lookup per-request — see scripts/smoke-village.mjs) and
  * lib/village.js.
  */
-import { getFirst, getAll, run } from '../lib/db.js';
+import { getFirst, getAll, run, insertAndGetId } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, ensureAutoOwner, upsertUser } from '../lib/auth.js';
 import { canModerateVillage } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
@@ -301,12 +301,16 @@ async function handleListingSubmission(request, env, village, url) {
   const instant = village.moderation_level === 'auto';
   const email = await getSessionEmail(request, env);
   const ownerId = email ? await upsertUser(env, email) : null;
-  await run(
+  const listingId = await insertAndGetId(
     env,
     `INSERT INTO listings (village_id, category_id, title, description, url, status, featured, kind, owner_user_id)
      VALUES (?, NULL, ?, ?, ?, ?, 0, 'business', ?)`,
     [village.id, title, description, urlField, instant ? 'published' : 'pending', ownerId],
   );
+  // Migration 0006 invariant: the primary pointer always has a matching listing_owners row.
+  if (ownerId && Number.isInteger(listingId)) {
+    await run(env, `INSERT OR IGNORE INTO listing_owners (listing_id, user_id) VALUES (?, ?)`, [listingId, ownerId]);
+  }
 
   const body = `
     <h1>Thank you!</h1>

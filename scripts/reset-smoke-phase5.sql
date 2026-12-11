@@ -14,6 +14,8 @@ UPDATE villages SET moderation_level = 'auto' WHERE slug = 'smokephase5';
 DELETE FROM village_members WHERE village_id = (SELECT id FROM villages WHERE slug = 'smokephase5');
 DELETE FROM posts           WHERE village_id = (SELECT id FROM villages WHERE slug = 'smokephase5');
 DELETE FROM group_pages     WHERE village_id = (SELECT id FROM villages WHERE slug = 'smokephase5');
+-- listing_owners cascades from listings via its FK (migration 0006), so wiping the
+-- village's listings also clears its ownership rows.
 DELETE FROM listings        WHERE village_id = (SELECT id FROM villages WHERE slug = 'smokephase5');
 
 -- /api/auth/request-link rate-limits per email with a 60s D1 count query (routes/auth.js),

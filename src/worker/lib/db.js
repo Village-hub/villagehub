@@ -22,7 +22,13 @@ export async function getAll(env, sql, params = []) {
   return results;
 }
 
-/** Write query — returns D1 result metadata ({ meta: { changes, ... } }). */
+/** Write query — returns D1 result metadata ({ meta: { changes, last_row_id, ... } }). */
 export async function run(env, sql, params = []) {
   return getDb(env).prepare(sql).bind(...params).run();
+}
+
+/** INSERT helper that also returns the new row's id (D1's run() meta.last_row_id is unreliable across bindings). */
+export async function insertAndGetId(env, sql, params = []) {
+  const result = await getDb(env).prepare(sql).bind(...params).run();
+  return result?.meta?.last_row_id ?? null;
 }
