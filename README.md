@@ -21,8 +21,8 @@ src/worker/
   index.js                 entry point: path routing, village-host dispatch, asset fallback
   routes/
     auth.js                magic-link request / verify / logout endpoints
-    manage.js              /manage — gated dashboard (login page + membership list + Site Owner admin card + per-owned-village management cards)
-    admin.js               /api/manage/* — governance mutations (village-request review, Site Owner management, co-owner grants, listing approve/reject, moderation-level setting, role-intent capture)
+    manage.js              /manage — gated dashboard (login page + membership list + Site Owner admin card + per-owned-village management cards + account-deletion danger zone)
+    admin.js               /api/manage/* — governance mutations (village-request review, Site Owner management, co-owner grants, listing approve/reject, moderation-level setting, role-intent capture, self-service account erasure)
     village-requests.js     public /request-village form + POST /api/village-requests (Phase 6)
     village.js             <slug>.villagehub.uk village page renderer
   lib/
@@ -45,11 +45,15 @@ scripts/
   smoke-roles.mjs          Site Owner bootstrap, approval queue, co-owner grants (Phase 5)
   smoke-listings.mjs        listing moderation lifecycle: level-aware /submit, owner approve/reject queue, settings guards (Phase 5)
   smoke-onboarding.mjs      public village-request form, role-intent capture, approval-queue visibility (Phase 6)
+  smoke-phase5.mjs          feed posting, group pages, pinning, claims, ownership succession (Phase 5)
+  smoke-account-delete.mjs   self-service account erasure: typed-email confirmation, governance guards, listing-ownership succession (v0.2.0)
   exit-dry-run.mjs         proves D1 export → plain SQLite restore (EXIT_PLAN.md)
   reset-smoke-members.sql  deterministic state reset for smoke runs
   reset-smoke-roles.sql    deterministic roles-state reset for smoke:roles
   reset-smoke-listings.sql deterministic state reset for smoke:listings (wipes + re-seeds the 'smokemod' village)
   reset-smoke-onboarding.sql deterministic onboarding-state reset for smoke:onboarding
+  reset-smoke-phase5.sql     deterministic phase5-state reset for smoke:phase5
+  reset-smoke-account-delete.sql deterministic account-deletion state reset for smoke:account-delete
 wrangler.jsonc             Worker config: bindings, routes, assets.run_worker_first
 .dev.vars.example          local secrets template — copy to .dev.vars (never committed)
 ```
@@ -86,3 +90,4 @@ With the dev server running (output redirected as above):
 - `npm run smoke:listings` — listing moderation lifecycle against a seeded `smokemod` village (Phase 5): level-aware `/submit`, owner approve/reject queue with double-review guard, moderation-level setting incl. anonymous/non-owner/method guards, instant publish + `owner_user_id` stamping on `auto` villages. Wipes and re-seeds the smoke village first (`scripts/reset-smoke-listings.sql`) so every run is deterministic — including clearing the two fixed sign-in emails' `magic_links` rows, so the app's 60-second per-email rate limit can't make back-to-back runs flaky. Like the others it needs magic links in `dev-server.log`; the script decodes that file as UTF-16LE when Windows PowerShell writes it with a BOM (reading it as UTF-8 would hide every token).
 - `npm run smoke:onboarding` — public village-request form (anonymous + signed-in submission, slug validation, pending-dedupe per contact email, 60s cooldown after rejection), Site Owner queue visibility/rejection of publicly-created requests, and the "What best describes you?" role-intent card incl. start-village → pending request creation (Phase 6). Resets smoke-pattern onboarding state first (`scripts/reset-smoke-onboarding.sql`).
 - `npm run smoke:phase5` — Phase 5 self-serve slice against a dedicated `smokephase5` village: feed-post gating (anonymous/role-less refused; owner and editor accepted), pinning exclusivity + unpin/delete, group-page CRUD with public `/groups/<slug>` rendering, the editor grant flow and its governance limits, owner-mediated listing claims incl. negative assertions that non-owners cannot claim, and listing ownership succession (migration 0006): v1-rule refusal for never-signed-in targets, governance override, self-serve add/remove, last-owner guard, primary transfer with demotion, and "Your listings" card visibility. Resets the smoke village's state first (`scripts/reset-smoke-phase5.sql`), including clearing smoke-pattern `magic_links` rows so back-to-back runs can't hit the 60-second per-email rate limit.
+- `npm run smoke:account-delete` — self-service account erasure (v0.2.0): danger-zone card on `/manage` → typed-email interstitial (`?confirm-delete=1`) → guarded `POST /api/manage/account/delete`. Covers the validation guards (anonymous POST refused, GET method guard, malformed and mismatched typed email), both governance guards (last Site Owner refused until another is promoted; sole Village Owner of a village refused until a co-owner exists — then deletion succeeds and listing ownership re-points to the survivor), happy-path erasure incl. `listing_owners` succession (`listings.owner_user_id` re-points to a surviving co-owner, NULLs only when the owner set empties), immediate re-sign-in after deletion, and the unknown-`/api/*` 501 JSON regression. Resets account-deletion state first (`scripts/reset-smoke-account-delete.sql`) — wipes `smoke-acct%@example.org` identities, the `smokeacctdel` village's memberships, orphaned `listing_owners` rows and per-run attribution history so exact-count assertions hold; like the others it needs magic links in `dev-server.log`, decoded UTF-16LE-aware when PowerShell writes it with a BOM.
