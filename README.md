@@ -4,6 +4,10 @@ Village hub for community pages and sharing — every village gets its own subdo
 
 Host: https://dash.cloudflare.com/
 
+## Branches & deployment
+
+`uat` is the integration branch — it deploys to the existing Cloudflare account as a `*.workers.dev` UAT build for extensive testing. `main` stays production-ready and only receives merges from `uat`, after UAT sign-off. Cut feature branches from `uat`. Full runbook (UAT deploy, magic-link collection, future production release): [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
+
 ## How the site is built
 
 A **single Cloudflare Worker** serves everything — no framework, no client-side JavaScript bundle. Village pages are server-rendered HTML strings assembled in `src/worker/lib/html.js`; routing is plain string logic on the request hostname (no CF-specific APIs), so the whole app would run unchanged on any host that can serve JavaScript and speak SQL (see [EXIT_PLAN.md](./EXIT_PLAN.md)).
@@ -34,7 +38,7 @@ public/                    static assets: landing page, stylesheet, img/ brand g
 schema.sql                 human-readable summary of the D1 schema (definitions live in migrations/)
 migrations/                numbered additive-only SQL migrations (wrangler d1 migrations)
 seed.sql                   idempotent Tideswell seed data (npm run db:seed)
-docs/                      brand asset inventory, processing record and regeneration prompts (brand-assets.md)
+docs/                      brand asset inventory + regeneration prompts (brand-assets.md), deployment & release runbook (DEPLOYMENT.md)
 scripts/
   smoke-auth.mjs           magic-link auth flow checks against a running dev server
   smoke-village.mjs        village routing, calendar + ICS, submissions, owner wiring
