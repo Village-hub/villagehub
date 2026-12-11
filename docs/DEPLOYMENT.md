@@ -15,7 +15,15 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
 
 - All feature/fix branches are cut from `uat` and PR'd into `uat`. Never branch straight off `main`, never PR against it (except release merges, below).
 - `main` is protected on GitHub ("Changes must be made through a pull request" — direct pushes are rejected). GitHub has no native rule enforcing "head branch must be `uat`", so that constraint lives in convention + reviewer discipline.
-- A merge from `uat` → `main` **is** the production release. Only do it when the UAT sign-off criteria below are met and the production account/domain steps are ready.
+- A merge from `uat` → `main` **is** the production release — tagged and published as a GitHub Release (see *Versioning & GitHub Releases* below). Only do it when the UAT sign-off criteria below are met and the production account/domain steps are ready.
+
+### Versioning & GitHub Releases
+
+- **One tag stream, no UAT/prod split.** The environments differ by config/secrets/domain, not code — tagged history on `main` *is* the production record ("what shipped / what to roll back to"), while `uat` HEAD is simply the in-flight integration state. Separate version streams would double ceremony for zero information gain.
+- Every uat → main release merge gets an annotated tag **`v<package.json version>`** on the resulting `main` commit, published as a GitHub Release whose notes list the merged PRs. Bump `package.json` on `uat` during sign-off prep when the release warrants it; baseline: **v0.1.0** = `f969bcd` (2026-12-11).
+- Rollback is then a git operation, not archaeology: `git checkout v<version> && npm run deploy` redeploys exactly that snapshot. Cloudflare's own deployment history (`wrangler deployments status`) complements this with version ids.
+- `v1.0.0` is reserved for first public launch (Tideswell live on `villagehub.uk`).
+- Per-deploy UAT markers (lightweight `uat-<date>` tags, or a `/api/version` endpoint returning the build SHA) stay backlog — add only if external testers make UAT deploys frequent.
 
 ## Environments
 
