@@ -1,7 +1,8 @@
 /**
  * Magic-link auth routes (Phase 3; hardened per issue #13).
  *
- * POST /api/auth/request-link — create + email a single-use sign-in link.
+ * POST /api/auth/request-link — create + deliver a single-use sign-in link (emailed via the mail.js
+ *   provider, or rendered on the page when DISPLAY_MAGIC_LINKS is set — UAT display mode).
  *   Accepts JSON or form-encoded bodies so the login page works without JS.
  * GET  /api/auth/verify?token=… — confirmation interstitial only; NEVER consumes the
  *   token (email scanners prefetch GET links and would burn it before the user clicks).
@@ -22,7 +23,7 @@ import {
 } from '../lib/auth.js';
 import { ensureSiteOwner } from '../lib/roles.js';
 import { cookieDomainFor } from '../lib/village.js';
-import { sendMail } from '../lib/mail.js';
+import { sendMail, consoleMail } from '../lib/mail.js';
 import { layout, escapeHtml } from '../lib/html.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -59,12 +60,23 @@ export async function handleRequestLink(request, env) {
   const token = await createMagicLinkToken(env, email);
   const origin = new URL(request.url).origin;
   const link = `${origin}/api/auth/verify?token=${encodeURIComponent(token)}`;
-  await sendMail(env, {
+  const message = {
     to: email,
     subject: 'Your Village Hub sign-in link',
     text: `Welcome to Village Hub!\n\nSign in — no password needed:\n${link}\n\nThis link works once and expires after ${MAGIC_LINK_TTL_MINUTES} minutes.\n\n— The Village Hub team`,
-  });
+  };
 
+  // UAT display mode (DISPLAY_MAGIC_LINKS): Brevo can't verify a free @proton.me sender without DNS
+  // control of the domain, so during workers.dev UAT the link is rendered on the page instead of being
+  // emailed. Still console-logged ([mail:dev]) so `wrangler tail` collection keeps working. Never set
+  // this flag in production — it lets anyone sign in as any address (docs/DEPLOYMENT.md).
+  if (env.DISPLAY_MAGIC_LINKS) {
+    consoleMail(message);
+    if (contentType.includes('application/json')) return Response.json({ ok: true, magicLink: link });
+    return renderDisplayLinkPage(link, email);
+  }
+
+  await sendMail(env, message);
   if (contentType.includes('application/json')) return Response.json({ ok: true });
   return new Response(null, { status: 302, headers: { Location: '/manage?sent=1' } });
 }
@@ -137,6 +149,24 @@ function renderConfirmInterstitial(url, email) {
     </div>
     <p><a href="/manage">← Back to sign in</a></p>`;
   return new Response(layout({ title: 'Confirm sign-in', body }), {
+    status: 200,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+}
+
+/** UAT display mode (DISPLAY_MAGIC_LINKS): the magic link IS the page — no email involved. */
+function renderDisplayLinkPage(link, email) {
+  const body = `
+    <h1>UAT sign-in link</h1>
+    <div class="banner err">Email sending is disabled in this environment (<code>DISPLAY_MAGIC_LINKS</code>). Anyone who can open this page can sign in as any address — UAT only; never enable it in production.</div>
+    <div class="card">
+      <p>Your single-use sign-in link for <strong>${escapeHtml(email)}</strong>:</p>
+      <p><a href="${escapeHtml(link)}"><strong>Sign in as ${escapeHtml(email)}</strong></a></p>
+      <p class="muted">Or copy this URL: <code>${escapeHtml(link)}</code></p>
+      <p class="muted">It works once and expires after ${MAGIC_LINK_TTL_MINUTES} minutes.</p>
+    </div>
+    <p><a href="/manage">← Back to sign in</a></p>`;
+  return new Response(layout({ title: 'UAT sign-in link', body }), {
     status: 200,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
   });

@@ -29,7 +29,7 @@ src/worker/
     db.js                  D1 access seam — every query goes through here (EXIT_PLAN rule 1)
     auth.js                magic-link tokens, HMAC session cookies, identity wiring
     roles.js               Site Owner bootstrap/guards, Village Owner grants (Phase 5)
-    mail.js                email provider adapter (console in local dev; Brevo via BREVO_API_KEY when set — Resend fallback kept)
+    mail.js                email provider adapter (console provider feeds local dev + smoke suites; Brevo via BREVO_API_KEY in production once villagehub.uk exists — Resend fallback kept)
     html.js                page shell + escaping helpers for server-rendered HTML
     village.js             hostname → slug resolution and cookie-domain logic (pure strings)
     dates.js               UTC storage / Europe-London display formatting (pure functions)
@@ -64,7 +64,7 @@ Five roles across two scopes, designed in [project.md](./project.md) ("Roles & p
 
 Requires Node ≥ 18 (global Web Crypto) — develop on wrangler 4.x (`npm install`).
 
-1. **Secrets:** copy `.dev.vars.example` → `.dev.vars` and set `SESSION_SECRET` to any random string. Add `SITE_OWNER_EMAILS=you@example.org` (comma-separated) to make those emails Site Owners at first sign-in — the Phase 5 roles bootstrap; see Roles & permissions above. Leave provider keys (`BREVO_API_KEY`) **unset** locally — the console mail provider is what the smoke suites read magic links out of `dev-server.log`; Brevo belongs to deployed environments (docs/DEPLOYMENT.md).
+1. **Secrets:** copy `.dev.vars.example` → `.dev.vars` and set `SESSION_SECRET` to any random string. Add `SITE_OWNER_EMAILS=you@example.org` (comma-separated) to make those emails Site Owners at first sign-in — the Phase 5 roles bootstrap; see Roles & permissions above. Leave provider keys (`BREVO_API_KEY`, `RESEND_API_KEY`) and `DISPLAY_MAGIC_LINKS` **unset** locally — the console mail provider is what the smoke suites read magic links out of `dev-server.log`. Brevo email belongs to production (sender verification needs a verified domain); UAT uses on-page display mode via the `DISPLAY_MAGIC_LINKS` secret (docs/DEPLOYMENT.md).
 2. **Database:** `npm run db:migrate:local`, then `npm run db:seed` (seeds Tideswell + sample events/posts/group page; idempotent, safe to re-run).
 3. **Run:** `npx wrangler dev --ip 127.0.0.1 --port 8787 > dev-server.log 2>&1`
 

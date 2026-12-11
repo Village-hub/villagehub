@@ -26,24 +26,24 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
 | Branch deployed from | `uat` | `main` |
 | D1 database | `village-hub-db` (UAT account) | `village-hub-db` (production account) |
 | Village subdomains | ❌ not routable on workers.dev — see limitations below | ✅ wildcard custom domain |
-| Magic-link email | Brevo (`BREVO_API_KEY`) → real emails to testers; console provider → `wrangler tail` if the key is unset | Same Brevo setup (or move to a domain-verified sender once `villagehub.uk` exists) |
+| Magic-link delivery | On-page display mode (`DISPLAY_MAGIC_LINKS` secret) — link rendered after requesting sign-in; also console-logged for `wrangler tail` | Real emails via Brevo once `villagehub.uk` exists (sender verification needs DNS control of the sender's domain, so a free `@proton.me` address can't be used until then) |
 
 The only per-environment value in the repo is `database_id` in `wrangler.jsonc`: it must match the D1 database of **whichever account you are deploying to**. The `uat` branch carries the UAT account's id; the production release sets main's. (Later uat→main merges won't clobber main's value unless someone deliberately changes it on `uat` — standard three-way merge keeps main's edit.) Everything else environment-specific is a secret, which lives outside git.
 
-## Email provider: Brevo (magic links)
+## Magic-link delivery: UAT display mode, production email (Brevo)
 
-Chosen 2026-12-11 (Decision Log in project.md): Brevo's transactional API v3 is a plain HTTPS POST (`https://api.brevo.com/v3/smtp/email`, `api-key` header) — it slots into the existing `mail.js` adapter seam with no new dependency and no Cloudflare lock-in. Crucially, Brevo supports verifying a **single sender address** without owning a domain, so real magic-link emails work even during workers.dev UAT.
+**Why the split:** Brevo sender verification requires DNS control of the sender's domain — a free `@proton.me` address can't be verified as a sending identity. Real magic-link emails therefore wait for `villagehub.uk` (production). Until then:
 
-One-time setup (in the Brevo dashboard for `villagehub@proton.me`):
-
-1. **Verify the sender:** Brevo → Senders/Domains → add `villagehub@proton.me` as an individual sender → open the confirmation email Brevo sends to that Proton inbox and click the verification link. Until this is done, API sends fail with a sender-not-verified error.
-2. **Create an API key:** Brevo → SMTP & API → API keys (v3). Generate a key with permission to send transactional emails; it looks like `xkeysib-…`. Treat it like a password — never commit it.
-3. **Wire it into the deployed Worker:** `npx wrangler secret put BREVO_API_KEY` (paste the key), and optionally `npx wrangler secret put MAIL_FROM` if you ever want a different From identity (`Village Hub <villagehub@proton.me>` is the built-in default).
+- **UAT (workers.dev): on-page display mode.** Set the `DISPLAY_MAGIC_LINKS` secret on the deployed Worker (`npx wrangler secret put DISPLAY_MAGIC_LINKS`, any value). `/api/auth/request-link` then renders the single-use sign-in link directly on the page instead of emailing it — testers click straight through. The link is still console-logged as a `[mail:dev]` block, so `wrangler tail` works as a backup collection path. ⚠️ **Never enable this in production**: anyone who can reach the page could sign in as any address, including Site Owner emails.
+- **Production (future, with `villagehub.uk`): Brevo transactional API v3.** A plain HTTPS POST (`https://api.brevo.com/v3/smtp/email`, `api-key` header) that slots into the existing `mail.js` adapter seam with no new dependency and no Cloudflare lock-in. Once the domain is live:
+  1. **Verify the sender:** add the domain (or an individual sender address on it) in the Brevo dashboard → complete DNS verification. Until this is done, API sends fail with a sender-not-verified error.
+  2. **Create an API key:** Brevo → SMTP & API → API keys (v3), permission to send transactional emails; looks like `xkeysib-…`. Treat it like a password — never commit it.
+  3. **Wire it into the production Worker:** `npx wrangler secret put BREVO_API_KEY`, optionally `npx wrangler secret put MAIL_FROM` (e.g. `Village Hub <hello@villagehub.uk>`; Brevo's built-in default is `Village Hub <villagehub@proton.me>`). Ensure `DISPLAY_MAGIC_LINKS` is **not** set on the production Worker.
 
 Notes:
 - The free plan has a daily sending quota (check the dashboard for the current limit) — ample at village scale, and magic links are low-volume by nature.
-- **Local dev must leave `BREVO_API_KEY` unset** in `.dev.vars`: the smoke suites read single-use tokens out of the `[mail:dev]` console blocks in `dev-server.log`. A live Brevo key locally would deliver real email and starve the tests.
-- Provider priority in `mail.js` is Brevo → Resend → console, switched purely on env-var presence; nothing outside that file knows which provider is active.
+- **Local dev must leave `BREVO_API_KEY`, `RESEND_API_KEY` and `DISPLAY_MAGIC_LINKS` unset** in `.dev.vars`: the smoke suites read single-use tokens out of the `[mail:dev]` console blocks in `dev-server.log`, and some assert on the emailed-mode responses (e.g. the 302 → `/manage?sent=1` redirect).
+- Provider priority in `mail.js` is Brevo → Resend → console, switched purely on env-var presence; nothing outside that file knows which provider is active. Display mode lives in `routes/auth.js` and bypasses `sendMail` entirely.
 
 ## First-time UAT deploy (existing account, no domain needed)
 
@@ -65,17 +65,17 @@ Prerequisites: Node ≥ 18, `npm install`, a Cloudflare account with the Workers
    ```
 4. **Set secrets** (take effect immediately; no redeploy needed):
    ```bash
-   npx wrangler secret put SESSION_SECRET     # long random string, e.g. node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-   npx wrangler secret put SITE_OWNER_EMAILS  # comma-separated; these emails become Site Owners at first sign-in
-   npx wrangler secret put BREVO_API_KEY      # Brevo transactional key — magic links become real email (see "Email provider: Brevo" above)
+   npx wrangler secret put SESSION_SECRET         # long random string, e.g. node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   npx wrangler secret put SITE_OWNER_EMAILS      # comma-separated; these emails become Site Owners at first sign-in
+   npx wrangler secret put DISPLAY_MAGIC_LINKS    # any value — magic links render on the page instead of being emailed (UAT display mode)
    ```
-   Leave `BREVO_API_KEY` unset and mail falls back to the console provider (magic links print to the Worker logs, step 6).
+   Do **not** set `BREVO_API_KEY` yet — sender verification needs DNS control of a domain, which arrives with production (see "Magic-link delivery" above).
 5. **Deploy:**
    ```bash
    npm run deploy
    ```
    Wrangler prints the live URL: `https://village-hub.<account-subdomain>.workers.dev`.
-6. **Collect magic links while testing.** With `BREVO_API_KEY` set, testers receive the sign-in link as a real email (from the verified `villagehub@proton.me` sender) — nothing to collect manually. If the key is unset, mail is console-logged by the Worker as `[mail:dev]` blocks (To / Subject / body with the sign-in URL). Tail it live and paste URLs into a browser:
+6. **Collect magic links while testing.** With `DISPLAY_MAGIC_LINKS` set (step 4), testers get the sign-in link **on the page** immediately after requesting it — click straight through, nothing to collect manually. The Worker also console-logs each link as a `[mail:dev]` block; tail it live if you ever need the raw URLs:
    ```powershell
    npx wrangler tail village-hub            # watch everything, or filter:
    npx wrangler tail village-hub | Select-String "mail:dev" -Context 0,8
@@ -96,7 +96,7 @@ Other UAT notes:
 ## UAT sign-off criteria (before merging uat → main)
 
 - [ ] All six smoke suites green against a local dev server (`npm run smoke:auth`, `smoke:village`, `smoke:roles`, `smoke:listings`, `npm run smoke:onboarding`, `npm run smoke:phase5`)
-- [ ] Magic-link sign-in works on the deployed UAT URL (real email via Brevo, or tokens collected via `wrangler tail` in console mode)
+- [ ] Magic-link sign-in works on the deployed UAT URL (link rendered on-page in display mode; `[mail:dev]` console blocks as backup)
 - [ ] Site Owner bootstrap + admin queue behave against remote D1
 - [ ] A village request approved in UAT creates its village row remotely (`npx wrangler d1 execute village-hub-db --remote --command "SELECT slug, name FROM villages"`)
 - [ ] Listing submit/moderation and ownership succession verified on the deployed build
@@ -107,10 +107,10 @@ Other UAT notes:
 1. Buy `villagehub.uk` and add the zone to the production Cloudflare account (registrar nameservers → CF).
 2. Authenticate as the production account (`npx wrangler login`, or `CLOUDFLARE_API_TOKEN` per command), create its D1 (`npx wrangler d1 create village-hub-db`) and set that `database_id` in `wrangler.jsonc` **on main** as part of the release PR.
 3. Attach custom domains to the Worker (dashboard: Worker → Settings → Domains & Routes): apex `villagehub.uk` and wildcard `*.villagehub.uk`, both as custom domains on `village-hub`. Keep route config out of the repo so UAT deploys never try to attach production domains.
-4. Email is already wired for deployed environments via Brevo (see "Email provider: Brevo" above): once `villagehub.uk` exists, add the domain as a verified sender in Brevo and set `MAIL_FROM=Village Hub <hello@villagehub.uk>` (or similar) — no code change; the `mail.js` adapter switches on key presence.
+4. Email: once `villagehub.uk` exists, verify the domain (or a sender address on it) in Brevo and set `BREVO_API_KEY` + `MAIL_FROM=Village Hub <hello@villagehub.uk>` as production secrets — no code change; the `mail.js` adapter switches on key presence. Ensure `DISPLAY_MAGIC_LINKS` is **not** set on the production Worker (on-page display mode lets anyone sign in as any address).
 5. Run the same sequence as UAT steps 3–4 against production: `npm run db:migrate:remote`, `npm run db:seed:remote`, secrets.
 6. `npm run deploy` from `main`. Verify: apex landing page, a village subdomain (e.g. `tideswell.villagehub.uk`), magic-link email delivery, and cookie domain-scoping (one sign-in works across subdomains).
 
 ## Future improvement (backlog)
 
-- Smoke suites target the local dev server only; a `SMOKE_BASE_URL` mode would let them run against deployed UAT once there's a reliable remote magic-link retrieval story (a Brevo-verified test inbox, or a tail-driven helper).
+- Smoke suites target the local dev server only; a `SMOKE_BASE_URL` mode would let them run against deployed UAT once there's a reliable remote magic-link retrieval story (UAT display mode already shows links on-page; a tail-driven helper or Brevo test inbox once email exists).
