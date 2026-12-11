@@ -110,7 +110,14 @@ async function freshTokens(sinceLen) {
     process.exit(1);
   }
 
-  const verifyRes = await fetch(`${BASE}/api/auth/verify?token=${encodeURIComponent(token)}`, { redirect: 'manual' });
+  // Issue #13 hardening: GET verify renders a confirmation interstitial; the token is
+  // consumed by POSTing it back (form-encoded), exactly as the interstitial form does.
+  const verifyRes = await fetch(`${BASE}/api/auth/verify`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token }),
+    redirect: 'manual',
+  });
   const cookies = verifyRes.headers.getSetCookie?.() ?? [];
   const session = cookies.map((c) => c.split(';')[0]).find((c) => c.startsWith('vh_session='));
   check('verify redirects (302) to /manage with session cookie', verifyRes.status === 302 && Boolean(session));
@@ -123,8 +130,40 @@ async function freshTokens(sinceLen) {
   );
 
   // --- 4. token is single-use ------------------------------------------------
-  const reuse = await fetch(`${BASE}/api/auth/verify?token=${encodeURIComponent(token)}`, { redirect: 'manual' });
+  const reuse = await fetch(`${BASE}/api/auth/verify`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token }),
+    redirect: 'manual',
+  });
   check('replaying a consumed token fails (400)', reuse.status === 400);
+
+  // --- 4b. issue #13: GET never consumes — prefetching the link leaves it usable --
+  {
+    const emailG = `smoke-get-${Date.now()}@example.org`;
+    await fetch(`${BASE}/api/auth/request-link`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: emailG }),
+    });
+    const tokenG = await freshTokens(before);
+    if (tokenG) {
+      // Simulate a link-scanner prefetching the magic link via GET, twice.
+      const g1 = await fetch(`${BASE}/api/auth/verify?token=${encodeURIComponent(tokenG)}`, { redirect: 'manual' });
+      const g2 = await fetch(`${BASE}/api/auth/verify?token=${encodeURIComponent(tokenG)}`, { redirect: 'manual' });
+      check('GET verify renders interstitial without consuming (200 both times)', g1.status === 200 && g2.status === 200);
+      // The deliberate POST still works afterwards — the token survived the prefetch.
+      const post = await fetch(`${BASE}/api/auth/verify`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token: tokenG }),
+        redirect: 'manual',
+      });
+      check('token still consumable via POST after GET prefetches', post.status === 302);
+    } else {
+      check('GET-prefetch resilience (no token captured)', false);
+    }
+  }
 
   // --- 5. tampered session cookie is rejected ----------------------------------
   const tampered = session.slice(0, -1) + (session.endsWith('a') ? 'b' : 'a');

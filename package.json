@@ -17,6 +17,7 @@
     "smoke:roles": "node scripts/smoke-roles.mjs",
     "smoke:listings": "node scripts/smoke-listings.mjs",
     "smoke:onboarding": "node scripts/smoke-onboarding.mjs",
+    "smoke:phase5": "node scripts/smoke-phase5.mjs",
     "exit:dry-run": "node scripts/exit-dry-run.mjs"
   },
   "devDependencies": {

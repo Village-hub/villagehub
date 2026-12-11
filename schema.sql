@@ -6,6 +6,8 @@
 --   0003_village_features.sql  events, posts, group_pages, listings.kind
 --   0004_roles.sql      users.is_site_owner, listings.owner_user_id (+ index), village_requests audit columns
 --   0005_onboarding.sql users.role_intent ("What best describes you?" capture)
+--   0006_listing_owners.sql listing_owners (listing_id, user_id) — the owner SET behind listings.owner_user_id;
+--                    ownership succession: current owners add/remove co-owners from /manage
 -- Apply locally: npm run db:migrate:local · remotely: npm run db:migrate:remote
 --
 -- Model overview:

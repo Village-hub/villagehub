@@ -73,6 +73,23 @@ export async function consumeMagicLinkToken(env, token) {
   return row?.email ?? null;
 }
 
+/**
+ * Check a magic-link token WITHOUT consuming it (issue #13). Used by the GET
+ * confirmation interstitial: corporate/webmail link-scanners prefetch GET links and
+ * would silently burn single-use tokens before the user ever clicks. Only the POST
+ * path calls consumeMagicLinkToken, so a scanner can no longer invalidate a link.
+ */
+export async function peekMagicLinkToken(env, token) {
+  if (!token) return null;
+  const hash = await sha256Hex(token);
+  const row = await getFirst(
+    env,
+    `SELECT email FROM magic_links WHERE token_hash = ? AND used_at IS NULL AND expires_at >= datetime('now')`,
+    [hash],
+  );
+  return row?.email ?? null;
+}
+
 /* ---------- sessions (stateless HMAC cookies) ---------- */
 
 async function importHmacKey(secret) {
