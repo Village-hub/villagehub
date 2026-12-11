@@ -2,14 +2,48 @@
  * Email sending seam — EXIT_PLAN.md rule 6. Provider-agnostic interface:
  *   sendMail(env, { to, subject, text })
  *
- * Dev (no RESEND_API_KEY): console provider — magic links print in the wrangler logs.
- * Prod: set RESEND_API_KEY (+ optional MAIL_FROM) as Wrangler secrets. Swapping email
- * providers is a change to this file only; nothing else in the app knows about it.
+ * Provider selection (first match wins):
+ *   BREVO_API_KEY set  → Brevo transactional API v3 — chosen provider for deployed environments.
+ *                        The sender address must be verified in Brevo first (docs/DEPLOYMENT.md).
+ *   RESEND_API_KEY set → Resend — kept as a fallback option; same env-driven switch.
+ *   neither             → console provider: magic links print in the wrangler logs as [mail:dev]
+ *                        blocks, which is what the smoke suites read tokens back out of. Keep local
+ *                        dev on this mode (a Brevo key would send real email and starve the suites).
+ *
+ * MAIL_FROM ("Name <address>" or a bare address) sets the From identity for both API providers;
+ * Brevo defaults to Village Hub <villagehub@proton.me> when unset. Swapping email providers is a
+ * change to this file only; nothing else in the app knows about it.
  */
 
 export async function sendMail(env, message) {
+  if (env.BREVO_API_KEY) return sendViaBrevo(env, message);
   if (env.RESEND_API_KEY) return sendViaResend(env, message);
   return consoleMail(message);
+}
+
+async function sendViaBrevo(env, { to, subject, text }) {
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      sender: parseSender(env.MAIL_FROM) || { name: 'Village Hub', email: 'villagehub@proton.me' },
+      to: [{ email: to }],
+      subject,
+      textContent: text,
+    }),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`Brevo API error ${res.status}: ${detail}`);
+  }
+}
+
+/** "Name <address>" → { name, email }; a bare address keeps the default display name. */
+function parseSender(mailFrom) {
+  if (!mailFrom) return null;
+  const match = String(mailFrom).trim().match(/^(.*?)\s*<([^>]+)>$/);
+  if (match) return { name: match[1].trim() || 'Village Hub', email: match[2].trim() };
+  return { name: 'Village Hub', email: String(mailFrom).trim() };
 }
 
 async function sendViaResend(env, { to, subject, text }) {
