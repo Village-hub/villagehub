@@ -4,6 +4,10 @@ Village hub for community pages and sharing — every village gets its own subdo
 
 Host: https://dash.cloudflare.com/
 
+## Branches & deployment
+
+`uat` is the integration branch — it deploys to the existing Cloudflare account as a `*.workers.dev` UAT build for extensive testing. `main` stays production-ready and only receives merges from `uat`, after UAT sign-off. Cut feature branches from `uat`. Full runbook (UAT deploy, magic-link collection, future production release): [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
+
 ## How the site is built
 
 A **single Cloudflare Worker** serves everything — no framework, no client-side JavaScript bundle. Village pages are server-rendered HTML strings assembled in `src/worker/lib/html.js`; routing is plain string logic on the request hostname (no CF-specific APIs), so the whole app would run unchanged on any host that can serve JavaScript and speak SQL (see [EXIT_PLAN.md](./EXIT_PLAN.md)).
@@ -25,7 +29,7 @@ src/worker/
     db.js                  D1 access seam — every query goes through here (EXIT_PLAN rule 1)
     auth.js                magic-link tokens, HMAC session cookies, identity wiring
     roles.js               Site Owner bootstrap/guards, Village Owner grants (Phase 5)
-    mail.js                email provider adapter (console in dev; Resend in prod)
+    mail.js                email provider adapter (console provider feeds local dev + smoke suites; Brevo via BREVO_API_KEY in production once villagehub.uk exists — Resend fallback kept)
     html.js                page shell + escaping helpers for server-rendered HTML
     village.js             hostname → slug resolution and cookie-domain logic (pure strings)
     dates.js               UTC storage / Europe-London display formatting (pure functions)
@@ -34,7 +38,7 @@ public/                    static assets: landing page, stylesheet, img/ brand g
 schema.sql                 human-readable summary of the D1 schema (definitions live in migrations/)
 migrations/                numbered additive-only SQL migrations (wrangler d1 migrations)
 seed.sql                   idempotent Tideswell seed data (npm run db:seed)
-docs/                      brand asset inventory, processing record and regeneration prompts (brand-assets.md)
+docs/                      brand asset inventory + regeneration prompts (brand-assets.md), deployment & release runbook (DEPLOYMENT.md)
 scripts/
   smoke-auth.mjs           magic-link auth flow checks against a running dev server
   smoke-village.mjs        village routing, calendar + ICS, submissions, owner wiring
@@ -60,7 +64,7 @@ Five roles across two scopes, designed in [project.md](./project.md) ("Roles & p
 
 Requires Node ≥ 18 (global Web Crypto) — develop on wrangler 4.x (`npm install`).
 
-1. **Secrets:** copy `.dev.vars.example` → `.dev.vars` and set `SESSION_SECRET` to any random string. Add `SITE_OWNER_EMAILS=you@example.org` (comma-separated) to make those emails Site Owners at first sign-in — the Phase 5 roles bootstrap; see Roles & permissions above.
+1. **Secrets:** copy `.dev.vars.example` → `.dev.vars` and set `SESSION_SECRET` to any random string. Add `SITE_OWNER_EMAILS=you@example.org` (comma-separated) to make those emails Site Owners at first sign-in — the Phase 5 roles bootstrap; see Roles & permissions above. Leave provider keys (`BREVO_API_KEY`, `RESEND_API_KEY`) and `DISPLAY_MAGIC_LINKS` **unset** locally — the console mail provider is what the smoke suites read magic links out of `dev-server.log`. Brevo email belongs to production (sender verification needs a verified domain); UAT uses on-page display mode via the `DISPLAY_MAGIC_LINKS` secret (docs/DEPLOYMENT.md).
 2. **Database:** `npm run db:migrate:local`, then `npm run db:seed` (seeds Tideswell + sample events/posts/group page; idempotent, safe to re-run).
 3. **Run:** `npx wrangler dev --ip 127.0.0.1 --port 8787 > dev-server.log 2>&1`
 

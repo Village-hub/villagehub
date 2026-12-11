@@ -27,6 +27,12 @@ npm run dev      # wrangler dev — local Worker at http://localhost:8787
 - Secrets for local dev go in `.dev.vars` (gitignored) — copy `.dev.vars.example` to start. Never commit secrets.
 - Database changes go through versioned D1 migrations in `migrations/` (`npm run db:migrate:local`), never manual edits. `schema.sql` is a human-readable summary only.
 
+## Branching & releases
+
+- **`uat` is the integration branch.** Cut every feature/fix branch from `uat` and open PRs against it. It deploys to the existing Cloudflare account as a `*.workers.dev` UAT build for extensive testing.
+- **`main` stays production-ready.** The only way code reaches `main` is a merge from `uat`, after the UAT sign-off criteria are met — see [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) for the full runbook (UAT deploy with on-page magic links, and the future production account/domain steps).
+- Never open PRs directly against `main` and never branch feature work from it.
+
 ## Pull requests
 
 - One checkbox / one concern per PR where practical.

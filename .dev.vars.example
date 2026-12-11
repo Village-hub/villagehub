@@ -1,8 +1,11 @@
 # Copy this file to .dev.vars for local development (never commit .dev.vars).
 SESSION_SECRET=change-me-to-any-random-string
-# Optional — leave unset in dev to use the console mail provider (magic links print in wrangler logs):
-# RESEND_API_KEY=re_xxx
-# MAIL_FROM=Village Hub <hello@villagehub.uk>
+# Optional — leave ALL provider keys unset in local dev to use the console mail provider
+# (magic links print in wrangler logs as [mail:dev] blocks; that's what the smoke suites read tokens from):
+# BREVO_API_KEY=xkeysib-xxx        # Brevo transactional API — production provider, once villagehub.uk exists (sender verification needs DNS control of the sender domain)
+# RESEND_API_KEY=re_xxx            # alternative provider, kept as a fallback option
+# MAIL_FROM=Village Hub <villagehub@proton.me>   # From identity; Brevo defaults to villagehub@proton.me when unset
+# DISPLAY_MAGIC_LINKS=1            # UAT-only wrangler secret — leave UNSET locally: renders magic links on the page instead of emailing them (smoke suites expect console-mode responses)
 # Optional — override the village subdomain suffix (default: villagehub.uk). Local dev uses *.localhost, which is always recognised regardless of this setting.
 # VILLAGE_DOMAIN=villagehub.uk
 # Phase 5 roles bootstrap: comma-separated emails that become Site Owners at first sign-in
