@@ -68,6 +68,7 @@ A club that spans multiple villages appears in each of them as **one listing row
 | 5 — Self-serve management (feeds, templates, images) | 🟡 In progress | 2026-12-10 |
 | 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | 🟡 In progress | 2026-12-11 |
 | 7 — Polish & launch | ⬜ Not started | — |
+| 8 — Growth: clubs, businesses & governance *(backlog only)* | ⬜ Not started | 2026-12-11 |
 
 Status legend: ⬜ not started · 🟡 in progress · ✅ done
 
@@ -119,7 +120,7 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 
 ## Phase 5 — Self-serve management *(cost: $0)*
 
-- [ ] Business/group signup → claim or create listing (flow diverges by `listings.kind`) — owner-mediated claim endpoint shipped (`POST /api/manage/villages/:slug/listings/claim`, Village Owner/Site Owner only, Decision Log 2026-12-10); signed-in `/submit` submitters are stamped as `owner_user_id`; the kind-divergent signup flow itself is still open
+- [ ] Business/group signup → claim or create listing (flow diverges by `listings.kind`) — owner-mediated claim endpoint shipped (`POST /api/manage/villages/:slug/listings/claim`, Village Owner/Site Owner only, Decision Log 2026-12-10); signed-in `/submit` submitters are stamped as `owner_user_id`; the kind-divergent signup flow itself is still open — Phase 8 scopes it fully (type chooser + self-serve claim via contact-email match)
 - [x] Business feed posting UI — chronological, text-first v1 (no comments/likes/reactions by design); `/post` on each village subdomain is owner/editor-gated (`npm run smoke:phase5`)
 - [x] Group template editor (structured optional fields) — create/edit/delete forms on the /manage dashboard with public `/groups/<slug>` rendering; the "link to existing website" alternative rides the existing `/submit` listing flow (`listings.url`) rather than a dedicated UI
 - [ ] Image upload with client-side Canvas resize → R2 via `storage.js` adapter; server validates dimensions/size
@@ -135,7 +136,7 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 
 - [x] Public new-village request form (creates `village_requests` rows; approved via the Site Owner admin block built in Phase 5 — see Roles & permissions) — shipped as `/request-village` + `POST /api/village-requests`; smoke:onboarding covers anonymous/signed-in submission, slug validation, pending-dedupe and post-rejection cooldown
 - [x] "What best describes you?" onboarding block on `/manage` after first sign-in: resident / would like to start a village (→ village request) / runs a business or group (→ claim-or-create listing flow); updatable later from the same page — see Roles & permissions. Intent persisted as `users.role_intent` (migration 0005); the business/group branch currently points at the existing `/submit` flow rather than a dedicated claim-or-create UI
-- [ ] Optional evolution if per-village duplication of business details becomes a problem: normalised `entities` + `entity_villages` tables giving one source of truth across villages (see Roles & permissions)
+- [ ] Optional evolution if per-village duplication of business details becomes a problem: normalised `entities` + `entity_villages` tables giving one source of truth across villages (see Roles & permissions) — Phase 8's structured profiles (hours, links, kind) make cross-village duplication costlier; the revisit trigger is defined in the Phase 8 cross-cutting notes
 - [ ] SEO/OG meta per village, sitemap (site-level OG image + PNG favicon landed with the brand graphics — see docs/brand-assets.md)
 - [ ] RSS/Atom feed per village + events `.ics` subscription link
 - [ ] Search: LIKE-based filters first (portable); SQLite FTS5 only if needed later
@@ -169,6 +170,35 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 - [ ] `/api/health` endpoint (+ per-deploy version marker, per Decision Log 2026-12-11) for uptime pings and deploy verification *(fleet review 2026-12-11)*
 - [ ] Launch Tideswell publicly 🎉
 - [ ] Announce + invite first contributing villages
+
+## Phase 8 — Growth: clubs, businesses & governance *(scoped 2026-12-11; cost: $0)*
+
+Growth feature set for when the site scales: village owners creating unclaimed club/business listings that organisations claim later, a Site Owner registry to see and manage every village, structured opening/meeting times, event attribution aggregating into the village calendar, Facebook links per village, multiple URLs per organisation, and GitHub contributor badges. Constraints carried forward: additive-only migrations (next is `0007`), portable plain SQL behind the existing adapters (EXIT_PLAN rules 1–2), privileged grants always approved by the right authority, no new runtime dependencies.
+
+### Organisations & claiming
+- [ ] Migration `0007_organisations.sql` (additive only): `listings.contact_email` — listings currently carry **no contact identity at all**, and this is the missing piece for self-serve claims; `listing_hours` (listing_id FK CASCADE, day_of_week 0–6, opens_at/closes_at TEXT 'HH:MM', UNIQUE(listing_id, day_of_week)); `listing_links` (listing_id FK CASCADE, label, url, sort_order) for multiple labelled URLs. No new type column needed — `listings.kind` ('business'|'group') already distinguishes clubs from businesses
+- [ ] Village Owner "create on behalf of" form — a card in the /manage village-management block to create unclaimed club/business listings (title, kind, category, description, contact email, hours/links); publishes without an owner set and shows an "Unclaimed — run this business/group? Claim it" banner
+- [ ] Self-serve claim flow — public "Claim this listing" → magic-link sign-in; verified email matching `listings.contact_email` auto-grants ownership (maintaining the listing_owners set + primary-pointer invariant, Decision Log 2026-12-10); non-matching emails create a claim request queued for Village Owner approval. The owner-mediated endpoint stays as fallback/governance override
+- [ ] Onboarding type chooser — `role_intent = 'business_group'` branch asks club vs business (→ `listings.kind`) and routes to the create/claim flow; closes the Phase 5 open item "kind-divergent signup flow is still open"
+- [ ] Opening hours & meeting times UI — businesses get a weekly schedule editor (per-day open/close, closed/by-arrangement); groups get structured meeting slots alongside free-text `group_pages.meets`; require at least one hours/meeting entry before an organisation profile can publish; public profiles render both plus a server-computed "Open now" indicator (Europe/London)
+- [ ] Multiple labelled URLs per organisation — listing_links CRUD in /manage; http(s)-only validation reuses the shared lib/validate.js from the Phase 7 unification item
+
+### Calendar & events
+- [ ] Event organiser attribution — optional `listing_id` on `events`; the village calendar shows "hosted by X" and can filter by organiser, so club/business events aggregate into the single village-page calendar with provenance; pairs with the Phase 6 event-creation UI item
+- [ ] Recurring meeting expansion *(future consideration)* — generate next N occurrences from structured weekly schedules instead of manual duplicate rows (Decision Log 2026-12-08 keeps recurrence = multiple rows for now); revisit once hours are structured
+
+### Villages & governance
+- [ ] `villages.facebook_url` column + render in the village header/footer and landing directory cards; http(s) validation, loose facebook.com domain check
+- [ ] Site Owner village registry — extend the /manage admin block: list every village with stats (members, listings, posts, events, created_at, last activity), plus actions: suspend/unsuspend (`villages.status` 'active'|'suspended' — suspended villages hide from the directory and block writes behind a friendly page; soft-disable only, never delete, per EXIT_PLAN portability) and moderation-level override
+- [ ] Organisation directory per village — browse/filter clubs vs businesses by category with search (rides the Phase 6 LIKE-search item); unclaimed entries show the claim banner
+
+### Badges & identity
+- [ ] GitHub contributor badge — `user_badges` table (email, badge_type TEXT CHECK extensible beyond 'github_contributor', granted_by, granted_at) rather than a users column, so future badge types ride the same machinery; Site Owner admin UI grants/revokes by email; optional helper verifies the GitHub username exists via public `api.github.com/users/:login` before granting (unauthenticated rate limit noted); render next to author names in posts/feed where the user is identifiable
+- [ ] Claim & grant notifications *(nice-to-have)* — email village owners when a listing is claimed and log badge grants; depends on Brevo production mail (Phase 7 launch)
+
+### Cross-cutting notes
+- [ ] Privacy/ICO coverage for `listings.contact_email` + badge data (personal data: fold into the Phase 6 privacy-page item); smoke coverage for claim-by-email-match, hours rendering, suspend behaviour and badge grant follows the established snapshot→mutate→restore pattern
+- [ ] Revisit `entities` normalisation trigger — structured profiles (hours, links, kind) now duplicate per village row for cross-village organisations; define the concrete trigger (e.g. an organisation active in 3+ villages, or hours edited across N rows) and decide before that scale is reached (Phase 6 optional item, Decision Log 2026-12-08)
 
 ---
 
@@ -207,3 +237,4 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 | 2026-12-11 | Lightweight versioning adopted: single semver tag stream — every uat → main release merge is tagged `v<package.json version>` and published as a GitHub Release (first: **v0.1.0** = f969bcd); no separate UAT/prod streams; `v1.0.0` reserved for public launch | Environments differ by config/secrets/domain, not code, so one linear history answers both "what is production-ready" (tags on main; rollback = checkout tag + deploy) and "what is in flight" (uat HEAD) at $0 cost. Separate UAT versioning would double ceremony while branch + wrangler deployment history already answer it; per-deploy markers (`uat-<date>` tags / `/api/version`) stay backlog until external testers make UAT deploys frequent |
 | 2026-12-11 | Self-service account deletion (v0.2.0): typed-email confirmation behind a `/manage` danger zone; two governance guards — the last Site Owner cannot self-delete, and the sole Village Owner of a village must promote a co-owner first; erasure is one explicit atomic `batch()` with ordered deletes (listing ownership re-points to a surviving co-owner via correlated subquery; `listings.owner_user_id` NULLs only when the owner set empties); text columns that merely mention the email are retained as attribution/audit history | `PRAGMA foreign_keys = ON` is never issued anywhere in this codebase (SQLite defaults it off per connection), so FK cascades would silently no-op on some paths and behave differently between wrangler dev and remote D1 — deletion must be explicit to stay portable (EXIT_PLAN rule 2). Guards mirror the existing last-owner guards so erasure can't strand governance; typed-email confirmation makes an errant click non-destructive. Retained attribution text keeps public content coherent after a user leaves; `scripts/reset-smoke-account-delete.sql` wipes it per-run for deterministic smoke counts |
 | 2026-12-11 | Full-codebase reviewer-fleet pass (correctness, security & abuse, architecture, conventions, simplicity/scope, product/UX/accessibility, performance/reliability, telemetry, testing strategy, API compatibility, docs/DX + Web Interface Guidelines audit) run against v0.2.0 on uat; findings triaged into the Phase 6–7 backlog checkboxes above | Two High-severity items flagged for fixing before launch: listing URL scheme validation (`javascript:`/`data:` hrefs reachable via public /submit) and session invalidation after account deletion (stale HMAC cookies can resurrect erased identities on 'auto' villages). No Critical findings. Architecture/simplicity reviewers judged the codebase appropriately scoped for its size — no redesign warranted; the if-chain router in admin.js stays until a feature genuinely needs a route table |
+| 2026-12-11 | Phase 8 growth scope set (backlog only, no code): village-owner-created unclaimed club/business listings with self-serve claiming via contact-email match; Site Owner village registry with soft-suspend; structured opening hours/meeting slots (`listing_hours`); event organiser attribution aggregating into the village calendar; `villages.facebook_url`; multiple labelled org URLs (`listing_links`); Site-Owner-approved GitHub contributor badges (`user_badges`) | Maintainer direction as the site scales. Claim identity reuses magic-link verified email — no new auth surface; badge storage is a set-table (not a users column) so future badge types ride the same machinery; suspension is soft-disable to preserve data portability (EXIT_PLAN). Additive-only migrations continue (`0007` next); `entities` normalisation stays deferred until a concrete duplication trigger is defined |
