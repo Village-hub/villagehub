@@ -11,6 +11,7 @@ import { handleManage } from './routes/manage.js';
 import { handleAdminAction } from './routes/admin.js';
 import { handleVillageRequestPage, handleVillageRequestCreate } from './routes/village-requests.js';
 import { handleVillageHost } from './routes/village.js';
+import { handleDirectory } from './routes/directory.js';
 
 export default {
   async fetch(request, env) {
@@ -38,6 +39,11 @@ export default {
     // Phase 4: village subdomains (<slug>.villagehub.uk). Pure string logic — no CF APIs.
     const villageResponse = await handleVillageHost(request, env);
     if (villageResponse) return villageResponse;
+
+    // Phase 6: the apex landing is Worker-rendered now (routes/directory.js — D1 village
+    // directory + ?q= search), replacing the former static public/index.html. Only non-village
+    // hosts reach here, so '/' always means the apex landing on this branch.
+    if (path === '/' || path === '' || path === '/index.html') return handleDirectory(request, env);
 
     // Delegate everything else to the static assets in ./public.
     if (env.ASSETS) {
