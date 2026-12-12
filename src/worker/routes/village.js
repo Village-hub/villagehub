@@ -12,8 +12,9 @@ import { getFirst, getAll, run, insertAndGetId } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, ensureAutoOwner, upsertUser } from '../lib/auth.js';
 import { canModerateVillage } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
-import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel } from '../lib/dates.js';
-import { buildEventIcs } from '../lib/ics.js';
+import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
+import { buildEventIcs, buildCalendarIcs } from '../lib/ics.js';
+import { buildRssFeed, toRfc822 } from '../lib/rss.js';
 import { slugFromHostname } from '../lib/village.js';
 
 /**
@@ -41,7 +42,14 @@ export async function handleVillageHost(request, env) {
   if (path === '/events') return handleEventsRoute(request, env, village, url);
   const icsMatch = path.match(/^\/events\/(\d+)\/ics\.ics$/);
   if (icsMatch) return handleEventIcs(env, village, +icsMatch[1]);
+  // Phase 6: event management UI — moderator-gated CRUD on the events table.
+  if (path === '/events/manage' || path.startsWith('/events/manage/')) {
+    return handleEventsManage(request, env, village, url);
+  }
   if (path.startsWith('/events/')) return handleEventDetailRoute(request, env, village, url, path);
+  // Phase 6: subscription feeds — RSS for readers, aggregate .ics for calendar apps.
+  if (path === '/feed') return handleFeedRss(env, village, url);
+  if (path === '/events.ics') return handleEventsIcsSubscription(env, village);
   if (path === '/submit' || path === '/api/listings/create') return handleListingSubmission(request, env, village, url);
   // Phase 5: public group pages rendered from structured fields (/groups/<slug>).
   const groupMatch = path.match(/^\/groups\/([a-z0-9]+(-[a-z0-9]+)*)$/);
@@ -116,6 +124,7 @@ async function renderVillagePage(village, env, url, email) {
       <a href="/events" class="btn btn-green">Events calendar</a>
       <a href="/submit" class="btn btn-honey" style="margin-left:.5rem">Suggest a listing</a>
       ${canPost ? `<a href="/post" class="btn btn-green" style="margin-left:.5rem">Post to feed</a>` : ''}
+      ${canPost ? `<a href="/events/manage" class="btn btn-honey" style="margin-left:.5rem">Manage events</a>` : ''}
       ${email ? `<a href="/manage" class="btn" style="margin-left:.5rem;background:#6b7261;color:#fff">Manage</a>` : ''}
     </div>
 
@@ -159,7 +168,7 @@ async function renderVillagePage(village, env, url, email) {
     </section>`).join('\n    ') || '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>'}
 
     <footer style="margin-top:3rem;padding-top:1.5rem;border-top:1px solid #e3ddcf" class="muted">
-      <a href="/">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''}
+      <a href="/">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''} · <a href="/feed">RSS feed</a>
     </footer>`;
 
   return htmlPage(village.name, body);
@@ -171,6 +180,9 @@ async function handleEventsRoute(request, env, village, url) {
   const monthKey = url.searchParams.get('month') || currentUkMonthKey();
   const parsed = parseMonthKey(monthKey);
   if (!parsed) return redirect('/events'); // bad param → default month
+
+  const email = await getSessionEmail(request, env);
+  const canManageEvents = email ? await canModerateVillage(env, email, village.id) : false;
 
   const events = await getAll(
     env,
@@ -224,7 +236,7 @@ async function handleEventsRoute(request, env, village, url) {
       <a href="/events?month=${nextMonth}" class="btn" aria-label="Next month, ${escapeHtml(monthKeyLabel(nextMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem">${escapeHtml(monthKeyLabel(nextMonth))} <span aria-hidden="true">→</span></a>
     </div>
     ${calendarHtml}
-    <p style="margin-top:1.5rem"><a href="/">← Village home</a></p>`;
+    <p style="margin-top:1.5rem"><a href="/">← Village home</a>${canManageEvents ? ` · <a href="/events/manage">Manage events</a>` : ''}</p>`;
 
   return htmlPage(`${village.name} events`, body);
 }
@@ -240,11 +252,15 @@ async function handleEventDetailRoute(request, env, village, url, path) {
   );
   if (!event) return renderVillageNotFound(url, village.slug);
 
+  const email = await getSessionEmail(request, env);
+  const canManageEvents = email ? await canModerateVillage(env, email, village.id) : false;
+
   const body = `
     <h1>${escapeHtml(event.title)}</h1>
     <p class="muted">${formatEventWhen(event.starts_at)}${event.ends_at ? ` – ${formatUkTime(event.ends_at)}` : ''}${event.location ? ` · ${escapeHtml(event.location)}` : ''}</p>
     ${event.description ? `<div class="card" style="white-space:pre-wrap">${escapeHtml(event.description)}</div>` : ''}
     <p><a href="/events/${event.id}/ics.ics" download>Download .ics</a></p>
+    ${canManageEvents ? `<p><a href="/events/manage/${event.id}">Edit this event</a></p>` : ''}
     <p><a href="/events">← Back to calendar</a></p>`;
 
   return htmlPage(event.title, body);
@@ -279,6 +295,128 @@ async function handleEventIcs(env, village, id) {
       'Content-Disposition': `attachment; filename="${village.slug}-event-${event.id}.ics"`,
       'Cache-Control': 'no-store',
     },
+  });
+}
+
+/* ---------- Phase 6: event creation & management UI (moderator-gated) ---------- */
+
+/**
+ * /events/manage — Village Owners and Editors manage the events table for their village.
+ * GET renders list/new/edit forms; POST creates/updates/deletes then redirects back to the
+ * list (PRG). The same canModerateVillage() gate as feed posting and group pages: editors get
+ * content moderation, governance stays owner-only — event CRUD is content, so both tiers pass.
+ */
+async function handleEventsManage(request, env, village, url) {
+  const email = await getSessionEmail(request, env);
+  if (!email || !(await canModerateVillage(env, email, village.id))) {
+    return htmlPage('Sign in required', `
+      <h1>Managing ${escapeHtml(village.name)} events</h1>
+      <div class="banner err">Only Village Owners and Editors can manage the events calendar. Sign in with an account that has one of those roles for this village.</div>
+      <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`);
+  }
+
+  if (request.method === 'GET') {
+    const editMatch = url.pathname.match(/^\/events\/manage\/(\d+)$/);
+    if (editMatch) return renderEventForm(village, email, await getManagedEvent(env, village.id, +editMatch[1]), url.searchParams.get('err'));
+    return renderEventsManageList(env, village, url.searchParams.get('msg'), url.searchParams.get('err'));
+  }
+
+  // POST: create / update / delete. All mutations redirect back to the list with a status param.
+  const formData = await request.formData();
+  const action = String(formData.get('action') || '');
+
+  if (action === 'delete') {
+    const id = Number(formData.get('id'));
+    if (!Number.isInteger(id) || id <= 0) return redirect('/events/manage?err=missing-id');
+    await run(env, `DELETE FROM events WHERE id = ? AND village_id = ?`, [id, village.id]); // scoped to this village — no cross-village deletes
+    return redirect('/events/manage?msg=deleted');
+  }
+
+  const title = String(formData.get('title') || '').trim().slice(0, 200);
+  const description = String(formData.get('description') || '').trim().slice(0, 2000);
+  const location = String(formData.get('location') || '').trim().slice(0, 300);
+  // datetime-local submits naive UK wall time; convert to the UTC storage format here.
+  const startsUtc = ukLocalToUtc(String(formData.get('starts_at') || ''));
+  const endsRaw = String(formData.get('ends_at') || '').trim();
+  const endsUtc = endsRaw ? ukLocalToUtc(endsRaw) : '';
+
+  if (!title) return redirect('/events/manage?err=title-required');
+  if (!startsUtc) return redirect('/events/manage?err=starts-invalid');
+  if (endsRaw && !endsUtc) return redirect('/events/manage?err=ends-invalid');
+  if (endsUtc && endsUtc <= startsUtc) return redirect('/events/manage?err=ends-before-starts');
+
+  const idField = String(formData.get('id') || '');
+  if (idField) {
+    const id = Number(idField);
+    if (!Number.isInteger(id) || id <= 0) return redirect('/events/manage?err=missing-id');
+    // Scoped UPDATE — an event from another village can never be touched through this route.
+    await run(env,
+      `UPDATE events SET title = ?, description = ?, location = ?, starts_at = ?, ends_at = ? WHERE id = ? AND village_id = ?`,
+      [title, description, location, startsUtc, endsUtc || null, id, village.id]);
+    return redirect('/events/manage?msg=updated');
+  }
+
+  await run(env,
+    `INSERT INTO events (village_id, title, description, location, starts_at, ends_at, created_by_email) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [village.id, title, description, location, startsUtc, endsUtc || null, email]);
+  return redirect('/events/manage?msg=created');
+}
+
+/** Fetch one event for the edit form; returns null when missing or belonging to another village. */
+async function getManagedEvent(env, villageId, id) {
+  if (!Number.isInteger(id) || id <= 0) return null;
+  return await getFirst(env, `SELECT * FROM events WHERE id = ? AND village_id = ?`, [id, villageId]);
+}
+
+/* ---------- Phase 6: subscription feeds (/feed RSS, /events.ics) ---------- */
+
+/** GET /feed — RSS 2.0 of recent feed posts for this village (reader subscription). */
+async function handleFeedRss(env, village, url) {
+  const posts = await getAll(
+    env,
+    `SELECT * FROM posts WHERE village_id = ? ORDER BY featured DESC, created_at DESC LIMIT 30`,
+    [village.id],
+  );
+  const base = `${url.protocol}//${url.host}`; // absolute self-referencing URLs — feeds are read cross-origin
+  const items = posts.map((p) => ({
+    title: p.featured ? '📌 Village post (pinned)' : 'Village post',
+    link: `${base}/`,
+    guid: `post-${village.slug}-${p.id}`,
+    pubDate: toRfc822(parseUtc(p.created_at)),
+    description: p.body,
+  }));
+
+  const xml = buildRssFeed({
+    title: `${village.name} — Village Hub feed`,
+    link: base,
+    description: `Recent posts from the ${village.name} village feed.`,
+    items,
+  });
+  return new Response(xml, {
+    headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+}
+
+/** GET /events.ics — aggregate calendar subscription for all upcoming events in this village. */
+async function handleEventsIcsSubscription(env, village) {
+  const events = await getAll(
+    env,
+    `SELECT * FROM events WHERE village_id = ? AND starts_at >= datetime('now') ORDER BY starts_at ASC LIMIT 200`,
+    [village.id],
+  );
+  const ics = buildCalendarIcs({
+    calendarName: `${village.name} — Village Hub events`,
+    events: events.map((e) => ({
+      uid: `event-${e.id}@villagehub.uk`, // same UID scheme as the per-event download → calendar apps de-duplicate correctly
+      startsAtUtc: e.starts_at,
+      endsAtUtc: e.ends_at || null,
+      title: e.title,
+      description: e.description,
+      location: e.location,
+    })),
+  });
+  return new Response(ics, {
+    headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-store' },
   });
 }
 
@@ -410,6 +548,116 @@ function renderPostForm(village, url, error) {
     </div>
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
   return htmlPage('Post to the feed', body);
+}
+
+/** GET /events/manage — list every event with edit/delete actions + a "new event" form. */
+async function renderEventsManageList(env, village, msg, err) {
+  const events = await getAll(
+    env,
+    `SELECT * FROM events WHERE village_id = ? ORDER BY starts_at ASC`,
+    [village.id],
+  );
+
+  const banner = msg === 'created'
+    ? `<div class="banner ok">Event created — it now appears on the calendar.</div>`
+    : msg === 'updated'
+      ? `<div class="banner ok">Event updated.</div>`
+      : msg === 'deleted'
+        ? `<div class="banner ok">Event deleted.</div>`
+        : '';
+  const errBanner = err
+    ? `<div class="banner err">${escapeHtml(eventErrorText(err))}</div>`
+    : '';
+
+  const rows = events.length ? `
+    <table style="width:100%;border-collapse:collapse;margin-top:.5rem">
+      <thead><tr>
+        <th scope="col" style="text-align:left;padding:.4rem;font-size:.85rem;color:#6b7261">When (UK)</th>
+        <th scope="col" style="text-align:left;padding:.4rem;font-size:.85rem;color:#6b7261">Event</th>
+        <th scope="col" style="padding:.4rem"></th>
+      </tr></thead>
+      <tbody>${events.map((e) => `
+      <tr style="border-top:1px solid #e3ddcf">
+        <td style="padding:.5rem .4rem;white-space:nowrap">${formatEventWhen(e.starts_at)}</td>
+        <td style="padding:.5rem .4rem"><strong>${escapeHtml(e.title)}</strong>${e.location ? `<div class="muted">${escapeHtml(e.location)}</div>` : ''}</td>
+        <td style="padding:.5rem .4rem;white-space:nowrap;text-align:right">
+          <a href="/events/manage/${e.id}">Edit</a> ·
+          <form method="post" action="/events/manage" style="display:inline" onsubmit="return confirm('Delete “${escapeHtml(e.title)}” from the calendar?')">
+            <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${e.id}">
+            <button type="submit" class="reject" style="padding:.2rem .6rem;font-size:.85rem;margin:0">Delete</button>
+          </form>
+        </td>
+      </tr>`).join('')}</tbody>
+    </table>` : '<p class="muted">No events yet — create the first one below.</p>';
+
+  const body = `
+    <h1>${escapeHtml(village.name)} events</h1>
+    ${banner}${errBanner}
+    <section class="card">
+      <h2 style="margin-top:0">Calendar entries (${events.length})</h2>
+      ${rows}
+    </section>
+    <section class="card">
+      <h2 style="margin-top:0">Add an event</h2>
+      ${eventFormInner(village, null)}
+    </section>
+    <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
+
+  return htmlPage(`${village.name} events — manage`, body);
+}
+
+/** GET /events/manage/<id> — edit form pre-filled from the stored event (UK wall time). */
+function renderEventForm(village, email, event, err) {
+  if (!event) {
+    const body = `
+      <h1>Event not found</h1>
+      <div class="banner err">No event with that id exists in ${escapeHtml(village.name)}.</div>
+      <p><a href="/events/manage">← Back to event management</a></p>`;
+    return htmlPage('Event not found', body);
+  }
+
+  const body = `
+    <h1>Edit: ${escapeHtml(event.title)}</h1>
+    ${err ? `<div class="banner err">${escapeHtml(eventErrorText(err))}</div>` : ''}
+    <section class="card">
+      ${eventFormInner(village, event)}
+    </section>
+    <p><a href="/events/manage">← Back to all events</a></p>`;
+
+  return htmlPage(`Edit event — ${village.name}`, body);
+}
+
+/** Shared form fields for create + edit. datetime-local values are naive UK wall time. */
+function eventFormInner(village, event) {
+  const startsValue = event ? utcToUkNaive(event.starts_at) : '';
+  const endsValue = event && event.ends_at ? utcToUkNaive(event.ends_at) : '';
+  return `
+    <form method="post" action="/events/manage">
+      ${event ? `<input type="hidden" name="id" value="${event.id}">` : ''}
+      <label for="title">Title *</label>
+      <input id="title" name="title" type="text" required maxlength="200" autocomplete="off" value="${escapeHtml(event?.title ?? '')}" placeholder="e.g. Village litter pick">
+      <label for="starts_at">Starts (UK time) *</label>
+      <input id="starts_at" name="starts_at" type="datetime-local" required value="${escapeHtml(startsValue)}">
+      <label for="ends_at">Ends (UK time — leave blank if open-ended)</label>
+      <input id="ends_at" name="ends_at" type="datetime-local" value="${escapeHtml(endsValue)}">
+      <label for="location">Location</label>
+      <input id="location" name="location" type="text" maxlength="300" autocomplete="off" value="${escapeHtml(event?.location ?? '')}" placeholder="e.g. St Mary's Church hall">
+      <label for="description">Description</label>
+      <textarea id="description" name="description" rows="4" maxlength="2000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit">${escapeHtml(event?.description ?? '')}</textarea>
+      <button type="submit">${event ? 'Save changes' : 'Add event'}</button>
+    </form>`;
+}
+
+/** Human text for the PRG error params used by /events/manage. */
+function eventErrorText(code) {
+  switch (code) {
+    case 'title-required': return 'Please give the event a title.';
+    case 'starts-invalid': return 'The start date/time is missing or invalid.';
+    case 'ends-invalid': return 'The end date/time is invalid — check the format.';
+    case 'ends-before-starts': return 'The end time must be after the start time.';
+    case 'missing-id': return 'That action was missing a valid event id.';
+    default: return `Something went wrong (${escapeHtml(code)}).`;
+  }
 }
 
 /* ---------- shared render helpers ---------- */

@@ -19,6 +19,8 @@
     "smoke:onboarding": "node scripts/smoke-onboarding.mjs",
     "smoke:phase5": "node scripts/smoke-phase5.mjs",
     "smoke:account-delete": "node scripts/smoke-account-delete.mjs",
+    "smoke:events": "node scripts/smoke-events.mjs",
+    "smoke:directory": "node scripts/smoke-directory.mjs",
     "exit:dry-run": "node scripts/exit-dry-run.mjs"
   },
   "devDependencies": {
