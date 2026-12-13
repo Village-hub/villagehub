@@ -9,8 +9,8 @@ Companion docs: [DEPLOYMENT.md](./DEPLOYMENT.md) (runbook), [project.md](../proj
 Ordering rationale: CI first so every later PR is guarded; abuse hardening before real email traffic and public exposure; the audit trail while migration numbering is cheap; launch content last so it reflects final UX. **Migration numbering note:** Phase 8 planned `0007_organisations.sql`; with Track A below, organisations shifts to **0009** (update the Phase 8 header when it lands).
 
 ### PR 1 — `ci/smoke-suite` (infra; $0 for a public repo)
-- [ ] `.github/workflows/ci.yml` on `pull_request → uat`: checkout → `npm ci` → start `wrangler dev` local mode → apply migrations + seed locally → run all nine smoke suites (+ PR 2's `smoke:security`) → upload logs as artifacts on failure.
-- [ ] Linux runners sidestep the Windows-specific flakiness seen in batch runs (libuv crash `-1073740791`, D1 `SQLITE_BUSY` contention).
+- [x] `.github/workflows/ci.yml` on `pull_request → uat`: checkout → `npm ci` → start `wrangler dev` local mode → apply migrations + seed locally → run all nine smoke suites (+ PR 2's `smoke:security`) → upload logs as artifacts on failure. *(shipped 2026-12-13, PR #33 — suite glob auto-discovers new suites; action majors v7)*
+- [x] Linux runners sidestep the Windows-specific flakiness seen in batch runs (libuv crash `-1073740791`, D1 `SQLITE_BUSY` contention). *(confirmed — first two Actions runs green/red exactly as designed)*
 - Acceptance: green on a docs-only PR; red on an intentionally broken assertion.
 
 ### PR 2 — `fix/abuse-hardening` (pre-launch must-have)
