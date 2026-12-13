@@ -1,0 +1,73 @@
+# Production Readiness Plan — first release
+
+Formed 2026-12-13 on branch `docs/preprod-plan`. Anchor: the maintainer expects a new Cloudflare account + the `villagehub.uk` domain around mid-to-late December → production release target shortly after. Everything below is sequenced so **nothing in Tracks A/B depends on the domain**; only Track C's release-day steps do.
+
+Companion docs: [DEPLOYMENT.md](./DEPLOYMENT.md) (runbook), [project.md](../project.md) (backlog + Decision Log), EXIT_PLAN.md (portability rules).
+
+## Track A — UAT PR sequence (code)
+
+Ordering rationale: CI first so every later PR is guarded; abuse hardening before real email traffic and public exposure; the audit trail while migration numbering is cheap; launch content last so it reflects final UX. **Migration numbering note:** Phase 8 planned `0007_organisations.sql`; with Track A below, organisations shifts to **0009** (update the Phase 8 header when it lands).
+
+### PR 1 — `ci/smoke-suite` (infra; $0 for a public repo)
+- [ ] `.github/workflows/ci.yml` on `pull_request → uat`: checkout → `npm ci` → start `wrangler dev` local mode → apply migrations + seed locally → run all nine smoke suites (+ PR 2's `smoke:security`) → upload logs as artifacts on failure.
+- [ ] Linux runners sidestep the Windows-specific flakiness seen in batch runs (libuv crash `-1073740791`, D1 `SQLITE_BUSY` contention).
+- Acceptance: green on a docs-only PR; red on an intentionally broken assertion.
+
+### PR 2 — `fix/abuse-hardening` (pre-launch must-have)
+Closes the Phase 7 fleet-review items "Public-write abuse limits", "Response-hardening bundle", "Global error boundary + mail resilience" and "/api/health":
+- [ ] Harden `parseCookies` (`lib/auth.js:160`) — a malformed `%`-escaped cookie header currently throws URIError → unauthenticated 500s; treat as absent instead.
+- [ ] Security headers on all responses: CSP (`default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
+- [ ] `Cache-Control: no-store` on session-dependent HTML (`/manage`, auth pages).
+- [ ] Origin check on state-changing POSTs (CSRF defence-in-depth behind SameSite=Lax): same-host only.
+- [ ] App-level rate limiting via D1 counters — migration `0007_rate_limits.sql` (additive; portable plain SQL behind the existing adapters): `/submit` per IP window; magic-link requests per IP **and** globally across distinct addresses (protects the Brevo quota once live). Thresholds = Decision 4.
+- [ ] Global error boundary in `src/worker/index.js` → friendly 500 page + structured console log; try/catch `sendMail` (`routes/auth.js:79`); `AbortSignal.timeout()` on provider fetches (`lib/mail.js:31,56`).
+- [ ] `/api/health` → `{ ok: true }` (+ a version constant in index.js bumped with package.json at release time; per-deploy markers stay backlog).
+- [ ] New `scripts/smoke-security.mjs` + `npm run smoke:security`; wired into CI.
+- [ ] Bump `package.json` → **0.3.0** here so the next uat→main promotion tags cleanly (v0.2.0 is consumed by #29; #31 went untagged — Decision 1).
+
+### PR 3 — `feat/governance-audit` (+ D1 hygiene)
+- [ ] Migration `0008_governance_events.sql` (additive): `governance_events(id, actor_email, action, target_type, target_id, village_slug, detail, created_at)` + indexes. Insert-only wiring: listing approve/reject, role grants, post deletion, account erasure, village-request review. Site Owner read view deferred until needed.
+- [ ] D1 hygiene: opportunistic purge of expired/used `magic_links` (bounded DELETE piggybacked on the request-link path); `village_members(user_id)` index; collapse the myListings N+1 co-owner loop (`routes/manage.js:89-96`) into one query; correct the stale PRAGMA comment in `migrations/0001_initial.sql` (comment-only edit).
+- [ ] Smoke assertions for audit rows (extend roles/phase5 suites, or a new smoke-governance.mjs).
+
+### PR 4 — `feat/launch-readiness` (content & SEO)
+- [ ] Privacy page `/privacy` (+ footer link): data collected (magic-link email; listing contact email post-Phase 8), session cookie scoping, retention, erasure rights (flow already shipped), ICO fee status note. The site is a UK data controller → Track B item 4.
+- [ ] Per-village SEO/OG meta + `sitemap.xml` route on the apex + `robots.txt`.
+- [ ] Feed discovery polish: wire `layout()`'s `feedHref` head slot into the village shell; visible `/events.ics` subscription link on the calendar page (Phase 6 open item).
+- [ ] Branded apex 404 — Worker-rendered via `layout()` (keeps one rendering path; CF routes everything through the Worker anyway).
+- [ ] Accessibility full pass: focus-visible rings, WCAG AA colour-contrast verification, inline field-level errors if cheap.
+- [ ] Tideswell launch content — Decision 2 (extend seed.sql vs manual entry on launch day; recommendation: seed — testable and reproducible in UAT first).
+
+### Deliberately deferred (post-v1.0.0)
+Phase 8 growth set (organisations/claims/hours/badges), image upload → R2 (placeholder fallback ships at launch — Decision 5), `SMOKE_BASE_URL` mode for running suites against deployed environments (small PR once CI exists; valuable on release day), dark mode, recurring-event expansion.
+
+## Track B — Non-code prep (parallel, now → domain week)
+
+1. **Domain:** buy `villagehub.uk` via Cloudflare Registrar (~£10/yr); the zone joins the CF account automatically. Immediately after: verify the sender in Brevo (SPF/DKIM from the dashboard) and add a DMARC record (start `p=quarantine`, monitor, tighten later).
+2. **Production account:** create next week; use per-command `CLOUDFLARE_API_TOKEN` to keep two accounts distinct without wrangler login toggling (DEPLOYMENT.md anticipates this); label contexts clearly.
+3. **Brevo:** free account now; sender identity — recommend `hello@villagehub.uk`; note the free daily quota (magic links are low-volume by nature).
+4. **ICO:** check the data-protection fee obligation/tier for a UK community site processing personal data (emails); register before launch if required. The privacy page + erasure flow already cover the transparency/rights basics.
+5. **Versioning:** confirm Decision 1 — bump to 0.3.0 in PR 2, tag at the next promotion; v1.0.0 reserved for Tideswell-live. Optionally add lightweight `uat-<date>` tags per UAT deploy (DEPLOYMENT backlog note) to close the #31 convention gap.
+6. **Uptime monitoring:** free tier (e.g. UptimeRobot) pointed at `/api/health` once PR 2 ships; GitHub Releases as the rollback reference.
+7. **Backups:** document a weekly manual `npm run db:export` against production D1 in DEPLOYMENT.md; cron→R2 export is a later optional enhancement (verify free-tier Cron Trigger limits when the account exists).
+8. **Repo optics for public launch:** README/CONTRIBUTING polish, GitHub social-preview image upload (manual, repo settings), topics/tags, Discussions decision (Decision 7).
+
+## Track C — Release-day sequence (production week)
+
+Follows DEPLOYMENT.md "Production release" steps 1–6, with two refinements:
+
+- **database_id refinement:** `main` is branch-protected ("changes must be made through a pull request"), so the production D1 id edit rides as a tiny chore PR against main immediately after the uat→main release merge (one-line diff + DEPLOYMENT.md note), then `npm run deploy` from main.
+- **Verification checklist (post-deploy):** apex landing; `tideswell.villagehub.uk`; magic-link email end-to-end via Brevo; cookie domain-scoping (one sign-in works across subdomains); `/api/health`; branded 404; sitemap fetch; rate limits live (submit-flood probe). Then tag **v1.0.0** + GitHub Release with notes; announce and invite first contributing villages (Phase 7 final items).
+- Fresh `SESSION_SECRET` on production (never reuse UAT's); ensure `DISPLAY_MAGIC_LINKS` is **not set**; `SITE_OWNER_EMAILS` set before the first sign-in.
+
+## Decisions needed from the maintainer
+
+| # | Decision | Recommendation |
+|---|---|---|
+| 1 | Version plan: bump to 0.3.0 in PR 2 → tag at next promotion; v1.0.0 reserved for launch. Retro-tag #31? | Yes to the bump; skip a retro-tag (note the gap in the Decision Log instead) |
+| 2 | Tideswell launch content: extend seed.sql vs manual entry on launch day | Seed — testable and reproducible in UAT first |
+| 3 | Governance audit trail: table now vs structured console logs only | Table (migration 0008; cheap, additive, supports the ICO item) |
+| 4 | Rate-limit thresholds (`/submit` per IP; magic-link per IP + global) | Start: submit 10/hr/IP; link requests 5/hr/IP + ~200/day global — tune from UAT traffic |
+| 5 | Image upload (R2, Phase 5 item): pre-launch or post? | Post-launch v1.0.x — placeholder fallback is decent for launch optics |
+| 6 | Pull forward `villages.facebook_url` for the Tideswell header? | Yes if Tideswell has an active FB page at launch (trivial additive change) |
+| 7 | Enable GitHub Discussions? | Optional; nice community optics post-launch |
