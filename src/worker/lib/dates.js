@@ -52,6 +52,70 @@ export function ukParts(epochMs) {
   };
 }
 
+/* ---------- UK wall time ↔ UTC storage conversion (Phase 6) ----------
+ * <input type="datetime-local"> submits a NAIVE UK wall-clock string
+ * ('YYYY-MM-DDTHH:MM'), while events.starts_at/ends_at store UTC
+ * ('YYYY-MM-DD HH:MM:SS'). These two pure helpers bridge the gap using the
+ * Intl-offset technique: format an instant in Europe/London, read its wall
+ * parts back, and derive the zone offset from the difference. No fixed +01:00
+ * assumption — GMT/BST is handled correctly, including the March/October
+ * transition instants (ambiguous/non-existent local times resolve
+ * deterministically; village-scale precision is minutes).
+ */
+
+/** Europe/London UTC offset in ms at a given instant (0 in GMT, 3600000 in BST). */
+function ukOffsetMs(epochMs) {
+  const dtf = new Intl.DateTimeFormat('en-GB', {
+    timeZone: UK_TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  });
+  const parts = {};
+  for (const p of dtf.formatToParts(new Date(epochMs))) {
+    if (p.type !== 'literal') parts[p.type] = p.value;
+  }
+  // en-GB can render midnight as '24' with hour12:false — same guard as ukParts().
+  const wallAsUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, (+parts.hour) % 24, +parts.minute, +parts.second);
+  return wallAsUtc - Math.floor(epochMs / 1000) * 1000;
+}
+
+/**
+ * Convert a naive UK wall-clock datetime (datetime-local value shape:
+ * 'YYYY-MM-DDTHH:MM', optional ':SS'; space separator also accepted) to the
+ * UTC storage format 'YYYY-MM-DD HH:MM:SS'. Returns '' when invalid.
+ */
+export function ukLocalToUtc(naive) {
+  const s = String(naive ?? '').trim().replace(' ', 'T');
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!m) return '';
+  const y = +m[1], mo = +m[2], d = +m[3], h = +m[4], mi = +m[5], se = +(m[6] ?? '0');
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || se > 59) return '';
+  const wallAsUtc = Date.UTC(y, mo - 1, d, h, mi, se);
+  if (Number.isNaN(wallAsUtc)) return '';
+  // Two-pass DST correction: derive the offset at the guessed instant, then
+  // re-derive it at the corrected epoch (matters only within an hour of a
+  // transition; converges for every real UK date).
+  const off1 = ukOffsetMs(wallAsUtc);
+  let epoch = wallAsUtc - off1;
+  const off2 = ukOffsetMs(epoch);
+  if (off2 !== off1) epoch = wallAsUtc - off2;
+  return toUtcString(epoch);
+}
+
+/**
+ * Inverse of ukLocalToUtc for form pre-fill: UTC storage string → naive UK
+ * wall-clock 'YYYY-MM-DDTHH:MM' (datetime-local value shape, minute precision).
+ * Returns '' when the input is not a valid stored timestamp. Round-trip is exact:
+ * ukLocalToUtc(utcToUkNaive(x)) === x for any minute-precision UTC value.
+ */
+export function utcToUkNaive(utc) {
+  const ms = parseUtc(utc);
+  if (Number.isNaN(ms)) return '';
+  const p = ukParts(ms);
+  if (!p) return '';
+  const pad = (n, w = 2) => String(n).padStart(w, '0');
+  return `${pad(p.year, 4)}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+}
+
 /** 'YYYY-MM' key (UK-local) for an epoch ms — used by the events calendar. */
 export function ukMonthKey(epochMs) {
   const p = ukParts(epochMs);

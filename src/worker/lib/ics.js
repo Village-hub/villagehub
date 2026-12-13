@@ -49,7 +49,6 @@ function contentLine(value) {
 export function buildEventIcs({ uid, startsAtUtc, endsAtUtc, title, description = '', location = '' }) {
   const startMs = parseUtc(startsAtUtc);
   if (Number.isNaN(startMs)) throw new Error('buildEventIcs: invalid starts_at');
-  const endMs = endsAtUtc ? parseUtc(endsAtUtc) : NaN;
 
   const lines = [
     'BEGIN:VCALENDAR',
@@ -57,6 +56,46 @@ export function buildEventIcs({ uid, startsAtUtc, endsAtUtc, title, description 
     'PRODID:-//Village Hub//events v1//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
+    ...veventLines({ uid, startsAtUtc, endsAtUtc, title, description, location }),
+    'END:VCALENDAR',
+  ];
+
+  return lines.join('\r\n') + '\r\n';
+}
+
+/**
+ * Build a multi-event VCALENDAR for subscription feeds (Phase 6 `/events.ics`).
+ * Rows whose starts_at cannot be parsed are skipped rather than failing the whole
+ * feed — one corrupt legacy row must not break every subscriber's calendar app.
+ * @param {object} opts
+ * @param {string} [opts.calendarName] shown as X-WR-CALNAME by calendar apps
+ * @param {Array<{uid:string, startsAtUtc:string, endsAtUtc?:?string, title:string, description?:string, location?:string}>} opts.events
+ * @returns {string} full .ics body (CRLF line endings per RFC 5545)
+ */
+export function buildCalendarIcs({ calendarName = 'Village Hub', events = [] }) {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Village Hub//events v1//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    contentLine(`X-WR-CALNAME:${escapeIcsText(calendarName)}`),
+  ];
+  for (const e of events) {
+    if (Number.isNaN(parseUtc(e.startsAtUtc))) continue; // unrenderable row — skip, keep the feed alive
+    lines.push(...veventLines(e));
+  }
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n') + '\r\n';
+}
+
+/** The VEVENT block shared by the single-event and calendar builders (no BEGIN/END:VCALENDAR). */
+function veventLines({ uid, startsAtUtc, endsAtUtc, title, description = '', location = '' }) {
+  const startMs = parseUtc(startsAtUtc);
+  const endMs = endsAtUtc ? parseUtc(endsAtUtc) : NaN;
+
+  const lines = [
+    contentLine(`BEGIN:VEVENT`),
     contentLine(`UID:${uid}`),
     contentLine(`DTSTAMP:${toIcsStampUtc(Date.now())}`),
     contentLine(`DTSTART:${toIcsStampUtc(startMs)}`),
@@ -67,7 +106,6 @@ export function buildEventIcs({ uid, startsAtUtc, endsAtUtc, title, description 
   );
   if (description) lines.push(contentLine(`DESCRIPTION:${escapeIcsText(description)}`));
   if (location) lines.push(contentLine(`LOCATION:${escapeIcsText(location)}`));
-  lines.push('END:VEVENT', 'END:VCALENDAR');
-
-  return lines.join('\r\n') + '\r\n';
+  lines.push('END:VEVENT');
+  return lines;
 }

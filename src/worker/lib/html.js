@@ -7,8 +7,8 @@ export function escapeHtml(value) {
   );
 }
 
-/** Shared page shell. Self-contained styling; Phase 4 unifies with the landing theme. */
-export function layout({ title, body, extraHead = '' }) {
+/** Shared page shell for app pages (village subdomains, manage, auth). Self-contained styling; the apex landing renders its own warm-theme document in routes/directory.js + public/styles.css. */
+export function layout({ title, body, extraHead = '', feedHref = '', headMeta = '' }) {
   return `<!doctype html>
 <html lang="en-GB">
 <head>
@@ -16,8 +16,10 @@ export function layout({ title, body, extraHead = '' }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#2d4a22">
+${headMeta}
 <title>${escapeHtml(title)} · Village Hub</title>
 <link rel="icon" href="/img/favicon.png" type="image/png">
+${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHtml(title)} feed" href="${escapeHtml(feedHref)}">` : ''}
 <style>
   :root { --green: #2d4a22; --cream: #faf6ee; --honey: #e8b04b; --ink: #26301f; }
   * { box-sizing: border-box; }

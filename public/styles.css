@@ -193,6 +193,20 @@ h1, h2, h3 {
   .header-inner { justify-content: center; }
 }
 
+/* Search feedback banner on the landing page (no-match state for ?q=) */
+.banner {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  margin: 0 0 20px;
+  background: var(--paper);
+}
+.banner.err {
+  background: rgba(176, 58, 58, 0.07);
+  border-color: rgba(176, 58, 58, 0.35);
+  color: #8c2f2f;
+}
+
 /* Skip link — visually hidden until focused (Web Interface Guidelines: skip link for main content) */
 .skip-link {
   position: absolute; left: -9999px; top: 0; z-index: 100;

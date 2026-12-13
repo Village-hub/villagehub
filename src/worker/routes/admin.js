@@ -6,10 +6,16 @@
  * management require Site Owner; co-owner/editor granting, listing review, listing claims
  * and the moderation-level setting require an owner of that village (or a Site Owner).
  * Unknown callers fall through to the login page via /manage?err=.
+ *
+ * v0.2.0 adds self-service account erasure (POST /api/manage/account/delete): typed-email
+ * confirmation, last-Site-Owner and sole-Village-Owner guards, then one atomic explicit batch —
+ * no reliance on FK cascades (`PRAGMA foreign_keys = ON` is never issued in this codebase).
  */
-import { getSessionEmail } from '../lib/auth.js';
-import { getFirst, getAll, run } from '../lib/db.js';
+import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
+import { getFirst, getAll, run, batch } from '../lib/db.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
+import { cookieDomainFor } from '../lib/village.js';
+import { layout } from '../lib/html.js';
 import { createVillageRequest } from './village-requests.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // same shape as routes/auth.js
@@ -21,6 +27,11 @@ function redirect(location) {
 
 function fail(message) {
   return redirect(`/manage?err=${encodeURIComponent(message)}`);
+}
+
+/** Deletion-specific failure: bounce back to the typed-email interstitial with an err banner. */
+function failDelete(message) {
+  return redirect(`/manage?confirm-delete=1&err=${encodeURIComponent(message)}`);
 }
 
 export async function handleAdminAction(request, env) {
@@ -368,6 +379,86 @@ export async function handleAdminAction(request, env) {
       return redirect('/manage?ok=' + encodeURIComponent('Saved — you are set up as a resident. Enjoy the village pages!'));
     }
     return redirect('/manage?ok=' + encodeURIComponent("Saved — use \"Suggest a listing\" on your village page to apply; each village's owners approve independently."));
+  }
+
+  // POST /api/manage/account/delete — self-service account erasure (v0.2.0). Typed-email
+  // confirmation; guards refuse to strand governance roles; one explicit atomic batch removes
+  // every user-keyed row (no FK-cascade reliance — see lib/db.js batch()). Text columns that
+  // merely *mention* the email (posts.author_email, events.created_by_email, village_requests.
+  // contact_email/reviewed_by) are deliberately kept as attribution/audit history per Decision ②.
+  if (segs[0] === 'account' && segs.length === 2 && segs[1] === 'delete') {
+    const confirmEmail = String(form.get('confirm_email') || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(confirmEmail)) return failDelete('Please enter a valid email address.');
+
+    // Typed confirmation must match the signed-in identity exactly — no deleting someone else's account.
+    if (confirmEmail !== String(email).toLowerCase()) {
+      return failDelete('The email you typed does not match your signed-in session.');
+    }
+
+    const userRow = await getFirst(env, `SELECT id FROM users WHERE email = ?`, [String(email).toLowerCase()]);
+    if (!userRow) return failDelete('No account was found for that address — nothing to delete.');
+
+    // Guard 1: never strand the platform. A Site Owner may only self-delete while at least one
+    // other Site Owner remains (mirrors the site-owners remove endpoint's last-owner guard).
+    if (await isSiteOwner(env, email)) {
+      const remaining = await getFirst(
+        env,
+        `SELECT COUNT(*) AS n FROM users WHERE is_site_owner = 1 AND email <> ?`,
+        [String(email).toLowerCase()],
+      );
+      if (Number(remaining?.n ?? 0) === 0) return failDelete('You are the last Site Owner — promote another Site Owner before deleting your account.');
+    }
+
+    // Guard 2: never strand a village. Village Owner memberships may only be deleted while each
+    // affected village keeps at least one other owner (editor rows and non-owner villages pass).
+    const ownedVillages = await getAll(
+      env,
+      `SELECT vm.village_id FROM village_members vm WHERE vm.user_id = ? AND vm.role = 'owner'`,
+      [userRow.id],
+    );
+    for (const row of ownedVillages) {
+      const remaining = await getFirst(
+        env,
+        `SELECT COUNT(*) AS n FROM village_members WHERE village_id = ? AND role = 'owner' AND user_id <> ?`,
+        [row.village_id, userRow.id],
+      );
+      if (Number(remaining?.n ?? 0) === 0) {
+        const v = await getFirst(env, `SELECT slug FROM villages WHERE id = ?`, [row.village_id]);
+        return failDelete(`You are the only Village Owner of "${v?.slug ?? row.village_id}" — grant another owner first.`);
+      }
+    }
+
+    // Explicit, ordered deletes (D1 runs a batch in one transaction): listing_owners goes first
+    // so the re-pointing subquery below only ever sees surviving co-owners as candidates.
+    await batch(env, [
+      { sql: `DELETE FROM listing_owners WHERE user_id = ?`, params: [userRow.id] },
+      {
+        sql: `UPDATE listings SET owner_user_id = (
+                SELECT lo.user_id FROM listing_owners lo WHERE lo.listing_id = listings.id
+                ORDER BY lo.added_at ASC, lo.user_id ASC LIMIT 1
+              ), updated_at = datetime('now')
+              WHERE owner_user_id = ?`,
+        params: [userRow.id],
+      },
+      { sql: `DELETE FROM village_members WHERE user_id = ?`, params: [userRow.id] },
+      { sql: `DELETE FROM magic_links WHERE email = ?`, params: [String(email).toLowerCase()] },
+      { sql: `DELETE FROM users WHERE id = ?`, params: [userRow.id] },
+    ]);
+
+    const url = new URL(request.url);
+    const secure = url.protocol === 'https:';
+    // Must match the setting cookie's domain or clearing silently fails (see lib/auth.js).
+    const domain = cookieDomainFor(url.hostname, env);
+    // Direct confirmation page rather than a PRG redirect: deletion destroys the session by
+    // definition, so there is no authenticated dashboard to bounce back to — same pattern as
+    // village.js's "Posted!"/"Thank you!" pages. The cleared-cookie header still rides along.
+    const body = `
+      <h1>Account deleted</h1>
+      <div class="banner ok">Your account has been permanently erased — your identity, memberships and listing ownership are gone. Content you created stays visible under your email as an attribution record.</div>
+      <p><a href="/">← Back to the start page</a></p>`;
+    return new Response(layout({ title: 'Account deleted', body }), {
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Set-Cookie': clearedSessionCookie(SESSION_COOKIE, secure, domain) },
+    });
   }
 
   return fail('Unknown admin action.');

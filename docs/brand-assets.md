@@ -6,11 +6,11 @@ Inventory, processing record and regeneration notes for the site's brand graphic
 
 | File | Dimensions | Used by | Notes |
 |---|---|---|---|
-| `public/img/logo-mark.png` | 676×676 | Landing header (`img.brand-mark`) | Cropped from the generated master to its inscribed full-bleed square (see processing record) so it works as an icon on any background |
-| `public/img/favicon.png` | 64×64 | Landing + worker-rendered shell (`src/worker/lib/html.js`) | Downscaled from the cropped mark; replaces the retired hand-drawn `favicon.svg` |
-| `public/img/apple-touch-icon.png` | 180×180 | iOS home screen | Opaque corners by design — iOS applies its own mask and renders transparency as black |
-| `public/img/og-villagehub.png` | 1200×630 exactly | `og:image` / `twitter:image` on the landing page | Centre-cropped from a 1493×640 master; flat cream sky across the top leaves room for future text overlays |
-| `public/img/hero-village.png` | 1493×640 | Landing hero frieze (`img.hero-art`) | Used as generated; its flat cream sky blends into the page background so no seam is visible. ~1.2 MB — a WebP/compression pass is a possible follow-up |
+| `public/img/logo-mark.png` | 676×676 | Landing header brand mark (`src/worker/routes/directory.js`, restored 2026-12-13) | Cropped from the generated master to its inscribed full-bleed square (see processing record) so it works as an icon on any background |
+| `public/img/favicon.png` | 64×64 | Worker-rendered shell — every page (`src/worker/lib/html.js`) | Downscaled from the cropped mark; replaces the retired hand-drawn `favicon.svg` |
+| `public/img/apple-touch-icon.png` | 180×180 | Landing head (`src/worker/routes/directory.js`, restored 2026-12-13) | Opaque corners by design — iOS applies its own mask and renders transparency as black |
+| `public/img/og-villagehub.png` | 1200×630 exactly | `og:image` / `twitter:image` on the Worker-rendered apex directory (`src/worker/routes/directory.js`) | Centre-cropped from a 1493×640 master; flat cream sky across the top leaves room for future text overlays |
+| `public/img/hero-village.png` | 1493×640 | Landing hero frieze (`src/worker/routes/directory.js`, restored 2026-12-13) | Used as generated; its flat cream sky blends into the page background so no seam is visible. ~1.2 MB — a WebP/compression pass is a possible follow-up |
 | `public/img/placeholder-listing.png` | 1024×1024 | Nothing yet | Reserved for the Phase 5 listing-image fallback; committed ahead of need |
 
 ## Staged for later (not deployed)
@@ -29,9 +29,9 @@ Tooling: .NET `System.Drawing` via PowerShell — Windows dev-time only, no new 
 2. **OG image**: centre-cropped horizontally from 1493×640 to 1219×640 (target ratio 1200:630) then downscaled to exactly 1200×630, as social scrapers expect.
 3. **Icons**: favicon (64²) and apple-touch-icon (180²) derived from the cropped mark; no background fill needed because the crop is already full-bleed green.
 
-## Palette note (open question)
+## Palette note (updated 2026-12-13)
 
-The landing theme (`public/styles.css`) uses green `#2d5a3d` / honey `#e8a33d`; worker-rendered pages (`src/worker/lib/html.js`) still use `#2d4a22` / `#e8b04b`. Unifying the two is an open decision — if it lands, regenerate or re-tint these assets against whichever palette wins.
+Two palettes coexist by design: the apex landing renders its own warm & rural theme (`public/styles.css`, green `#2d5a3d` / honey `#e8a33d`) from the standalone document in `src/worker/routes/directory.js`; all app pages (village subdomains, `/manage`, auth) render through `layout()`'s embedded palette (green `#2d4a22` / honey `#e8b04b`, `src/worker/lib/html.js`). The Phase 6 note that the static theme was retired everywhere was wrong for the landing — it was restored on 2026-12-13 because the graphics-rich look (hero frieze, logo mark, badge pill, ribbon cards) is what users recognised. The generated artwork keeps its original `#2d5a3d` tint; re-tint only if a palette itself ever changes.
 
 ## Regeneration prompts (canonical going forward)
 
