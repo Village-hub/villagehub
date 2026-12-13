@@ -103,7 +103,7 @@ Other UAT notes:
 
 ## UAT sign-off criteria (before merging uat → main)
 
-**Sign-off completed 2026-12-11** — all six criteria met; release merge `uat` → `main` follows the same day.
+**Sign-off completed 2026-12-13** — all nine smoke suites green against local dev server (auth 17, village 21, roles 27, listings 33, onboarding 38, phase5 85, account-delete 38, events 43, directory 19 — 0 failures); warm landing theme verified live on UAT (`/styles.css` + hero art + brand header). Release: **v0.2.0**. Prior sign-off 2026-12-11 (all six criteria met; release merge `uat` → `main` same day).
 
 - [x] All six smoke suites green against a local dev server (`npm run smoke:auth`, `smoke:village`, `smoke:roles`, `smoke:listings`, `npm run smoke:onboarding`, `npm run smoke:phase5`)
 - [x] Magic-link sign-in works on the deployed UAT URL (link rendered on-page in display mode; `[mail:dev]` console blocks as backup)
