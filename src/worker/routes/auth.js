@@ -110,11 +110,13 @@ export async function handleVerify(request, env) {
     return errorResponse(request, 400, 'That sign-in link is invalid or has expired. Please request a new one.');
   }
   // Phase 4 identity wiring: every verified signer gets a users row (membership joins go through it).
-  await upsertUser(env, email);
+  const userId = await upsertUser(env, email);
   // Phase 5 roles bootstrap: SITE_OWNER_EMAILS allowlist flips is_site_owner at sign-in
   // (Decision Log 2026-12-08 — portable env var, survives DB resets, no chicken-and-egg seeding).
   await ensureSiteOwner(env, email);
-  const { value, maxAgeSeconds } = await createSession(env, email);
+  // Fleet review 2026-12-11 (High): the session embeds userId so verifySession can require a live
+  // users row — deleting an account now invalidates its cookies immediately.
+  const { value, maxAgeSeconds } = await createSession(env, email, userId);
   const secure = url.protocol === 'https:'; // local dev over http:// gets a non-Secure cookie so it sticks
   // Domain-scoped cookie on the main domain + subdomains → one sign-in works everywhere (pure string logic).
   const domain = cookieDomainFor(url.hostname, env);
