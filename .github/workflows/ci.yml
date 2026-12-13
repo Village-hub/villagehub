@@ -1,0 +1,84 @@
+name: CI
+
+# Runs every smoke suite against a local-mode Worker + D1 on each PR into uat.
+# Linux runners also sidestep the Windows-specific flakiness seen in batch runs
+# (libuv crash -1073740791, D1 SQLITE_BUSY contention) — docs/PREPROD_PLAN.md Track A PR 1.
+# Suites are auto-discovered (scripts/smoke-*.mjs), so new suites join CI with no workflow edit.
+
+on:
+  pull_request:
+    branches: [uat]
+  workflow_dispatch: # manual run from the Actions tab (e.g. to verify uat HEAD after a merge)
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node (same major as local dev)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Write local dev secrets (smoke identities only — mirrors .dev.vars)
+        run: |
+          cat > .dev.vars <<'EOF'
+          SESSION_SECRET=ci-only-3f9c2a7e5b8d4f1a6c0b9e2d7f4a1c8b
+          SITE_OWNER_EMAILS=smoke-siteowner@example.org,smoke-onboardowner@example.org,smoke-acctowner@example.org
+          EOF
+
+      - name: Apply migrations + seed local D1
+        run: |
+          npm run db:migrate:local
+          npm run db:seed
+
+      - name: Start wrangler dev (local mode) and wait for readiness
+        run: |
+          npx wrangler dev --ip 127.0.0.1 --port 8787 > dev-server.log 2>&1 &
+          echo $! > dev-server.pid
+          ready=0
+          for i in $(seq 1 90); do
+            if curl -sf http://127.0.0.1:8787/ >/dev/null 2>&1; then ready=1; echo "dev server ready after ${i}s"; break; fi
+            sleep 1
+          done
+          if [ "$ready" != "1" ]; then
+            echo "::error::wrangler dev did not become ready within 90s"
+            tail -n 80 dev-server.log || true
+            exit 1
+          fi
+
+      - name: Run smoke suites (sequential — each isolates its own state)
+        run: |
+          status=0
+          for f in scripts/smoke-*.mjs; do
+            echo "::group::$(basename "$f")"
+            if ! node "$f"; then
+              echo "::endgroup::"
+              status=1
+              break
+            fi
+            echo "::endgroup::"
+            sleep 2
+          done
+          exit $status
+
+      - name: Upload dev-server log on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dev-server-log
+          path: dev-server.log
+          if-no-files-found: ignore
