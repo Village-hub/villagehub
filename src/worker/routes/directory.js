@@ -1,16 +1,19 @@
 /**
- * Apex landing page — Worker-rendered village directory (Phase 6).
+ * Apex landing page — Worker-rendered village directory (Phase 6; warm theme restored).
  *
- * Replaces the former static public/index.html so the homepage lists live villages from D1
- * instead of hard-coded cards, and gains a working ?q= search. Same EXIT_PLAN.md rules as
- * the rest of the app: plain SQL through lib/db.js, no CF-specific APIs, HTML via the shared
- * layout() shell (lib/html.js).
+ * Renders the complete landing document itself — head + the warm & rural /styles.css theme
+ * (public/styles.css, served asset-first) — so the homepage keeps its graphics-rich look:
+ * sticky brand header, hero frieze, badge pill, card grid, steps and footer. Village cards
+ * stay D1-driven with published-listing counts and server-side ?q= LIKE search. Same
+ * EXIT_PLAN.md rules as the rest of the app: plain SQL through lib/db.js, no CF-specific
+ * APIs. layout() (lib/html.js) still shells every other page; the landing intentionally
+ * opts out so it can keep its own theme.
  *
  * Wired in index.js for path '/' on apex hosts only — village subdomains never reach here
  * (handleVillageHost answers <slug>.villagehub.uk/ first and returns a Response).
  */
 import { getAll } from '../lib/db.js';
-import { layout, escapeHtml } from '../lib/html.js';
+import { escapeHtml } from '../lib/html.js';
 import { villageDomain } from '../lib/village.js';
 
 /** User search term → SQLite LIKE pattern; %, _ and the escape char itself are made literal. */
@@ -54,81 +57,151 @@ export async function handleDirectory(request, env) {
   );
 
   const domain = villageDomain(env); // 'villagehub.uk' by default; env-overridable for self-hosters
-  const textInput = 'width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;background:#fff';
 
+  // One warm-themed card per live village. The name links to the village subdomain and the
+  // count line stays close after each href (smoke-directory scans a 300-char window).
   const cards = villages.map((v) => `
-      <article class="card" style="margin:.5rem 0">
-        <h3 style="margin:0 0 .25rem"><a href="${villageHref(v.slug, url.hostname, env)}">${escapeHtml(v.name)}</a></h3>
-        <p class="muted" style="margin:.15rem 0">${escapeHtml(v.slug)}.${escapeHtml(domain)}</p>
-        <p style="margin:.35rem 0 .1rem">${v.listing_count} published ${Number(v.listing_count) === 1 ? 'listing' : 'listings'}</p>
-      </article>`).join('');
+          <article class="card village-card">
+            <h3><a href="${villageHref(v.slug, url.hostname, env)}">${escapeHtml(v.name)}</a></h3>
+            <p class="slug">${escapeHtml(v.slug)}.${escapeHtml(domain)}</p>
+            <p>${Number(v.listing_count)} published ${Number(v.listing_count) === 1 ? 'listing' : 'listings'}</p>
+          </article>`).join('');
 
   const ctaCard = `
-      <article class="card" style="margin:.5rem 0;border-style:dashed">
-        <h3 style="margin:0 0 .25rem">Your village here</h3>
-        <p style="margin:.25rem 0">Every village that signs up gets its own subdomain — <span class="muted">yourvillage.${escapeHtml(domain)}</span> — with a self-serve management section for listings.</p>
-        <a href="/request-village" style="font-weight:700">Request your village →</a>
-      </article>`;
-  const body = `
-    <section style="margin-bottom:2rem">
-      <h1>Every village deserves a hub</h1>
-      <p style="max-width:38rem">Village Hub is a free, community-owned home page for your village — linking the groups, clubs, pubs and people that make it tick. Open source (AGPL-3.0), built on free-tier infrastructure so communities pay nothing.</p>
-      <form method="get" action="/" role="search" style="display:flex;gap:.5rem;margin:1rem 0;max-width:30rem">
-        <label class="sr-only" for="q">Find your village</label>
-        <input id="q" name="q" type="search" value="${escapeHtml(q)}" placeholder="Find your village…" autocomplete="off" style="flex:1;${textInput}">
-        <button type="submit" style="margin-top:0">Search</button>
-      </form>
-      ${q ? `<p class="muted">${villages.length === 1 ? '1 village matches' : `${villages.length} villages match`} “${escapeHtml(q)}”.</p>` : ''}
+          <article class="card village-card cta-card">
+            <h3>Your village here</h3>
+            <p>Every village that signs up gets its own subdomain — <span class="slug">yourvillage.${escapeHtml(domain)}</span> — with a self-serve management section for listings.</p>
+            <a class="btn btn-green" href="/request-village">Request your village</a>
+          </article>`;
+
+  // Search feedback: the hero note doubles as the match counter; an empty result gets a banner.
+  const note = q
+    ? `${villages.length === 1 ? '1 village' : `${villages.length} villages`} match “${escapeHtml(q)}”.`
+    : 'Tideswell is our first village. More are joining soon.';
+  const banner = q && !cards
+    ? '<div class="banner err">No villages match that search — try a shorter term, or request your own.</div>'
+    : '';
+  // Complete standalone landing document — the warm theme lives in public/styles.css (served
+  // asset-first at /styles.css). Head metadata is carried over from the former static page so
+  // search/social previews don't change; body structure mirrors it section-for-section, with the
+  // village grid now D1-driven and the hero search wired to server-side ?q= filtering.
+  const html = `<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Village Hub — every village deserves a hub</title>
+  <meta name="description" content="Village Hub is a free, open source community page for villages — tideswell.villagehub.uk and beyond. Find local clubs, pubs, groups and services in one place.">
+  <link rel="canonical" href="https://villagehub.uk/">
+  <meta property="og:title" content="Village Hub">
+  <meta property="og:description" content="A free, community-owned home page for your village. Open source (AGPL-3.0).">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://villagehub.uk/">
+  <meta property="og:image" content="https://villagehub.uk/img/og-villagehub.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://villagehub.uk/img/og-villagehub.png">
+  <meta name="theme-color" content="#2d5a3d">
+  <link rel="icon" href="/img/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#top">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="Village Hub home">
+        <img class="brand-mark" src="/img/logo-mark.png" width="28" height="28" alt="" aria-hidden="true">
+        <span>Village<b>Hub</b></span>
+      </a>
+      <nav aria-label="Main">
+        <a href="#villages">Find your village</a>
+        <a href="#how">How it works</a>
+        <a href="https://github.com/Village-hub/villagehub">GitHub</a>
+        <a class="btn btn-honey" href="/request-village">Add your village</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap">
+        <p class="badge">Open source · AGPL-3.0 · Free for communities</p>
+        <h1>Every village deserves a hub</h1>
+        <p class="lede">Village Hub is a free, community-owned home page for your village — linking the groups, clubs, pubs and people that make it tick.</p>
+        <form class="search" action="/" method="get" role="search">
+          <label class="sr-only" for="q">Find your village</label>
+          <input id="q" name="q" type="search" value="${escapeHtml(q)}" placeholder="Find your village…" autocomplete="off">
+          <button class="btn btn-green" type="submit">Search</button>
+        </form>
+        <p class="note">${note}</p>
+      </div>
+      <img class="hero-art" src="/img/hero-village.png" width="1493" height="640" alt="" aria-hidden="true">
     </section>
 
-    <section aria-label="Village directory">
-      <h2 style="margin-top:0">Find your village</h2>
-      ${cards || (q ? '<div class="banner err">No villages match that search — try a shorter term, or request your own.</div>' : '')}
-      ${ctaCard}
-    </section>
-
-    <section aria-label="How Village Hub works" style="margin-top:2rem">
-      <h2>How Village Hub works</h2>
-      <div style="display:grid;gap:.75rem">
-        <article class="card" style="margin:.25rem 0">
-          <h3 style="margin:0 0 .25rem">1 · Claim your village</h3>
-          <p style="margin:.25rem 0">New villages request a subdomain. A Site Owner approves it, and the page goes live at <span class="muted">yourvillage.${escapeHtml(domain)}</span>.</p>
-        </article>
-        <article class="card" style="margin:.25rem 0">
-          <h3 style="margin:0 0 .25rem">2 · Manage your listings</h3>
-          <p style="margin:.25rem 0">A self-serve management section lets village owners add clubs, pubs &amp; restaurants and community groups, run the events calendar and post to the village feed.</p>
-        </article>
-        <article class="card" style="margin:.25rem 0">
-          <h3 style="margin:0 0 .25rem">3 · Free &amp; open source</h3>
-          <p style="margin:.25rem 0">Built on free-tier infrastructure so communities pay nothing, and licensed AGPL-3.0 so the platform stays community-owned forever.</p>
-        </article>
+    <section id="villages" class="section">
+      <div class="wrap">
+        <h2>Find your village</h2>
+        ${banner}
+        <div class="card-grid">
+          ${cards}
+          ${ctaCard}
+        </div>
       </div>
     </section>
 
-    <footer style="margin-top:3rem;padding-top:1.5rem;border-top:1px solid #e3ddcf" class="muted">
-      <a href="https://github.com/Village-hub/villagehub">GitHub</a> ·
-      <a href="https://github.com/Village-hub/villagehub/blob/main/project.md">Roadmap</a> ·
-      <a href="https://github.com/Village-hub/villagehub/blob/main/CONTRIBUTING.md">Contributing</a> ·
-      © 2026 Village Hub · Licensed AGPL-3.0
-    </footer>`;
+    <section id="how" class="section alt">
+      <div class="wrap">
+        <h2>How Village Hub works</h2>
+        <div class="card-grid">
+          <article class="card step">
+            <span class="step-num">1</span>
+            <h3>Claim your village</h3>
+            <p>New villages request a subdomain. A Site Owner approves it, and the page goes live at <span class="slug">yourvillage.${escapeHtml(domain)}</span>.</p>
+          </article>
+          <article class="card step">
+            <span class="step-num">2</span>
+            <h3>Manage your listings</h3>
+            <p>A self-serve management section lets village owners add clubs, pubs &amp; restaurants and community groups, run the events calendar and post to the village feed.</p>
+          </article>
+          <article class="card step">
+            <span class="step-num">3</span>
+            <h3>Free &amp; open source</h3>
+            <p>Built on free-tier infrastructure so communities pay nothing, and licensed AGPL-3.0 so the platform stays community-owned forever.</p>
+          </article>
+        </div>
+        <div class="strip">
+          <h3>Running a business or group?</h3>
+          <p>Businesses and groups can sign up to manage their own listings — claim an existing entry or add a new one. Sign-ups open alongside the first villages.</p>
+        </div>
+      </div>
+    </section>
 
-  // SEO/social metadata carried over from the former static public/index.html (same values, so
-  // search/social previews don't change when the landing moves behind the Worker).
-  const headMeta = [
-    '<meta name="description" content="Village Hub is a free, open source community page for villages — tideswell.villagehub.uk and beyond. Find local clubs, pubs, groups and services in one place.">',
-    '<link rel="canonical" href="https://villagehub.uk/">',
-    '<meta property="og:title" content="Village Hub">',
-    '<meta property="og:description" content="A free, community-owned home page for your village. Open source (AGPL-3.0).">',
-    '<meta property="og:type" content="website">',
-    '<meta property="og:url" content="https://villagehub.uk/">',
-    '<meta property="og:image" content="https://villagehub.uk/img/og-villagehub.png">',
-    '<meta property="og:image:width" content="1200">',
-    '<meta property="og:image:height" content="630">',
-    '<meta name="twitter:card" content="summary_large_image">',
-    '<meta name="twitter:image" content="https://villagehub.uk/img/og-villagehub.png">',
-  ].join('\n');
+    <section id="open-source" class="section">
+      <div class="wrap center">
+        <h2>Built in the open</h2>
+        <p class="lede">Village Hub is developed on GitHub. Pick a checkbox from the roadmap, fix a bug, or suggest a feature — every contribution keeps villages free.</p>
+        <a class="btn btn-green" href="https://github.com/Village-hub/villagehub">Contribute on GitHub</a>
+      </div>
+    </section>
+  </main>
 
-  return new Response(layout({ title: 'Every village deserves a hub', body, headMeta }), {
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>© 2026 Village Hub · Licensed AGPL-3.0</p>
+      <nav aria-label="Footer">
+        <a href="https://github.com/Village-hub/villagehub">GitHub</a>
+        <a href="https://github.com/Village-hub/villagehub/blob/main/project.md">Roadmap</a>
+        <a href="https://github.com/Village-hub/villagehub/blob/main/CONTRIBUTING.md">Contributing</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>`;
+
+  return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   });
 }
