@@ -15,11 +15,18 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { request as nodeRequest } from 'node:http';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8787';
 const LOG = join(ROOT, 'dev-server.log');
 const DEV_VARS = join(ROOT, '.dev.vars');
+
+// Village-subdomain host for the stale-cookie resurrection probe (fleet review 2026-12-11):
+// <slug>.localhost resolves via the custom lookup in vfetch below; slugFromHostname accepts it.
+const VILLAGE_HOST = process.env.VILLAGE_HOST || 'smokeacctdel.localhost';
+const base = new URL(BASE);
+const PORT = Number(base.port || (base.protocol === 'https:' ? 443 : 80));
 
 // Fixed smoke identities (all match the reset SQL's LIKE 'smoke-acct%@example.org' pattern).
 const OWNER_EMAIL = 'smoke-acctowner@example.org'; // bootstrapped via SITE_OWNER_EMAILS env allowlist
@@ -159,6 +166,34 @@ async function postForm(path, cookie, fields) {
   };
 }
 
+// fetch-alike for village-subdomain hosts: custom DNS lookup resolves any hostname to loopback
+// (same pattern as smoke-listings.mjs / smoke-village.mjs). Node's fetch cannot override Host,
+// hence node:http.
+function vfetch(pathname, { host = VILLAGE_HOST, method = 'GET', headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = nodeRequest(
+      {
+        hostname: host,
+        port: PORT,
+        path: pathname,
+        method,
+        headers,
+        // Node 24 calls custom lookups with all:true — must return an address array.
+        lookup: (_hostname, _options, callback) => callback(null, [{ address: '127.0.0.1', family: 4 }]),
+      },
+      (res) => {
+        const chunks = [];
+        res.setEncoding('utf8');
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: async () => chunks.join('') }));
+      },
+    );
+    req.on('error', reject);
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
 // --- 1. identities + bootstrap -------------------------------------------------
 const ownerCookie = await signIn(OWNER_EMAIL);
 check('env-allowlisted email signs in (session cookie issued)', Boolean(ownerCookie));
@@ -234,6 +269,15 @@ check('all smoke identities have users rows', [villagerUserId, plainUserId, coow
   check('magic-link history wiped (rate-limit cooldown cannot outlive the account)', Number(d1(`SELECT COUNT(*) AS n FROM magic_links WHERE email = '${VILLAGER_EMAIL}'`)[0]?.n ?? -1) === 0);
   check('village membership erased, editor row untouched', Number(d1(`SELECT COUNT(*) AS n FROM village_members WHERE user_id = ${villagerUserId}`)[0]?.n ?? -1) === 0 && Number(d1(`SELECT COUNT(*) AS n FROM village_members WHERE user_id = ${plainUserId}`)[0]?.n ?? -1) === 1);
   check('attribution retained: post still shows the deleted author email (Decision ②)', d1(`SELECT body FROM posts WHERE author_email = '${VILLAGER_EMAIL}'`).length === 1);
+
+  // Fleet review 2026-12-11 (High): sessions are bound to their users row, so the just-cleared
+  // cookie must behave as anonymous everywhere — in particular it must NOT resurrect the erased
+  // identity via ensureAutoOwner on this 'auto'-moderated village.
+  const ghostHome = await vfetch('/', { headers: { cookie: villagerCookie } });
+  check('stale cookie is treated as anonymous on the village page (no "Signed in as")', ghostHome.status === 200 && !(await ghostHome.text()).includes('Signed in as'));
+  check('stale cookie cannot resurrect the deleted identity (users row stays erased)', Number(d1(`SELECT COUNT(*) AS n FROM users WHERE email = '${VILLAGER_EMAIL}'`)[0]?.n ?? -1) === 0);
+  const ghostDash = await fetch(`${BASE}/manage`, { headers: { cookie: villagerCookie }, redirect: 'manual' });
+  check('stale cookie gets no ghost /manage danger zone', !(await ghostDash.text()).includes('Danger zone'));
 }
 // --- 5. happy-path deletion + listing ownership succession (migration 0006 invariant) ----
 {

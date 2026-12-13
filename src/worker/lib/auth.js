@@ -111,11 +111,16 @@ function requireSecret(env) {
   return env.SESSION_SECRET;
 }
 
-/** Sign a session value: base64url(JSON{email,exp}).hexHMAC. Returns {value, maxAgeSeconds}. */
-export async function createSession(env, email) {
+/**
+ * Sign a session value: base64url(JSON{email,uid,exp}).hexHMAC. Returns {value, maxAgeSeconds}.
+ * The uid binds the cookie to its users row (fleet review 2026-12-11 — High): verifySession
+ * rejects any cookie whose identity has been deleted, so account erasure invalidates sessions
+ * immediately instead of leaving a 30-day ghost that ensureAutoOwner could resurrect.
+ */
+export async function createSession(env, email, userId) {
   const ttlDays = Number(env.SESSION_TTL_DAYS || DEFAULT_SESSION_TTL_DAYS);
   const exp = Math.floor(Date.now() / 1000) + ttlDays * 86400;
-  const payload = bytesToB64Url(encoder.encode(JSON.stringify({ email, exp })));
+  const payload = bytesToB64Url(encoder.encode(JSON.stringify({ email, uid: userId ?? null, exp })));
   const key = await importHmacKey(requireSecret(env));
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(payload)));
   return { value: `${payload}.${toHex(sig)}`, maxAgeSeconds: ttlDays * 86400 };
@@ -128,7 +133,7 @@ function timingSafeEqual(a, b) {
   return diff === 0;
 }
 
-/** Verify a session cookie value. Returns the email, or null if invalid/expired/tampered. */
+/** Verify a session cookie value. Returns the email, or null if invalid/expired/tampered/identity-deleted. */
 export async function verifySession(env, value) {
   try {
     if (!value) return null;
@@ -142,6 +147,15 @@ export async function verifySession(env, value) {
     const data = JSON.parse(decoder.decode(b64UrlToBytes(payload)));
     if (typeof data?.email !== 'string' || typeof data?.exp !== 'number') return null;
     if (data.exp * 1000 <= Date.now()) return null;
+    // Fleet review 2026-12-11 (High): require the identity row to still exist — account deletion
+    // must invalidate sessions immediately. users.id is AUTOINCREMENT so ids are never reused and a
+    // deleted account's cookie fails here forever: no tombstone table, no session epoch, no migration.
+    // Costs one indexed point-read per signed-in request; fail-closed if D1 errors (getSessionEmail
+    // catches → anonymous). Cookies issued before this deploy lack uid → one re-auth after rollout.
+    const uid = Number(data?.uid);
+    if (!Number.isInteger(uid) || uid <= 0) return null;
+    const user = await getFirst(env, `SELECT id FROM users WHERE id = ?`, [uid]);
+    if (!user) return null;
     return data.email;
   } catch {
     return null;

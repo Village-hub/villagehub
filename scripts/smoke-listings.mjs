@@ -177,10 +177,10 @@ async function postForm(path, cookie, fields) {
   return { status: res.status, location: decodeURIComponent(res.headers.get('location') || '') };
 }
 
-async function submitListing(title, cookie) {
+async function submitListing(title, cookie, url = '') {
   const headers = { 'content-type': 'application/x-www-form-urlencoded' };
   if (cookie) headers.cookie = cookie;
-  const body = new URLSearchParams({ title, description: '', url: '' }).toString();
+  const body = new URLSearchParams({ title, description: '', url }).toString();
   return vfetch('/submit', { method: 'POST', headers, body });
 }
 
@@ -308,6 +308,29 @@ let idB = null;
   await submitListing(titleE);
   const rowE = d1(`SELECT l.status, l.owner_user_id FROM listings l JOIN villages v ON v.id=l.village_id WHERE v.slug='smokemod' AND l.title='${titleE}'`);
   check('anonymous submission to an auto village publishes with no owner stamp', rowE.length === 1 && rowE[0].status === 'published' && !rowE[0].owner_user_id);
+}
+
+// --- 8. fleet review 2026-12-11 (High): listing URL scheme validation -----------------------
+{
+  // javascript:/data: schemes must be refused at the write point — escapeHtml stops attribute
+  // breakout but not a script-bearing href; the server-side gate is lib/validate.js isHttpUrl().
+  const jsTitle = `Smoke bad-scheme JS ${Date.now()}`;
+  const jsRes = await submitListing(jsTitle, null, 'javascript:alert(1)');
+  const jsHtml = await jsRes.text();
+  check('javascript: listing URL refused with an err banner', jsRes.status === 200 && jsHtml.includes('must start with http:// or https://'));
+  check('refused javascript: submission stores no row', Number(d1(`SELECT COUNT(*) AS n FROM listings l JOIN villages v ON v.id=l.village_id WHERE v.slug='smokemod' AND l.title='${jsTitle}'`)[0]?.n ?? -1) === 0);
+
+  const dataRes = await submitListing(`Smoke bad-scheme DATA ${Date.now()}`, null, 'data:text/html,<script>alert(1)</script>');
+  const dataHtml = await dataRes.text();
+  check('data: listing URL refused with an err banner', dataRes.status === 200 && dataHtml.includes('must start with http:// or https://'));
+
+  // Positive control: a valid absolute https link is accepted, stored and rendered as a real href.
+  const goodTitle = `Smoke good-scheme ${Date.now()}`;
+  await submitListing(goodTitle, null, 'https://example.org/smoke');
+  const goodRows = d1(`SELECT l.url AS url FROM listings l JOIN villages v ON v.id=l.village_id WHERE v.slug='smokemod' AND l.title='${goodTitle}'`);
+  check('valid https listing URL is stored', goodRows.length === 1 && goodRows[0].url === 'https://example.org/smoke');
+  const homeHtml = await (await vfetch('/')).text();
+  check('valid https listing URL renders as a clickable href', homeHtml.includes('href="https://example.org/smoke"'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
