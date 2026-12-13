@@ -7,7 +7,7 @@ export function escapeHtml(value) {
   );
 }
 
-/** Shared page shell. Self-contained styling — the site's single palette since Phase 6 retired the static landing theme. */
+/** Shared page shell for app pages (village subdomains, manage, auth). Self-contained styling; the apex landing renders its own warm-theme document in routes/directory.js + public/styles.css. */
 export function layout({ title, body, extraHead = '', feedHref = '', headMeta = '' }) {
   return `<!doctype html>
 <html lang="en-GB">
