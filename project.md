@@ -74,6 +74,8 @@ Status legend: ⬜ not started · 🟡 in progress · ✅ done
 
 Roles & governance work spans Phases 5–6 rather than forming its own phase — the design lives in the "Roles & permissions" section above.
 
+> **Production readiness plan** (formed 2026-12-13): sequencing for the first production release — Track A UAT PR order, Track B non-code prep, Track C release-day checklist, and open decisions. See [docs/PREPROD_PLAN.md](./docs/PREPROD_PLAN.md).
+
 ---
 
 ## Phase 0 — Repo & tooling foundation *(cost: $0)*
