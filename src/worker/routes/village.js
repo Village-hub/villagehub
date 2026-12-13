@@ -12,6 +12,7 @@ import { getFirst, getAll, run, insertAndGetId } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, ensureAutoOwner, upsertUser } from '../lib/auth.js';
 import { canModerateVillage } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
+import { isHttpUrl } from '../lib/validate.js';
 import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
 import { buildEventIcs, buildCalendarIcs } from '../lib/ics.js';
 import { buildRssFeed, toRfc822 } from '../lib/rss.js';
@@ -162,7 +163,7 @@ async function renderVillagePage(village, env, url, email) {
         <article style="border:1px solid #e3ddcf;border-radius:8px;padding:.75rem 1rem;background:#fff">
           <h3 style="margin:0 0 .25rem;font-size:1.05rem">${escapeHtml(l.title)}${l.featured ? ' <span aria-hidden="true">⭐</span><span class="sr-only">(featured)</span>' : ''}</h3>
           ${l.description ? `<p style="margin:.25rem 0;color:#6b7261">${escapeHtml(l.description)}</p>` : ''}
-          ${l.url ? `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener">Visit website</a>` : ''}
+          ${isHttpUrl(l.url) ? `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener">Visit website</a>` : ''}
         </article>`).join('\n        ')}
       </div>
     </section>`).join('\n    ') || '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>'}
@@ -435,6 +436,10 @@ async function handleListingSubmission(request, env, village, url) {
   const urlField = String(formData.get('url') || '').trim().slice(0, 500);
 
   if (!title) return renderSubmitForm(village, url, 'Please enter a title.');
+  // Fleet review 2026-12-11 (High): only absolute http(s) links are accepted — escapeHtml stops
+  // attribute breakout but not javascript:/data: schemes inside <a href>. The scheme gate lives in
+  // lib/validate.js; the village-page render re-checks stored rows as defence in depth.
+  if (urlField && !isHttpUrl(urlField)) return renderSubmitForm(village, url, 'Website link must start with http:// or https://.');
 
   const instant = village.moderation_level === 'auto';
   const email = await getSessionEmail(request, env);
