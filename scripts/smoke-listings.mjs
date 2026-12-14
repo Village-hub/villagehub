@@ -271,6 +271,14 @@ let idB = null;
 
   const again = await postForm(`/api/manage/villages/smokemod/listings/${idB}/approve`, ownerCookie, {});
   check('re-reviewing a decided listing is refused', again.status === 302 && again.location.includes('already been reviewed'));
+
+  // Governance audit trail (migration 0009): approve + reject each leave an event naming the target.
+  // Scoped to this suite's village so exact counts hold regardless of run order — phase5 also
+  // approves listings under its own slug, and reset-smoke-listings.sql wipes exactly this footprint.
+  const evApproved = d1(`SELECT actor_email, target_type, target_id FROM governance_events WHERE action = 'listing_approved' AND village_slug = 'smokemod'`);
+  check('approval writes a governance_events row per approval', evApproved.length === 1 && evApproved.every((e) => e.actor_email === OWNER_EMAIL && e.target_type === 'listing'));
+  const evRejected = d1(`SELECT actor_email, target_id FROM governance_events WHERE action = 'listing_rejected' AND village_slug = 'smokemod'`);
+  check('rejection writes a governance_events row', evRejected.length === 1 && evRejected[0].actor_email === OWNER_EMAIL && String(evRejected[0].target_id) === String(idB));
 }
 
 // --- 6. approve_featured_only: approval also features ------------------------------

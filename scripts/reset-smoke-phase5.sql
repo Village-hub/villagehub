@@ -22,3 +22,7 @@ DELETE FROM listings        WHERE village_id = (SELECT id FROM villages WHERE sl
 -- so stale magic-link rows from an earlier run within the last minute would 429 this one.
 -- Same trick as reset-smoke-roles.sql: clear smoke-pattern link history before each run.
 DELETE FROM magic_links WHERE email LIKE 'smoke-%@example.org';
+
+-- Governance audit trail (migration 0009): wipe this suite's events so exact-count assertions hold.
+-- Every row it writes has a smoke-* actor or the smokephase5 village_slug.
+DELETE FROM governance_events WHERE actor_email LIKE 'smoke-%@example.org' OR village_slug = 'smokephase5';
