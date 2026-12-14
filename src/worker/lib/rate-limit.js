@@ -105,3 +105,26 @@ export async function hitRateLimit(env, bucket, limit, granularity = 'hour') {
   const count = Number(row?.n ?? 0);
   return { allowed: count <= limit, count };
 }
+
+/**
+ * Opportunistic pruning of dead fixed-window counters (PREPROD_PLAN PR-3a; the cleanup
+ * promised by the 0007_rate_limits.sql header). Rows are only ever read for the CURRENT
+ * window key, so any row whose key sorts before today's daily key ('YYYY-MM-DD') is
+ * unreachable: lexicographic compare drops yesterday's hourly keys ('2026-12-13T23' <
+ * '2026-12-14') while keeping every of-today key (a longer string with an equal prefix
+ * sorts after). Bounded via the portable `rowid IN (SELECT … LIMIT n)` form — rate_limits
+ * has no id column, only the composite PK. Best-effort: never breaks the request path.
+ */
+export async function pruneStaleWindows(env) {
+  try {
+    await run(
+      env,
+      `DELETE FROM rate_limits WHERE rowid IN (
+         SELECT rowid FROM rate_limits WHERE window_key < ? LIMIT 500
+       )`,
+      [windowKey('day')],
+    );
+  } catch {
+    /* D1 unavailable — pruning is best-effort */
+  }
+}

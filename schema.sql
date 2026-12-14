@@ -10,6 +10,8 @@
 --                    ownership succession: current owners add/remove co-owners from /manage
 --   0007_rate_limits.sql rate_limits (bucket, window_key, count) — app-level fixed-window rate-limit counters
 --                    (PREPROD_PLAN PR-2); portable plain SQL behind lib/db.js; thresholds env-overridable
+--   0008_d1_hygiene.sql village_members(user_id) index — /manage dashboard joins filter by user (PR-3a);
+--                    companion dead-row purges (magic_links, stale rate_limits windows) are code-side, piggybacked
 -- Apply locally: npm run db:migrate:local · remotely: npm run db:migrate:remote
 --
 -- Model overview:
@@ -18,7 +20,7 @@
 --   users            id, email (UNIQUE), created_at, is_site_owner INTEGER 0/1 CHECK — global Site Owner flag (0004);
 --                    role_intent TEXT CHECK (''|'resident'|'start_village'|'business_group') — onboarding answer (0005)
 --   village_members  village_id FK→villages CASCADE, user_id FK→users CASCADE,
---                    role TEXT CHECK ('owner'|'editor'), PK (village_id, user_id)
+--                    role TEXT CHECK ('owner'|'editor'), PK (village_id, user_id); index on user_id (0008)
 --   categories       id, village_id FK CASCADE, name, slug, sort_order, UNIQUE (village_id, slug)
 --   listings         id, village_id FK CASCADE, category_id FK→categories SET NULL, title,
 --                    description, url, status TEXT CHECK ('pending'|'published'|'rejected'),

@@ -86,14 +86,34 @@ export async function handleManage(request, env) {
         ORDER BY v.name ASC, l.title ASC`,
       [email],
     );
-    for (const row of rows) {
-      const owners = await getAll(
-        env,
-        `SELECT u.email FROM listing_owners lo JOIN users u ON u.id = lo.user_id WHERE lo.listing_id = ? ORDER BY lo.added_at ASC`,
-        [row.id],
-      );
-      myListings.push({ ...row, owner_emails: owners.map((o) => o.email), is_primary: row.primary_email === email });
+    // PR-3a hygiene (fleet review 2026-12-11): fetch every co-owner email for these listings
+    // in ONE grouped query instead of the old 1+N loop. Grouped into a Map keyed by listing_id,
+    // preserving the added_at ASC ordering the cards render. The subquery rides
+    // idx_listing_owners_user; portable plain SQL per EXIT_PLAN rule 1.
+    const ownerRows = rows.length
+      ? await getAll(
+          env,
+          `SELECT lo.listing_id, u.email
+             FROM listing_owners lo
+             JOIN users u ON u.id = lo.user_id
+            WHERE lo.listing_id IN (
+                    SELECT listing_id FROM listing_owners
+                     WHERE user_id = (SELECT id FROM users WHERE email = ?)
+                  )
+            ORDER BY lo.listing_id ASC, lo.added_at ASC`,
+          [email],
+        )
+      : [];
+    const ownersByListing = new Map();
+    for (const r of ownerRows) {
+      if (!ownersByListing.has(r.listing_id)) ownersByListing.set(r.listing_id, []);
+      ownersByListing.get(r.listing_id).push(r.email);
     }
+    myListings = rows.map((row) => ({
+      ...row,
+      owner_emails: ownersByListing.get(row.id) ?? [],
+      is_primary: row.primary_email === email,
+    }));
   }
 
   // Phase 5: recent feed posts + group pages for every village this user can moderate

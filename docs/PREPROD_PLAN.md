@@ -6,7 +6,7 @@ Companion docs: [DEPLOYMENT.md](./DEPLOYMENT.md) (runbook), [project.md](../proj
 
 ## Track A — UAT PR sequence (code)
 
-Ordering rationale: CI first so every later PR is guarded; abuse hardening before real email traffic and public exposure; the audit trail while migration numbering is cheap; launch content last so it reflects final UX. **Migration numbering note:** Phase 8 planned `0007_organisations.sql`; with Track A below, organisations shifts to **0009** (update the Phase 8 header when it lands).
+Ordering rationale: CI first so every later PR is guarded; abuse hardening before real email traffic and public exposure; the audit trail while migration numbering is cheap; launch content last so it reflects final UX. **Migration numbering note (updated 2026-12-14):** `0008_d1_hygiene.sql` shipped as PR 3a; governance-audit takes **0009_governance_events.sql** (PR 3b); the organisations table shifts to **0010_organisations.sql** (update the Phase 8 header when it lands).
 
 ### PR 1 — `ci/smoke-suite` (infra; $0 for a public repo)
 - [x] `.github/workflows/ci.yml` on `pull_request → uat`: checkout → `npm ci` → start `wrangler dev` local mode → apply migrations + seed locally → run all nine smoke suites (+ PR 2's `smoke:security`) → upload logs as artifacts on failure. *(shipped 2026-12-13, PR #33 — suite glob auto-discovers new suites; action majors v7)*
@@ -25,9 +25,9 @@ Closes the Phase 7 fleet-review items "Public-write abuse limits", "Response-har
 - [x] New `scripts/smoke-security.mjs` + `npm run smoke:security`; wired into CI. *(shipped 2026-12-14 — auto-discovered by the ci.yml glob; resets rate-limit state before AND after via scripts/reset-smoke-security.sql)*
 - [x] Bump `package.json` → **0.3.0** here so the next uat→main promotion tags cleanly (v0.2.0 is consumed by #29; #31 went untagged — Decision 1). *(shipped 2026-12-14)*
 
-### PR 3 — `feat/governance-audit` (+ D1 hygiene)
-- [ ] Migration `0008_governance_events.sql` (additive): `governance_events(id, actor_email, action, target_type, target_id, village_slug, detail, created_at)` + indexes. Insert-only wiring: listing approve/reject, role grants, post deletion, account erasure, village-request review. Site Owner read view deferred until needed.
-- [ ] D1 hygiene: opportunistic purge of expired/used `magic_links` (bounded DELETE piggybacked on the request-link path); `village_members(user_id)` index; collapse the myListings N+1 co-owner loop (`routes/manage.js:89-96`) into one query; correct the stale PRAGMA comment in `migrations/0001_initial.sql` (comment-only edit).
+### PR 3 — `feat/governance-audit` (+ D1 hygiene ✅ shipped as PR 3a, 2026-12-14)
+- [ ] Migration `0009_governance_events.sql` (additive; renumbered from 0008 — the hygiene bundle took that slot): `governance_events(id, actor_email, action, target_type, target_id, village_slug, detail, created_at)` + indexes. Insert-only wiring: listing approve/reject, role grants, post deletion, account erasure, village-request review. Site Owner read view deferred until needed.
+- [x] ~~D1 hygiene~~ — **shipped 2026-12-14 (PR 3a)**: opportunistic bounded purge of expired/used `magic_links` + stale `rate_limits` windows (`pruneStaleWindows`, fulfilling the 0007 header promise), both piggybacked on the request-link path; `village_members(user_id)` index (`migrations/0008_d1_hygiene.sql`); myListings N+1 co-owner loop collapsed into one grouped query + JS Map (`routes/manage.js`); stale PRAGMA claim in `migrations/0001_initial.sql` corrected (comment-only). Smoke coverage: 6 new checks in `scripts/smoke-auth.mjs`.
 - [ ] Smoke assertions for audit rows (extend roles/phase5 suites, or a new smoke-governance.mjs).
 
 ### PR 4 — `feat/launch-readiness` (content & SEO)

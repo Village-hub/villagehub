@@ -14,6 +14,7 @@ import {
   createMagicLinkToken,
   consumeMagicLinkToken,
   peekMagicLinkToken,
+  purgeExpiredMagicLinks,
   createSession,
   sessionCookie,
   clearedSessionCookie,
@@ -24,7 +25,7 @@ import {
 import { ensureSiteOwner } from '../lib/roles.js';
 import { cookieDomainFor } from '../lib/village.js';
 import { sendMail, consoleMail } from '../lib/mail.js';
-import { clientIp, hitRateLimit, linkPerHourIp, linkPerDayGlobal } from '../lib/rate-limit.js';
+import { clientIp, hitRateLimit, linkPerHourIp, linkPerDayGlobal, pruneStaleWindows } from '../lib/rate-limit.js';
 import { layout, escapeHtml } from '../lib/html.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -71,6 +72,13 @@ export async function handleRequestLink(request, env) {
   if ((recent?.n ?? 0) > 0) return errorResponse(request, 429, 'Please wait a minute before requesting another link.');
 
   const token = await createMagicLinkToken(env, email);
+
+  // PR-3a opportunistic D1 hygiene (PREPROD_PLAN): piggyback dead-row cleanup on the
+  // request-link path — magic_links purge + stale rate-limit window pruning. Both are
+  // bounded no-ops at village scale and best-effort inside their modules; this path is
+  // already capped (~200 link requests/day site-wide), so no throttle machinery needed.
+  await purgeExpiredMagicLinks(env);
+  await pruneStaleWindows(env);
   const origin = new URL(request.url).origin;
   const link = `${origin}/api/auth/verify?token=${encodeURIComponent(token)}`;
   const message = {

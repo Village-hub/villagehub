@@ -56,6 +56,26 @@ export async function createMagicLinkToken(env, email) {
 }
 
 /**
+ * Opportunistic hygiene (PREPROD_PLAN PR-3a): drop dead magic-link rows — used tokens and
+ * expired ones — so the table can't grow unbounded under real traffic. Bounded via the
+ * portable `id IN (SELECT … LIMIT n)` form (plain `DELETE … LIMIT` is not standard SQLite).
+ * Piggybacked on the request-link path, which rate limiting already caps at ~200/day
+ * site-wide, so no throttle machinery is needed. Accepted minor behaviour: purging used rows
+ * could let a fast consumer re-request within the 60s per-email cooldown in a rare race —
+ * harmless (worst case one extra unused row for an already-authenticated user).
+ */
+export async function purgeExpiredMagicLinks(env) {
+  await run(
+    env,
+    `DELETE FROM magic_links WHERE id IN (
+       SELECT id FROM magic_links
+        WHERE used_at IS NOT NULL OR expires_at < datetime('now')
+        LIMIT 500
+     )`,
+  );
+}
+
+/**
  * Consume a magic-link token — atomically single-use.
  * Returns the email on success, or null if invalid / expired / already used.
  */

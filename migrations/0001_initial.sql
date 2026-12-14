@@ -3,9 +3,12 @@
 -- Applied locally with:  npm run db:migrate:local
 -- Applied remotely with: npm run db:migrate:remote   (after `wrangler d1 create village-hub-db`)
 --
--- NOTE: SQLite foreign keys are per-connection opt-in. The Worker must run
--- `PRAGMA foreign_keys = ON;` on each D1 connection (handled in Phase 3's
--- data-access layer). Constraints below still document the intended model.
+-- NOTE: SQLite foreign keys are per-connection opt-in and this codebase deliberately NEVER
+-- issues `PRAGMA foreign_keys = ON` — cascade behaviour would silently differ between hosts,
+-- so every delete is explicit and portable (see the lib/db.js batch() docs; Decision Log
+-- 2026-12-11). The REFERENCES clauses below document the intended model only.
+-- (Comment-only correction 2026-12-14, PREPROD_PLAN PR-3a — safe to edit: wrangler tracks
+-- applied migrations by name in d1_migrations, never by content hash.)
 
 CREATE TABLE IF NOT EXISTS villages (
   id               INTEGER PRIMARY KEY AUTOINCREMENT,
