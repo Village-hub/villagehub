@@ -428,6 +428,11 @@ let editorCookie;
   const homeDel = await (await vfetch('/')).text();
   check('home no longer renders the deleted post body', !homeDel.includes(String(postB.body)));
 
+  // Governance audit trail (migration 0009): the post row is gone, so this event IS the record —
+  // actor, target post id and the author's email survive in detail.
+  const evDeleted = d1(`SELECT actor_email, target_type, target_id, village_slug, detail FROM governance_events WHERE action = 'post_deleted'`);
+  check('feed-post deletion writes a governance_events row (actor + post id + author detail)', evDeleted.length === 1 && evDeleted[0].actor_email === OWNER_EMAIL && evDeleted[0].target_type === 'post' && String(evDeleted[0].target_id) === String(postB.id) && evDeleted[0].village_slug === VILLAGE_SLUG && String(evDeleted[0].detail).includes(String(postB.author_email)));
+
   // A user with no role cannot moderate the feed.
   const plainFeature = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/posts/${postA.id}/unfeature`, plainCookie, {});
   check('user with no role cannot moderate the feed', plainFeature.status === 302 && plainFeature.location.includes('Only an owner or editor'));

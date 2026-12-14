@@ -264,6 +264,10 @@ check('all smoke identities have users rows', [villagerUserId, plainUserId, coow
 
   const del = await postForm('/api/manage/account/delete', villagerCookie, { confirm_email: VILLAGER_EMAIL });
   check('deletion succeeds once another Village Owner exists', del.status === 200 && del.text.includes('Account deleted'));
+  // Governance audit trail (migration 0009): the erasure event rides in the SAME atomic batch as
+  // the deletes — it must exist exactly once, naming the erased identity.
+  const evErased = d1(`SELECT actor_email, target_type, target_id FROM governance_events WHERE action = 'account_erased' AND actor_email = '${VILLAGER_EMAIL}'`);
+  check('erasure writes a governance_events row in the same batch (actor + users.id)', evErased.length === 1 && evErased[0].target_type === 'account' && String(evErased[0].target_id) === String(villagerUserId));
   check('success response clears the session cookie (Max-Age=0)', del.setCookie.some((c) => c.startsWith('vh_session=') && /Max-Age=0/i.test(c)));
   check('users row erased', Number(d1(`SELECT COUNT(*) AS n FROM users WHERE email = '${VILLAGER_EMAIL}'`)[0]?.n ?? -1) === 0);
   check('magic-link history wiped (rate-limit cooldown cannot outlive the account)', Number(d1(`SELECT COUNT(*) AS n FROM magic_links WHERE email = '${VILLAGER_EMAIL}'`)[0]?.n ?? -1) === 0);

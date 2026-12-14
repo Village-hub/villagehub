@@ -12,3 +12,7 @@ INSERT INTO villages (slug, name, moderation_level) VALUES ('smokemod', 'Smokemo
 -- Clear the smoke identities' magic-link rows: /api/auth/request-link rate-limits per email with a
 -- 60s D1 count query (src/worker/routes/auth.js), so stale rows from an earlier run would 429 this one.
 DELETE FROM magic_links WHERE email IN ('smoke-modowner@example.org', 'smoke-modplain@example.org');
+
+-- Governance audit trail (migration 0009): wipe this suite's events so exact-count assertions hold.
+-- Every row it writes has smokemod as village_slug or a smoke-mod* actor — one pattern covers both.
+DELETE FROM governance_events WHERE village_slug = 'smokemod' OR actor_email LIKE 'smoke-mod%@example.org';

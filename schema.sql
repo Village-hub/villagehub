@@ -12,6 +12,9 @@
 --                    (PREPROD_PLAN PR-2); portable plain SQL behind lib/db.js; thresholds env-overridable
 --   0008_d1_hygiene.sql village_members(user_id) index — /manage dashboard joins filter by user (PR-3a);
 --                    companion dead-row purges (magic_links, stale rate_limits windows) are code-side, piggybacked
+--   0009_governance_events.sql governance_events — append-only audit trail of governed actions (PR-3):
+--                    village-request review, Site Owner add/remove, Village role grants, listing approve/reject,
+--                    feed-post deletion, account erasure; written by lib/governance.js at every write point
 -- Apply locally: npm run db:migrate:local · remotely: npm run db:migrate:remote
 --
 -- Model overview:
@@ -40,3 +43,5 @@
 --                    how_to_join, sort_order, UNIQUE (village_id, slug) — structured optional fields
 --   listings.kind  TEXT CHECK ('business'|'group') DEFAULT 'business' — Phase 5 signup-flow branching
 --   rate_limits      bucket, window_key, count — fixed-window rate-limit counters (0007); PK (bucket, window_key)
+--   governance_events id, actor_email, action, target_type, target_id, village_slug, detail, created_at —
+--                    append-only governance audit trail (0009); insert-only from the app's side

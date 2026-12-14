@@ -193,6 +193,10 @@ check('plain user does NOT see the admin card', !dashPlainHtml.includes('Site Ow
   const stamped = d1(`SELECT status, reviewed_by FROM village_requests WHERE id = ${reqId}`);
   check('request stamped approved + reviewed_by audit columns', stamped.length === 1 && stamped[0].status === 'approved' && stamped[0].reviewed_by === OWNER_EMAIL);
 
+  // Governance audit trail (migration 0009): the approval is recorded with the new village's slug.
+  const evApproved = d1(`SELECT actor_email, target_type, target_id, village_slug FROM governance_events WHERE action = 'village_request_approved' AND actor_email = '${OWNER_EMAIL}'`);
+  check('approval writes a governance_events row (actor + request id + village slug)', evApproved.length === 1 && evApproved[0].target_type === 'village_request' && String(evApproved[0].target_id) === String(reqId) && evApproved[0].village_slug === 'smokeshire');
+
   // Double-review guard: the request is no longer pending.
   const again = await postForm(`/api/manage/village-requests/${reqId}/approve`, ownerCookie, {});
   check('re-approving a reviewed request is refused', again.status === 302 && again.location.includes('already been reviewed'));
@@ -208,6 +212,10 @@ check('plain user does NOT see the admin card', !dashPlainHtml.includes('Site Ow
   const stamped = d1(`SELECT status, reviewed_by, reviewed_at FROM village_requests WHERE id = ${rows[0]?.id}`);
   check('rejection stamps status + reviewed_by/reviewed_at audit columns', stamped.length === 1 && stamped[0].status === 'rejected' && stamped[0].reviewed_by === OWNER_EMAIL && Boolean(stamped[0].reviewed_at));
   check('no village created for the rejected request', d1(`SELECT id FROM villages WHERE slug = 'rejectshire'`).length === 0);
+
+  // Governance audit trail (migration 0009): rejection recorded too — no village_slug (none exists).
+  const evRejected = d1(`SELECT actor_email, target_type, target_id, village_slug FROM governance_events WHERE action = 'village_request_rejected' AND actor_email = '${OWNER_EMAIL}'`);
+  check('rejection writes a governance_events row (no village slug)', evRejected.length === 1 && evRejected[0].target_type === 'village_request' && String(evRejected[0].target_id) === String(rows[0]?.id) && evRejected[0].village_slug === '');
 }
 
 // --- 5. Site Owner management: add, end-to-end sign-in, remove, last-owner guard --
@@ -216,6 +224,9 @@ check('plain user does NOT see the admin card', !dashPlainHtml.includes('Site Ow
   check('Site Owner can add another Site Owner by email', add.status === 302 && add.location.startsWith('/manage?ok='));
   const flag = d1(`SELECT is_site_owner FROM users WHERE email = '${ADDED_EMAIL}'`);
   check('added owner has a users row flagged is_site_owner=1', flag.length === 1 && Number(flag[0].is_site_owner) === 1);
+  // Governance audit trail (migration 0009): add + remove each leave an event naming the target.
+  const evAdded = d1(`SELECT actor_email FROM governance_events WHERE action = 'site_owner_added' AND detail = '${ADDED_EMAIL}'`);
+  check('Site Owner addition writes a governance_events row', evAdded.length === 1 && evAdded[0].actor_email === OWNER_EMAIL);
 
   // End-to-end proof: the admin-added Site Owner can sign in and sees the admin card.
   const addedCookie = await signIn(ADDED_EMAIL);
@@ -224,6 +235,8 @@ check('plain user does NOT see the admin card', !dashPlainHtml.includes('Site Ow
 
   const rm = await postForm('/api/manage/site-owners', ownerCookie, { action: 'remove', email: ADDED_EMAIL });
   check('Site Owner can remove another Site Owner', rm.status === 302 && rm.location.startsWith('/manage?ok='));
+  const evRemoved = d1(`SELECT actor_email FROM governance_events WHERE action = 'site_owner_removed' AND detail = '${ADDED_EMAIL}'`);
+  check('Site Owner removal writes a governance_events row', evRemoved.length === 1 && evRemoved[0].actor_email === OWNER_EMAIL);
 
   // The last-owner guard counts ALL flagged users — a real local-dev Site Owner (e.g. the
   // developer's own email in SITE_OWNER_EMAILS, flagged by ensureSiteOwner at sign-in) would
@@ -256,6 +269,10 @@ check('plain user does NOT see the admin card', !dashPlainHtml.includes('Site Ow
   check('village owner can grant a co-owner who has an account', okGrant.status === 302 && okGrant.location.startsWith('/manage?ok='));
   const owners = d1(`SELECT COUNT(*) AS n FROM village_members vm JOIN users u ON u.id = vm.user_id WHERE vm.village_id = ${villageId} AND vm.role = 'owner'`);
   check('smokeshire now has exactly two Village Owners', Number(owners[0]?.n) === 2);
+
+  // Governance audit trail (migration 0009): the grant names actor, village and target in detail.
+  const evGrant = d1(`SELECT actor_email, village_slug, detail FROM governance_events WHERE action = 'village_role_granted' AND village_slug = 'smokeshire'`);
+  check('role grant writes a governance_events row (actor + village + role/target detail)', evGrant.length === 1 && evGrant[0].actor_email === VILLAGER_EMAIL && evGrant[0].village_slug === 'smokeshire' && String(evGrant[0].detail).includes(COOWNER_EMAIL));
 }
 
 // --- 7. regressions ----------------------------------------------------------------
