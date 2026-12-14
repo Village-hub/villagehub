@@ -171,7 +171,15 @@ export function parseCookies(header) {
     const idx = part.indexOf('=');
     if (idx < 0) continue;
     const name = part.slice(0, idx).trim();
-    if (name) out[name] = decodeURIComponent(part.slice(idx + 1).trim());
+    // PR-2 hardening (PREPROD_PLAN): a malformed %-escape in the cookie header must not throw
+    // URIError → unauthenticated 500s on every route that parses cookies. Treat as absent.
+    if (name) {
+      try {
+        out[name] = decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        /* malformed escape — treat this cookie as absent */
+      }
+    }
   }
   return out;
 }

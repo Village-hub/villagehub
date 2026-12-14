@@ -5,6 +5,10 @@
  * served automatically WITHOUT invoking this script; only requests that match
  * no asset reach here. Phase 4 adds village subdomain routing
  * (<slug>.villagehub.uk -> D1 lookup) on top of this.
+ *
+ * PR-2 abuse hardening (PREPROD_PLAN): security headers on every Worker-rendered response, a
+ * same-origin check for state-changing methods, /api/health uptime probe, and a global error
+ * boundary — all wrapped around the original dispatcher below without changing routing order.
  */
 import { handleRequestLink, handleVerify, handleLogout } from './routes/auth.js';
 import { handleManage } from './routes/manage.js';
@@ -12,43 +16,119 @@ import { handleAdminAction } from './routes/admin.js';
 import { handleVillageRequestPage, handleVillageRequestCreate } from './routes/village-requests.js';
 import { handleVillageHost } from './routes/village.js';
 import { handleDirectory } from './routes/directory.js';
+import { layout } from './lib/html.js';
+
+/** Bump alongside package.json at release time (PREPROD_PLAN PR-2); surfaced by /api/health.
+ *  NOT exported from this module — workerd treats every named export as a Handler entry, so a plain
+ *  string export crashes the runtime ("Incorrect type for map entry"). */
+const VERSION = '0.3.0';
+
+// PREPROD_PLAN PR-2: CSP is strict for scripts — the app's only inline handler (the event-delete
+// confirm in routes/village.js) moved to public/app.js + data-confirm, so no script unsafe-inline
+// is needed. Styles keep 'unsafe-inline' because layout() and the apex landing embed <style> blocks;
+// form-action 'self' + frame-ancestors 'none' close off cross-site form posts and clickjacking.
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+
+/** Add security headers to every Worker-rendered response (static assets are served by CF directly). */
+function withSecurityHeaders(response) {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    if (!headers.has(name)) headers.set(name, value);
+  }
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+/**
+ * CSRF defence-in-depth behind the SameSite=Lax session cookie (PREPROD_PLAN PR-2): browsers always
+ * send Origin on cross-origin POSTs, so requiring "absent or same-host" blocks forged form posts from
+ * other sites while leaving curl/smoke scripts (which send no Origin) unaffected. 'null' origins
+ * (sandboxed iframes, file://) fail URL parsing → rejected.
+ */
+function isSameOrigin(request, url) {
+  const origin = request.headers.get('origin');
+  if (origin === null) return true; // non-browser client — SameSite=Lax remains the primary defence
+  try {
+    return new URL(origin).origin === url.origin;
+  } catch {
+    return false;
+  }
+}
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** PR-2 global error boundary page — friendly 500 through the shared layout() shell. */
+function errorBoundaryPage() {
+  const body = `
+    <h1>Something went wrong</h1>
+    <div class="banner err">The site hit an unexpected error while handling this request. It has been logged — please try again, and if it keeps happening, let the village maintainers know.</div>
+    <p><a href="/">← Back to the start page</a></p>`;
+  return new Response(layout({ title: 'Something went wrong', body }), { status: 500, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const path = url.pathname;
 
-    // Phase 3: magic-link auth + gated management section.
-    if (path === '/api/auth/request-link') return handleRequestLink(request, env);
-    if (path === '/api/auth/verify') return handleVerify(request, env);
-    if (path === '/api/auth/logout') return handleLogout(request, env);
-    if (path === '/manage' || path === '/manage/') return handleManage(request, env);
-
-    // Phase 6: public new-village request form (approval matrix: "Anyone (public form)").
-    if (path === '/request-village' || path === '/request-village/') return handleVillageRequestPage(request, env);
-    if (path === '/api/village-requests') return handleVillageRequestCreate(request, env);
-
-    // Phase 5: Site Owner / Village Owner governance endpoints (POST-redirect-GET).
-    if (path.startsWith('/api/manage/')) return handleAdminAction(request, env);
-
-    // Future API routes.
-    if (path.startsWith('/api/')) {
-      return Response.json({ error: 'Not implemented yet' }, { status: 501 });
+    // PR-2: same-origin check on state-changing methods — CSRF defence-in-depth behind the
+    // SameSite=Lax session cookie (single choke point: covers apex API routes AND village-host POSTs).
+    if (!SAFE_METHODS.has(request.method) && !isSameOrigin(request, url)) {
+      return withSecurityHeaders(
+        new Response('Forbidden: cross-origin request rejected.', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }),
+      );
     }
 
-    // Phase 4: village subdomains (<slug>.villagehub.uk). Pure string logic — no CF APIs.
-    const villageResponse = await handleVillageHost(request, env);
-    if (villageResponse) return villageResponse;
-
-    // Phase 6: the apex landing is Worker-rendered now (routes/directory.js — D1 village
-    // directory + ?q= search), replacing the former static public/index.html. Only non-village
-    // hosts reach here, so '/' always means the apex landing on this branch.
-    if (path === '/' || path === '' || path === '/index.html') return handleDirectory(request, env);
-
-    // Delegate everything else to the static assets in ./public.
-    if (env.ASSETS) {
-      return env.ASSETS.fetch(request);
+    try {
+      return withSecurityHeaders(await dispatch(request, env));
+    } catch (err) {
+      // PR-2 global error boundary: friendly 500 + structured log instead of Cloudflare's default page.
+      console.error('[error]', JSON.stringify({ message: err?.message ?? String(err), path: url.pathname, method: request.method }));
+      return withSecurityHeaders(errorBoundaryPage());
     }
-    return new Response('Not found', { status: 404 });
   },
 };
+
+/** Original route dispatcher — routing order unchanged; wrapped by fetch() above (PR-2). */
+async function dispatch(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+
+  // PR-2: uptime probe (PREPROD_PLAN Track B item 6 — UptimeRobot etc.); version tracks package.json.
+  if (path === '/api/health') return Response.json({ ok: true, version: VERSION });
+
+  // Phase 3: magic-link auth + gated management section.
+  if (path === '/api/auth/request-link') return handleRequestLink(request, env);
+  if (path === '/api/auth/verify') return handleVerify(request, env);
+  if (path === '/api/auth/logout') return handleLogout(request, env);
+  if (path === '/manage' || path === '/manage/') return handleManage(request, env);
+
+  // Phase 6: public new-village request form (approval matrix: "Anyone (public form)").
+  if (path === '/request-village' || path === '/request-village/') return handleVillageRequestPage(request, env);
+  if (path === '/api/village-requests') return handleVillageRequestCreate(request, env);
+
+  // Phase 5: Site Owner / Village Owner governance endpoints (POST-redirect-GET).
+  if (path.startsWith('/api/manage/')) return handleAdminAction(request, env);
+
+  // Future API routes.
+  if (path.startsWith('/api/')) {
+    return Response.json({ error: 'Not implemented yet' }, { status: 501 });
+  }
+
+  // Phase 4: village subdomains (<slug>.villagehub.uk). Pure string logic — no CF APIs.
+  const villageResponse = await handleVillageHost(request, env);
+  if (villageResponse) return villageResponse;
+
+  // Phase 6: the apex landing is Worker-rendered now (routes/directory.js — D1 village
+  // directory + ?q= search), replacing the former static public/index.html. Only non-village
+  // hosts reach here, so '/' always means the apex landing on this branch.
+  if (path === '/' || path === '' || path === '/index.html') return handleDirectory(request, env);
+
+  // Delegate everything else to the static assets in ./public.
+  if (env.ASSETS) {
+    return env.ASSETS.fetch(request);
+  }
+  return new Response('Not found', { status: 404 });
+}

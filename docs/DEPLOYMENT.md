@@ -49,7 +49,7 @@ The only per-environment value in the repo is `database_id` in `wrangler.jsonc`:
   3. **Wire it into the production Worker:** `npx wrangler secret put BREVO_API_KEY`, optionally `npx wrangler secret put MAIL_FROM` (e.g. `Village Hub <hello@villagehub.uk>`; Brevo's built-in default is `Village Hub <villagehub@proton.me>`). Ensure `DISPLAY_MAGIC_LINKS` is **not** set on the production Worker.
 
 Notes:
-- The free plan has a daily sending quota (check the dashboard for the current limit) — ample at village scale, and magic links are low-volume by nature.
+- The free plan has a daily sending quota (check the dashboard for the current limit) — ample at village scale, and magic links are low-volume by nature. PR-2 adds an app-level backstop on top of it: `RATE_LIMIT_LINK_PER_DAY_GLOBAL` (default 200/day site-wide) caps magic-link requests before they ever reach Brevo; override via a plain var in wrangler.jsonc if the plan's quota differs.
 - **Local dev must leave `BREVO_API_KEY`, `RESEND_API_KEY` and `DISPLAY_MAGIC_LINKS` unset** in `.dev.vars`: the smoke suites read single-use tokens out of the `[mail:dev]` console blocks in `dev-server.log`, and some assert on the emailed-mode responses (e.g. the 302 → `/manage?sent=1` redirect).
 - Provider priority in `mail.js` is Brevo → Resend → console, switched purely on env-var presence; nothing outside that file knows which provider is active. Display mode lives in `routes/auth.js` and bypasses `sendMail` entirely.
 

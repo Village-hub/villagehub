@@ -8,6 +8,8 @@
 --   0005_onboarding.sql users.role_intent ("What best describes you?" capture)
 --   0006_listing_owners.sql listing_owners (listing_id, user_id) — the owner SET behind listings.owner_user_id;
 --                    ownership succession: current owners add/remove co-owners from /manage
+--   0007_rate_limits.sql rate_limits (bucket, window_key, count) — app-level fixed-window rate-limit counters
+--                    (PREPROD_PLAN PR-2); portable plain SQL behind lib/db.js; thresholds env-overridable
 -- Apply locally: npm run db:migrate:local · remotely: npm run db:migrate:remote
 --
 -- Model overview:
@@ -35,3 +37,4 @@
 --   group_pages    id, village_id FK CASCADE, slug, title, about, meets, activities, contacts,
 --                    how_to_join, sort_order, UNIQUE (village_id, slug) — structured optional fields
 --   listings.kind  TEXT CHECK ('business'|'group') DEFAULT 'business' — Phase 5 signup-flow branching
+--   rate_limits      bucket, window_key, count — fixed-window rate-limit counters (0007); PK (bucket, window_key)

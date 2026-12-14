@@ -17,6 +17,7 @@ import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey
 import { buildEventIcs, buildCalendarIcs } from '../lib/ics.js';
 import { buildRssFeed, toRfc822 } from '../lib/rss.js';
 import { slugFromHostname } from '../lib/village.js';
+import { clientIp, hitRateLimit, submitPerHour } from '../lib/rate-limit.js';
 
 /**
  * Main entry: returns a Response for village subdomains, or null to fall through
@@ -426,6 +427,23 @@ async function handleEventsIcsSubscription(env, village) {
 async function handleListingSubmission(request, env, village, url) {
   if (request.method === 'GET') return renderSubmitForm(village, url);
 
+  // PR-2 abuse hardening (PREPROD_PLAN Decision 4): per-IP hourly cap on anonymous /submit floods —
+  // 'auto' villages publish instantly, so an unthrottled form is a free directory-spam vector. Only
+  // enforced when the client IP is known; see lib/rate-limit.js for the bucket/window design.
+  const ip = clientIp(request);
+  if (ip) {
+    const rl = await hitRateLimit(env, `submit:${ip}`, submitPerHour(env));
+    if (!rl.allowed) {
+      return new Response(
+        layout({
+          title: 'Too many suggestions',
+          body: `<h1>Slow down</h1><div class="banner err">You've suggested too many listings from this address recently — please try again later.</div><p><a href="/submit">← Back to the form</a></p>`,
+        }),
+        { status: 429, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+      );
+    }
+  }
+
   // POST: create a listing. No auth required — the village's moderation_level decides whether it
   // publishes instantly ('auto') or waits in the owner's queue (Phase 5). Signed-in submitters are
   // stamped as owner_user_id: the emergent business/group-owner identity (migration 0004) that lets
@@ -587,7 +605,7 @@ async function renderEventsManageList(env, village, msg, err) {
         <td style="padding:.5rem .4rem"><strong>${escapeHtml(e.title)}</strong>${e.location ? `<div class="muted">${escapeHtml(e.location)}</div>` : ''}</td>
         <td style="padding:.5rem .4rem;white-space:nowrap;text-align:right">
           <a href="/events/manage/${e.id}">Edit</a> ·
-          <form method="post" action="/events/manage" style="display:inline" onsubmit="return confirm('Delete “${escapeHtml(e.title)}” from the calendar?')">
+          <form method="post" action="/events/manage" style="display:inline" data-confirm="Delete “${escapeHtml(e.title)}” from the calendar?">
             <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${e.id}">
             <button type="submit" class="reject" style="padding:.2rem .6rem;font-size:.85rem;margin:0">Delete</button>
           </form>

@@ -143,7 +143,8 @@ export async function handleManage(request, env) {
 }
 
 function htmlPage(title, body) {
-  return new Response(layout({ title, body }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  // PR-2: session-dependent HTML must never be cached (PREPROD_PLAN — /manage renders the signed-in dashboard).
+  return new Response(layout({ title, body }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
 function renderLogin(url, env = {}) {

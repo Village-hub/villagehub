@@ -24,6 +24,7 @@ import {
 import { ensureSiteOwner } from '../lib/roles.js';
 import { cookieDomainFor } from '../lib/village.js';
 import { sendMail, consoleMail } from '../lib/mail.js';
+import { clientIp, hitRateLimit, linkPerHourIp, linkPerDayGlobal } from '../lib/rate-limit.js';
 import { layout, escapeHtml } from '../lib/html.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -48,6 +49,18 @@ export async function handleRequestLink(request, env) {
   email = String(email).trim().toLowerCase();
 
   if (!EMAIL_RE.test(email)) return errorResponse(request, 400, 'Please enter a valid email address.');
+
+  // PR-2 abuse hardening (PREPROD_PLAN Decision 4): D1 fixed-window counters — per-IP hourly cap
+  // when the client IP is known (behind Cloudflare it always is; locally wrangler dev sends no IP
+  // headers, so this stays inert and the smoke suites keep working), plus a site-wide daily cap that
+  // protects the Brevo quota once live. Checked before token creation so floods never reach D1 writes.
+  const ip = clientIp(request);
+  if (ip) {
+    const rl = await hitRateLimit(env, `link-ip:${ip}`, linkPerHourIp(env));
+    if (!rl.allowed) return errorResponse(request, 429, 'Too many sign-in link requests from this address — please try again later.');
+  }
+  const globalRl = await hitRateLimit(env, 'link-global', linkPerDayGlobal(env), 'day');
+  if (!globalRl.allowed) return errorResponse(request, 429, 'Sign-in links are temporarily paused site-wide — please try again tomorrow.');
 
   // One link per minute per email (D1 counter query — portable rate limiting).
   const recent = await getFirst(
@@ -76,7 +89,14 @@ export async function handleRequestLink(request, env) {
     return renderDisplayLinkPage(link, email);
   }
 
-  await sendMail(env, message);
+  // PR-2: a provider failure must not surface as an unhandled 500 — friendly error + structured log.
+  // The token row created above is harmless (single-use, expires in MAGIC_LINK_TTL_MINUTES).
+  try {
+    await sendMail(env, message);
+  } catch (err) {
+    console.error('[mail] send failed:', err?.message ?? err);
+    return errorResponse(request, 502, "We couldn't send your sign-in email right now — please try again in a moment.");
+  }
   if (contentType.includes('application/json')) return Response.json({ ok: true });
   return new Response(null, { status: 302, headers: { Location: '/manage?sent=1' } });
 }
@@ -184,6 +204,7 @@ function errorResponse(request, status, message) {
       title: 'Sign-in problem',
       body: `<h1>Couldn't sign you in</h1><div class="banner err">${escapeHtml(message)}</div><p><a href="/manage">Back to sign in</a></p>`,
     }),
-    { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+    // PR-2: session-dependent HTML must never be cached (PREPROD_PLAN).
+    { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } },
   );
 }

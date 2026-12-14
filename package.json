@@ -1,6 +1,6 @@
 {
   "name": "villagehub",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "Community hub for villages — tideswell.villagehub.uk and beyond",
@@ -21,6 +21,7 @@
     "smoke:account-delete": "node scripts/smoke-account-delete.mjs",
     "smoke:events": "node scripts/smoke-events.mjs",
     "smoke:directory": "node scripts/smoke-directory.mjs",
+    "smoke:security": "node scripts/smoke-security.mjs",
     "exit:dry-run": "node scripts/exit-dry-run.mjs"
   },
   "devDependencies": {

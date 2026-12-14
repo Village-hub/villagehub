@@ -15,15 +15,15 @@ Ordering rationale: CI first so every later PR is guarded; abuse hardening befor
 
 ### PR 2 — `fix/abuse-hardening` (pre-launch must-have)
 Closes the Phase 7 fleet-review items "Public-write abuse limits", "Response-hardening bundle", "Global error boundary + mail resilience" and "/api/health":
-- [ ] Harden `parseCookies` (`lib/auth.js:160`) — a malformed `%`-escaped cookie header currently throws URIError → unauthenticated 500s; treat as absent instead.
-- [ ] Security headers on all responses: CSP (`default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
-- [ ] `Cache-Control: no-store` on session-dependent HTML (`/manage`, auth pages).
-- [ ] Origin check on state-changing POSTs (CSRF defence-in-depth behind SameSite=Lax): same-host only.
-- [ ] App-level rate limiting via D1 counters — migration `0007_rate_limits.sql` (additive; portable plain SQL behind the existing adapters): `/submit` per IP window; magic-link requests per IP **and** globally across distinct addresses (protects the Brevo quota once live). Thresholds = Decision 4.
-- [ ] Global error boundary in `src/worker/index.js` → friendly 500 page + structured console log; try/catch `sendMail` (`routes/auth.js:79`); `AbortSignal.timeout()` on provider fetches (`lib/mail.js:31,56`).
-- [ ] `/api/health` → `{ ok: true }` (+ a version constant in index.js bumped with package.json at release time; per-deploy markers stay backlog).
-- [ ] New `scripts/smoke-security.mjs` + `npm run smoke:security`; wired into CI.
-- [ ] Bump `package.json` → **0.3.0** here so the next uat→main promotion tags cleanly (v0.2.0 is consumed by #29; #31 went untagged — Decision 1).
+- [x] Harden `parseCookies` (`lib/auth.js:160`) — a malformed `%`-escaped cookie header currently throws URIError → unauthenticated 500s; treat as absent instead. *(shipped 2026-12-14)*
+- [x] Security headers on all responses: CSP (`default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`. *(shipped 2026-12-14 — CSP needs no script unsafe-inline: the app's only inline handler moved to public/app.js)*
+- [x] `Cache-Control: no-store` on session-dependent HTML (`/manage`, auth pages). *(shipped 2026-12-14)*
+- [x] Origin check on state-changing POSTs (CSRF defence-in-depth behind SameSite=Lax): same-host only. *(shipped 2026-12-14 — absent Origin allowed for non-browser clients; browsers always send it on cross-origin POSTs)*
+- [x] App-level rate limiting via D1 counters — migration `0007_rate_limits.sql` (additive; portable plain SQL behind the existing adapters): `/submit` per IP window; magic-link requests per IP **and** globally across distinct addresses (protects the Brevo quota once live). Thresholds = Decision 4. *(shipped 2026-12-14 — env-overridable via RATE_LIMIT_SUBMIT_PER_HOUR / RATE_LIMIT_LINK_PER_HOUR_IP / RATE_LIMIT_LINK_PER_DAY_GLOBAL; per-IP buckets only enforce when the client IP is known)*
+- [x] Global error boundary in `src/worker/index.js` → friendly 500 page + structured console log; try/catch `sendMail` (`routes/auth.js:79`); `AbortSignal.timeout()` on provider fetches (`lib/mail.js:31,56`). *(shipped 2026-12-14 — mail timeout 10s)*
+- [x] `/api/health` → `{ ok: true }` (+ a version constant in index.js bumped with package.json at release time; per-deploy markers stay backlog). *(shipped 2026-12-14 — responds `{ ok, version }` on any host)*
+- [x] New `scripts/smoke-security.mjs` + `npm run smoke:security`; wired into CI. *(shipped 2026-12-14 — auto-discovered by the ci.yml glob; resets rate-limit state before AND after via scripts/reset-smoke-security.sql)*
+- [x] Bump `package.json` → **0.3.0** here so the next uat→main promotion tags cleanly (v0.2.0 is consumed by #29; #31 went untagged — Decision 1). *(shipped 2026-12-14)*
 
 ### PR 3 — `feat/governance-audit` (+ D1 hygiene)
 - [ ] Migration `0008_governance_events.sql` (additive): `governance_events(id, actor_email, action, target_type, target_id, village_slug, detail, created_at)` + indexes. Insert-only wiring: listing approve/reject, role grants, post deletion, account erasure, village-request review. Site Owner read view deferred until needed.
