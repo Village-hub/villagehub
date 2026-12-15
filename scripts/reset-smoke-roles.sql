@@ -28,3 +28,7 @@ UPDATE users SET is_site_owner = 0 WHERE email LIKE 'smoke-%@example.org';
 -- Clear the smoke identities' magic-link rows: /api/auth/request-link rate-limits per email with a
 -- 60s D1 count query (src/worker/routes/auth.js), so stale rows from an earlier run would 429 this one.
 DELETE FROM magic_links WHERE email LIKE 'smoke-%@example.org';
+
+-- Governance audit trail (migration 0009): wipe this suite's events so exact-count assertions hold.
+-- Every row it writes has a smoke-* actor or a smoke% village_slug ('smokeshire').
+DELETE FROM governance_events WHERE actor_email LIKE 'smoke-%@example.org' OR village_slug LIKE 'smoke%';

@@ -189,5 +189,48 @@ const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)
   check('unknown /api route still returns 501 JSON', res.status === 501);
 }
 
+// --- 5. Decision 6 (migration 0010): villages.facebook_url on directory cards --------------
+{
+  // smoketown gets a Facebook page URL directly in D1 (the settings endpoint is covered by
+  // smoke-listings/smoke-phase5); the reset SQL guarantees it starts empty each run.
+  execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE villages SET facebook_url = 'https://www.facebook.com/smoketownpage' WHERE slug = 'smoketown'"`, { stdio: 'ignore' });
+  const html = await fetch(`${BASE}/`).then((r) => r.text());
+  check('village card links its Facebook page when set', html.includes('<a href="https://www.facebook.com/smoketownpage"'));
+  // Negative branch: smokedir has none — no empty/placeholder link may render on its card.
+  const dirCard = (html.match(new RegExp(`href="http://smokedir\\.localhost"[\\s\\S]{0,400}?</article>`)) || [''])[0];
+  check('village card shows no Facebook link when unset', !dirCard.includes('facebook.com'));
+
+  // Defence-in-depth: a bad stored value must never navigate — render points re-check with isFacebookUrl().
+  execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE villages SET facebook_url = 'javascript:alert(1)' WHERE slug = 'smoketown'"`, { stdio: 'ignore' });
+  const badHtml = await fetch(`${BASE}/`).then((r) => r.text());
+  check('non-facebook stored URL is not rendered as a link', !badHtml.includes('javascript:alert'));
+}
+
+// --- 6. PR-4 launch readiness: privacy, sitemap, robots, branded 404 ---------------------
+{
+  const priv = await fetch(`${BASE}/privacy`);
+  const privHtml = await priv.text();
+  check('GET /privacy renders a privacy notice', priv.status === 200 && privHtml.includes('Privacy notice') && privHtml.includes('Erase your account yourself'));
+
+  const sm = await fetch(`${BASE}/sitemap.xml`);
+  const smXml = await sm.text();
+  check('GET /sitemap.xml is valid XML listing the apex', sm.status === 200 && (sm.headers.get('content-type') || '').includes('xml') && smXml.includes('<urlset') && smXml.includes(`<loc>${BASE}/</loc>`));
+  // Every village in D1 must appear — sitemap is built from the DB at request time.
+  const villages = d1(`SELECT slug FROM villages ORDER BY slug ASC`);
+  check('sitemap lists every village subdomain', villages.length > 0 && villages.every((v) => smXml.includes(`${v.slug}.localhost`)));
+
+  const rb = await fetch(`${BASE}/robots.txt`);
+  const rbText = await rb.text();
+  check('GET /robots.txt allows crawling and points at the sitemap', rb.status === 200 && rbText.includes('Allow: /') && rbText.includes('/sitemap.xml'));
+
+  const nf = await fetch(`${BASE}/definitely-not-a-page`);
+  const nfHtml = await nf.text();
+  check('unknown apex path → branded 404 page with real 404 status', nf.status === 404 && nfHtml.includes('Page not found') && nfHtml.includes('← Village Hub home'));
+
+  // Privacy must also work on a village subdomain (host-agnostic route).
+  const privV = await vfetch('/privacy', { host: 'smokedir.localhost' });
+  check('GET /privacy works on village subdomains too', privV.status === 200 && (await privV.text()).includes('Privacy notice'));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

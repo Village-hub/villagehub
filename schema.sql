@@ -8,6 +8,13 @@
 --   0005_onboarding.sql users.role_intent ("What best describes you?" capture)
 --   0006_listing_owners.sql listing_owners (listing_id, user_id) — the owner SET behind listings.owner_user_id;
 --                    ownership succession: current owners add/remove co-owners from /manage
+--   0007_rate_limits.sql rate_limits (bucket, window_key, count) — app-level fixed-window rate-limit counters
+--                    (PREPROD_PLAN PR-2); portable plain SQL behind lib/db.js; thresholds env-overridable
+--   0008_d1_hygiene.sql village_members(user_id) index — /manage dashboard joins filter by user (PR-3a);
+--                    companion dead-row purges (magic_links, stale rate_limits windows) are code-side, piggybacked
+--   0009_governance_events.sql governance_events — append-only audit trail of governed actions (PR-3):
+--                    village-request review, Site Owner add/remove, Village role grants, listing approve/reject,
+--                    feed-post deletion, account erasure; written by lib/governance.js at every write point
 -- Apply locally: npm run db:migrate:local · remotely: npm run db:migrate:remote
 --
 -- Model overview:
@@ -16,7 +23,7 @@
 --   users            id, email (UNIQUE), created_at, is_site_owner INTEGER 0/1 CHECK — global Site Owner flag (0004);
 --                    role_intent TEXT CHECK (''|'resident'|'start_village'|'business_group') — onboarding answer (0005)
 --   village_members  village_id FK→villages CASCADE, user_id FK→users CASCADE,
---                    role TEXT CHECK ('owner'|'editor'), PK (village_id, user_id)
+--                    role TEXT CHECK ('owner'|'editor'), PK (village_id, user_id); index on user_id (0008)
 --   categories       id, village_id FK CASCADE, name, slug, sort_order, UNIQUE (village_id, slug)
 --   listings         id, village_id FK CASCADE, category_id FK→categories SET NULL, title,
 --                    description, url, status TEXT CHECK ('pending'|'published'|'rejected'),
@@ -35,3 +42,6 @@
 --   group_pages    id, village_id FK CASCADE, slug, title, about, meets, activities, contacts,
 --                    how_to_join, sort_order, UNIQUE (village_id, slug) — structured optional fields
 --   listings.kind  TEXT CHECK ('business'|'group') DEFAULT 'business' — Phase 5 signup-flow branching
+--   rate_limits      bucket, window_key, count — fixed-window rate-limit counters (0007); PK (bucket, window_key)
+--   governance_events id, actor_email, action, target_type, target_id, village_slug, detail, created_at —
+--                    append-only governance audit trail (0009); insert-only from the app's side

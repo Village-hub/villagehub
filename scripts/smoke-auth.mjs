@@ -7,6 +7,7 @@
  *   node scripts/smoke-auth.mjs
  */
 import { readFileSync, existsSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -62,6 +63,20 @@ async function freshTokens(sinceLen) {
     if (tokens.length) return tokens.at(-1);
   }
   return null;
+}
+
+// --- D1 access for hygiene state checks/seeding (same local DB the dev server uses) ----
+function d1(sql) {
+  const out = execSync(`npx wrangler d1 execute village-hub-db --local --json --command "${sql}"`, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  const start = out.indexOf('[');
+  if (start === -1) return [];
+  const parsed = JSON.parse(out.slice(start));
+  const entry = Array.isArray(parsed) ? parsed[0] : parsed;
+  return entry?.results ?? [];
 }
 
 // --- 1. anonymous /manage shows the login form ------------------------------
@@ -192,6 +207,46 @@ async function freshTokens(sinceLen) {
   const afterLogout = await fetch(`${BASE}/manage`, { headers: { cookie: 'vh_session=' } });
   const afterHtml = await afterLogout.text();
   check('cleared session shows login page again', afterHtml.includes('/api/auth/request-link'));
+}
+
+// --- 7b. D1 hygiene (PREPROD_PLAN PR-3a): migration 0008 index + dead-row purges ----
+{
+  // Precheck: idx_village_members_user must exist (migration 0008_d1_hygiene.sql applied).
+  let hasIndex = false;
+  try {
+    hasIndex = d1(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_village_members_user'`).length > 0;
+  } catch { /* wrangler failure → treat as missing */ }
+  check('migration 0008 applied (idx_village_members_user exists)', hasIndex);
+  if (!hasIndex) {
+    console.error('Run `npm run db:migrate:local` first (migration 0008_d1_hygiene.sql).');
+    process.exit(1);
+  }
+
+  // Seed dead rows directly in D1: an expired + a used magic_link (old created_at so the
+  // per-email cooldown doesn't fire and mask the purge; run-unique hashes satisfy the
+  // token_hash UNIQUE constraint) and a stale rate-limit window from 2020.
+  const run = Date.now();
+  d1(`INSERT INTO magic_links (email, token_hash, expires_at, used_at, created_at) VALUES ('smoke-hygiene-${run}@example.org', 'seed-expired-${run}', datetime('now', '-2 days'), NULL, datetime('now', '-1 day'))`);
+  d1(`INSERT INTO magic_links (email, token_hash, expires_at, used_at, created_at) VALUES ('smoke-hygiene-${run}@example.org', 'seed-used-${run}', datetime('now', '+15 minutes'), datetime('now', '-1 hour'), datetime('now', '-1 day'))`);
+  d1(`INSERT OR REPLACE INTO rate_limits (bucket, window_key, count) VALUES ('link-ip:smoke-hygiene', '2020-01-01T00', 99)`);
+
+  // One successful request-link piggybacks both purges (routes/auth.js handleRequestLink).
+  const res = await fetch(`${BASE}/api/auth/request-link`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: `smoke-hygiene-${run}@example.org` }),
+  });
+  check('hygiene trigger: request-link returns 200 {ok:true}', res.status === 200);
+
+  const dead = d1(`SELECT COUNT(*) AS n FROM magic_links WHERE token_hash IN ('seed-expired-${run}', 'seed-used-${run}')`);
+  check('magic_links purge removes expired+used seed rows', Number(dead[0]?.n ?? -1) === 0);
+  const live = d1(`SELECT COUNT(*) AS n FROM magic_links WHERE email = 'smoke-hygiene-${run}@example.org' AND used_at IS NULL AND expires_at >= datetime('now')`);
+  check('fresh magic-link row survives the purge', Number(live[0]?.n ?? -1) === 1);
+
+  const stale = d1(`SELECT COUNT(*) AS n FROM rate_limits WHERE bucket = 'link-ip:smoke-hygiene'`);
+  check('rate_limits prune removes the 2020 window row', Number(stale[0]?.n ?? -1) === 0);
+  const todays = d1(`SELECT COUNT(*) AS n FROM rate_limits WHERE window_key >= date('now')`);
+  check("today's rate-limit counters survive pruning", Number(todays[0]?.n ?? -1) >= 1);
 }
 
 // --- 8. regression: unknown /api/* still 501s ---------------------------------

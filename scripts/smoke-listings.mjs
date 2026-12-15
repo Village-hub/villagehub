@@ -222,6 +222,22 @@ if (!ownerCookie) process.exit(1);
   const level = d1(`SELECT moderation_level FROM villages WHERE slug = 'smokemod'`);
   check("D1 confirms the level switched to approve_all", level.length === 1 && level[0].moderation_level === 'approve_all');
 
+  // Decision 6 (migration 0010): the same settings form carries the village's Facebook page URL.
+  const fb = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', facebook_url: 'https://www.facebook.com/smokemodpage' });
+  check('settings POST accepts a facebook.com page URL', fb.status === 302 && fb.location.startsWith('/manage?ok='));
+  const stored = d1(`SELECT facebook_url FROM villages WHERE slug = 'smokemod'`);
+  check("D1 confirms the Facebook URL was stored", String(stored[0]?.facebook_url) === 'https://www.facebook.com/smokemodpage');
+
+  // Non-facebook hosts are refused at the write point (defence-in-depth; render points re-check too).
+  const badFb = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', facebook_url: 'https://example.com/notfacebook' });
+  check('non-facebook URL refused with an err banner', badFb.status === 302 && badFb.location.includes('facebook.com or fb.com'));
+
+  // Clearing it (empty value) is allowed — the link simply disappears from render points.
+  const cleared = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', facebook_url: '' });
+  check('settings POST can clear the Facebook URL', cleared.status === 302 && cleared.location.startsWith('/manage?ok='));
+  const afterClear = d1(`SELECT facebook_url FROM villages WHERE slug = 'smokemod'`);
+  check("D1 confirms the Facebook URL was cleared", String(afterClear[0]?.facebook_url) === '');
+
   const bad = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'not-a-level' });
   check('invalid moderation level refused (err banner)', bad.status === 302 && bad.location.includes('Unknown moderation level'));
 
@@ -271,6 +287,14 @@ let idB = null;
 
   const again = await postForm(`/api/manage/villages/smokemod/listings/${idB}/approve`, ownerCookie, {});
   check('re-reviewing a decided listing is refused', again.status === 302 && again.location.includes('already been reviewed'));
+
+  // Governance audit trail (migration 0009): approve + reject each leave an event naming the target.
+  // Scoped to this suite's village so exact counts hold regardless of run order — phase5 also
+  // approves listings under its own slug, and reset-smoke-listings.sql wipes exactly this footprint.
+  const evApproved = d1(`SELECT actor_email, target_type, target_id FROM governance_events WHERE action = 'listing_approved' AND village_slug = 'smokemod'`);
+  check('approval writes a governance_events row per approval', evApproved.length === 1 && evApproved.every((e) => e.actor_email === OWNER_EMAIL && e.target_type === 'listing'));
+  const evRejected = d1(`SELECT actor_email, target_id FROM governance_events WHERE action = 'listing_rejected' AND village_slug = 'smokemod'`);
+  check('rejection writes a governance_events row', evRejected.length === 1 && evRejected[0].actor_email === OWNER_EMAIL && String(evRejected[0].target_id) === String(idB));
 }
 
 // --- 6. approve_featured_only: approval also features ------------------------------

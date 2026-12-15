@@ -15,6 +15,7 @@
 import { getAll } from '../lib/db.js';
 import { escapeHtml } from '../lib/html.js';
 import { villageDomain } from '../lib/village.js';
+import { isFacebookUrl } from '../lib/validate.js';
 
 /** User search term → SQLite LIKE pattern; %, _ and the escape char itself are made literal. */
 function likePattern(term) {
@@ -47,7 +48,7 @@ export async function handleDirectory(request, env) {
   }
   const villages = await getAll(
     env,
-    `SELECT v.slug, v.name, COUNT(l.id) AS listing_count
+    `SELECT v.slug, v.name, COUNT(l.id) AS listing_count, MAX(v.facebook_url) AS facebook_url
        FROM villages v
        LEFT JOIN listings l ON l.village_id = v.id AND l.status = 'published'
        ${where}
@@ -64,7 +65,7 @@ export async function handleDirectory(request, env) {
           <article class="card village-card">
             <h3><a href="${villageHref(v.slug, url.hostname, env)}">${escapeHtml(v.name)}</a></h3>
             <p class="slug">${escapeHtml(v.slug)}.${escapeHtml(domain)}</p>
-            <p>${Number(v.listing_count)} published ${Number(v.listing_count) === 1 ? 'listing' : 'listings'}</p>
+            <p>${Number(v.listing_count)} published ${Number(v.listing_count) === 1 ? 'listing' : 'listings'}${v.facebook_url && isFacebookUrl(v.facebook_url) ? ` · <a href="${escapeHtml(v.facebook_url)}" rel="noopener">Find us on Facebook</a>` : ''}</p>
           </article>`).join('');
 
   const ctaCard = `
@@ -192,6 +193,7 @@ export async function handleDirectory(request, env) {
     <div class="wrap footer-inner">
       <p>© 2026 Village Hub · Licensed AGPL-3.0</p>
       <nav aria-label="Footer">
+        <a href="/privacy">Privacy</a>
         <a href="https://github.com/Village-hub/villagehub">GitHub</a>
         <a href="https://github.com/Village-hub/villagehub/blob/main/project.md">Roadmap</a>
         <a href="https://github.com/Village-hub/villagehub/blob/main/CONTRIBUTING.md">Contributing</a>

@@ -14,6 +14,8 @@
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
 import { getFirst, getAll, run, batch } from '../lib/db.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
+import { isFacebookUrl } from '../lib/validate.js';
+import { GOVERNANCE_ACTIONS as GA, governanceEvent, recordGovernanceEvent } from '../lib/governance.js';
 import { cookieDomainFor } from '../lib/village.js';
 import { layout } from '../lib/html.js';
 import { createVillageRequest } from './village-requests.js';
@@ -66,6 +68,9 @@ export async function handleAdminAction(request, env) {
         `UPDATE village_requests SET status = 'rejected', reviewed_by = ?, reviewed_at = datetime('now') WHERE id = ?`,
         [email, id],
       );
+      // Governance audit trail (migration 0009): who rejected which request. target_id is the
+      // request's own id; village_slug stays '' — no village exists yet for a rejection.
+      await recordGovernanceEvent(env, email, GA.villageRequestRejected, { targetType: 'village_request', targetId: String(id), detail: `contact ${reqRow.contact_email}` });
       return redirect('/manage?ok=' + encodeURIComponent(`Rejected village request #${id}.`));
     }
 
@@ -88,6 +93,10 @@ export async function handleAdminAction(request, env) {
       `UPDATE village_requests SET status = 'approved', reviewed_by = ?, reviewed_at = datetime('now') WHERE id = ?`,
       [email, id],
     );
+    // Governance audit trail (migration 0009): the approval created a real village, so it gets
+    // its slug here. The requester's owner membership is recorded as part of this same event
+    // (detail) rather than a second row — one governed act, one audit line.
+    await recordGovernanceEvent(env, email, GA.villageRequestApproved, { targetType: 'village_request', targetId: String(id), villageSlug: slug, detail: `created village; ${reqRow.contact_email} is Village Owner` });
     return redirect('/manage?ok=' + encodeURIComponent(`Approved "${name}" — ${reqRow.contact_email} is now its Village Owner.`));
   }
 
@@ -101,6 +110,9 @@ export async function handleAdminAction(request, env) {
     if (action === 'add') {
       await run(env, `INSERT OR IGNORE INTO users (email) VALUES (?)`, [target]);
       await run(env, `UPDATE users SET is_site_owner = 1 WHERE email = ?`, [target]);
+      // Governance audit trail (migration 0009): closes the accountability-trail concern flagged
+      // in Decision Log 2026-12-08. target_id '' — the users row may not exist yet for a ghost add.
+      await recordGovernanceEvent(env, email, GA.siteOwnerAdded, { targetType: 'user', detail: target });
       return redirect('/manage?ok=' + encodeURIComponent(`${target} is now a Site Owner.`));
     }
     if (action === 'remove') {
@@ -113,6 +125,8 @@ export async function handleAdminAction(request, env) {
       );
       if (Number(remaining?.n ?? 0) === 0) return fail('Cannot remove the last Site Owner.');
       await run(env, `UPDATE users SET is_site_owner = 0 WHERE email = ?`, [target]);
+      // Governance audit trail (migration 0009).
+      await recordGovernanceEvent(env, email, GA.siteOwnerRemoved, { targetType: 'user', detail: target });
       return redirect('/manage?ok=' + encodeURIComponent(`${target} is no longer a Site Owner.`));
     }
     return fail('Unknown site-owner action.');
@@ -134,6 +148,10 @@ export async function handleAdminAction(request, env) {
     if (!targetRow) return fail(`${target} has not signed in yet — v1 can only grant roles to people with an account.`);
     const role = segs[3] === 'grant-editor' ? 'editor' : 'owner';
     await grantVillageRole(env, target, village.id, role);
+    // Governance audit trail (migration 0009): explicit grants only. The claim endpoint's
+    // editor-grant is a self-serve consequence of an owner-mediated act, not an appointment —
+    // deliberately unrecorded here to keep the trail about governance decisions.
+    await recordGovernanceEvent(env, email, GA.villageRoleGranted, { targetType: 'user', villageSlug: slug, detail: `${role} → ${target}` });
     return redirect('/manage?ok=' + encodeURIComponent(`${target} is now a Village ${role} of ${slug}.`));
   }
 
@@ -203,6 +221,9 @@ export async function handleAdminAction(request, env) {
 
     if (action === 'delete') {
       await run(env, `DELETE FROM posts WHERE id = ?`, [id]);
+      // Governance audit trail (migration 0009): the post row is gone, so the surviving record of
+      // the deletion lives here — actor, target post id and the author's email as detail.
+      await recordGovernanceEvent(env, email, GA.postDeleted, { targetType: 'post', targetId: String(id), villageSlug: slug, detail: `author ${post.author_email}` });
       return redirect('/manage?ok=' + encodeURIComponent(`Deleted feed post #${id} in ${slug}.`));
     }
     // feature: pinning is exclusive — one featured post drives the village summary block.
@@ -329,6 +350,8 @@ export async function handleAdminAction(request, env) {
 
     if (action === 'reject') {
       await run(env, `UPDATE listings SET status = 'rejected', updated_at = datetime('now') WHERE id = ?`, [id]);
+      // Governance audit trail (migration 0009).
+      await recordGovernanceEvent(env, email, GA.listingRejected, { targetType: 'listing', targetId: String(id), villageSlug: slug });
       return redirect('/manage?ok=' + encodeURIComponent(`Rejected listing #${id} in ${slug}.`));
     }
     // approve: publish. In an approve_featured_only village, approval also features the listing
@@ -339,6 +362,8 @@ export async function handleAdminAction(request, env) {
       `UPDATE listings SET status = 'published', featured = ?, updated_at = datetime('now') WHERE id = ?`,
       [feature, id],
     );
+    // Governance audit trail (migration 0009).
+    await recordGovernanceEvent(env, email, GA.listingApproved, { targetType: 'listing', targetId: String(id), villageSlug: slug });
     return redirect('/manage?ok=' + encodeURIComponent(`Approved listing #${id} in ${slug}${feature ? ' (featured)' : ''}.`));
   }
 
@@ -352,8 +377,17 @@ export async function handleAdminAction(request, env) {
     }
     const level = String(form.get('moderation_level') || '');
     if (!['auto', 'approve_featured_only', 'approve_all'].includes(level)) return fail('Unknown moderation level.');
-    await run(env, `UPDATE villages SET moderation_level = ? WHERE id = ?`, [level, village.id]);
-    return redirect('/manage?ok=' + encodeURIComponent(`${slug} now uses "${level}" moderation.`));
+    // Decision 6 (pulled forward from Phase 8, migration 0010): the village's Facebook page.
+    // Loose facebook.com/fb.com host check at the write point; render points re-check stored values.
+    const fbRaw = String(form.get('facebook_url') || '').trim();
+    if (fbRaw && !isFacebookUrl(fbRaw)) {
+      return fail('The Facebook page URL must be an http(s) link on facebook.com or fb.com.');
+    }
+    await run(env, `UPDATE villages SET moderation_level = ?, facebook_url = ? WHERE id = ?`, [level, fbRaw, village.id]);
+    const okMsg = fbRaw
+      ? `${slug} now uses "${level}" moderation and links its Facebook page.`
+      : `${slug} now uses "${level}" moderation.`;
+    return redirect('/manage?ok=' + encodeURIComponent(okMsg));
   }
 
   // POST /api/manage/onboarding — "What best describes you?" role-intent capture (Phase 6).
@@ -429,7 +463,9 @@ export async function handleAdminAction(request, env) {
     }
 
     // Explicit, ordered deletes (D1 runs a batch in one transaction): listing_owners goes first
-    // so the re-pointing subquery below only ever sees surviving co-owners as candidates.
+    // so the re-pointing subquery below only ever sees surviving co-owners as candidates. The
+    // governance audit row rides in the SAME batch — if any statement fails, none lands, so the
+    // trail can never claim an erasure that didn't happen (and vice versa).
     await batch(env, [
       { sql: `DELETE FROM listing_owners WHERE user_id = ?`, params: [userRow.id] },
       {
@@ -443,6 +479,9 @@ export async function handleAdminAction(request, env) {
       { sql: `DELETE FROM village_members WHERE user_id = ?`, params: [userRow.id] },
       { sql: `DELETE FROM magic_links WHERE email = ?`, params: [String(email).toLowerCase()] },
       { sql: `DELETE FROM users WHERE id = ?`, params: [userRow.id] },
+      // Governance audit trail (migration 0009): self-service erasure is recorded with the erased
+      // identity as actor — it's a record that an account was erased, not an admin appointment.
+      governanceEvent(env, email, GA.accountErased, { targetType: 'account', targetId: String(userRow.id), detail: `erased users.id=${userRow.id}` }),
     ]);
 
     const url = new URL(request.url);

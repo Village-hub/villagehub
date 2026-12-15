@@ -1,17 +1,19 @@
 {
   "name": "villagehub",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "Community hub for villages — tideswell.villagehub.uk and beyond",
   "scripts": {
     "dev": "wrangler dev",
+    "dev:remote": "wrangler dev --remote",
     "deploy": "wrangler deploy",
     "db:migrate:local": "wrangler d1 migrations apply village-hub-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply village-hub-db --remote",
     "db:seed": "wrangler d1 execute village-hub-db --local --file=./seed.sql",
     "db:seed:remote": "wrangler d1 execute village-hub-db --remote --file=./seed.sql",
     "db:export": "wrangler d1 export village-hub-db --local --output=./exports/local-dump.sql",
+    "db:export:remote": "wrangler d1 export village-hub-db --remote --output=./exports/remote-dump.sql",
     "smoke:auth": "node scripts/smoke-auth.mjs",
     "smoke:village": "node scripts/smoke-village.mjs",
     "smoke:roles": "node scripts/smoke-roles.mjs",
@@ -21,6 +23,7 @@
     "smoke:account-delete": "node scripts/smoke-account-delete.mjs",
     "smoke:events": "node scripts/smoke-events.mjs",
     "smoke:directory": "node scripts/smoke-directory.mjs",
+    "smoke:security": "node scripts/smoke-security.mjs",
     "exit:dry-run": "node scripts/exit-dry-run.mjs"
   },
   "devDependencies": {

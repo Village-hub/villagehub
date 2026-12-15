@@ -12,11 +12,12 @@ import { getFirst, getAll, run, insertAndGetId } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, ensureAutoOwner, upsertUser } from '../lib/auth.js';
 import { canModerateVillage } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
-import { isHttpUrl } from '../lib/validate.js';
+import { isHttpUrl, isFacebookUrl } from '../lib/validate.js';
 import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
 import { buildEventIcs, buildCalendarIcs } from '../lib/ics.js';
 import { buildRssFeed, toRfc822 } from '../lib/rss.js';
 import { slugFromHostname } from '../lib/village.js';
+import { clientIp, hitRateLimit, submitPerHour } from '../lib/rate-limit.js';
 
 /**
  * Main entry: returns a Response for village subdomains, or null to fall through
@@ -121,6 +122,7 @@ async function renderVillagePage(village, env, url, email) {
   const body = `
     <h1>${escapeHtml(village.name)}</h1>
     ${email ? `<p class="muted">Signed in as <strong>${escapeHtml(email)}</strong></p>` : ''}
+    ${village.facebook_url && isFacebookUrl(village.facebook_url) ? `<p><a href="${escapeHtml(village.facebook_url)}" rel="noopener">Find us on Facebook</a></p>` : ''}
     <div style="margin:1rem 0">
       <a href="/events" class="btn btn-green">Events calendar</a>
       <a href="/submit" class="btn btn-honey" style="margin-left:.5rem">Suggest a listing</a>
@@ -169,10 +171,27 @@ async function renderVillagePage(village, env, url, email) {
     </section>`).join('\n    ') || '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>'}
 
     <footer style="margin-top:3rem;padding-top:1.5rem;border-top:1px solid #e3ddcf" class="muted">
-      <a href="/">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''} · <a href="/feed">RSS feed</a>
+      ${village.facebook_url && isFacebookUrl(village.facebook_url) ? `<a href="${escapeHtml(village.facebook_url)}" rel="noopener">Find us on Facebook</a> · ` : ''}<a href="/">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''} · <a href="/feed">RSS feed</a> · <a href="/privacy">Privacy</a>
     </footer>`;
 
-  return htmlPage(village.name, body);
+  // PR-4 launch readiness: per-village SEO/OG. Canonical + Open Graph/Twitter cards so links shared
+  // into social/messaging apps unfurl with the village name and description; RSS discovery link in
+  // <head> (layout() renders it) so feed readers can find /feed automatically.
+  const origin = `${url.protocol}//${url.host}`;
+  const description = `Community hub for ${village.name}: local events, listings and news.`;
+  const headMeta = [
+    `<link rel="canonical" href="${escapeHtml(origin)}/">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="Village Hub">`,
+    `<meta property="og:title" content="${escapeHtml(village.name)} · Village Hub">`,
+    `<meta property="og:description" content="${escapeHtml(description)}">`,
+    `<meta property="og:url" content="${escapeHtml(origin)}/">`,
+    `<meta name="twitter:card" content="summary">`,
+    `<meta name="twitter:title" content="${escapeHtml(village.name)} · Village Hub">`,
+    `<meta name="twitter:description" content="${escapeHtml(description)}">`,
+  ].join('\n');
+
+  return htmlPage(village.name, body, { headMeta, feedHref: `${origin}/feed` });
 }
 
 /* ---------- events routes ---------- */
@@ -230,14 +249,14 @@ async function handleEventsRoute(request, env, village, url) {
 
   const body = `
     <h1>${escapeHtml(village.name)} events</h1>
-    <p class="muted">All times shown in UK local time.</p>
+    <p class="muted">All times shown in UK local time. <a href="/events.ics">Subscribe to the calendar (.ics)</a> — works with Outlook, Apple Calendar and Google Calendar.</p>
     <div style="display:flex;align-items:center;gap:.75rem;margin:1rem 0">
       <a href="/events?month=${prevMonth}" class="btn" aria-label="Previous month, ${escapeHtml(monthKeyLabel(prevMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem"><span aria-hidden="true">←</span> ${escapeHtml(monthKeyLabel(prevMonth))}</a>
       <strong style="font-size:1.1rem">${escapeHtml(monthLabel)}</strong>
       <a href="/events?month=${nextMonth}" class="btn" aria-label="Next month, ${escapeHtml(monthKeyLabel(nextMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem">${escapeHtml(monthKeyLabel(nextMonth))} <span aria-hidden="true">→</span></a>
     </div>
     ${calendarHtml}
-    <p style="margin-top:1.5rem"><a href="/">← Village home</a>${canManageEvents ? ` · <a href="/events/manage">Manage events</a>` : ''}</p>`;
+    <p style="margin-top:1.5rem"><a href="/">← Village home</a>${canManageEvents ? ` · <a href="/events/manage">Manage events</a>` : ''} · <a href="/privacy">Privacy</a></p>`;
 
   return htmlPage(`${village.name} events`, body);
 }
@@ -426,6 +445,23 @@ async function handleEventsIcsSubscription(env, village) {
 async function handleListingSubmission(request, env, village, url) {
   if (request.method === 'GET') return renderSubmitForm(village, url);
 
+  // PR-2 abuse hardening (PREPROD_PLAN Decision 4): per-IP hourly cap on anonymous /submit floods —
+  // 'auto' villages publish instantly, so an unthrottled form is a free directory-spam vector. Only
+  // enforced when the client IP is known; see lib/rate-limit.js for the bucket/window design.
+  const ip = clientIp(request);
+  if (ip) {
+    const rl = await hitRateLimit(env, `submit:${ip}`, submitPerHour(env));
+    if (!rl.allowed) {
+      return new Response(
+        layout({
+          title: 'Too many suggestions',
+          body: `<h1>Slow down</h1><div class="banner err">You've suggested too many listings from this address recently — please try again later.</div><p><a href="/submit">← Back to the form</a></p>`,
+        }),
+        { status: 429, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+      );
+    }
+  }
+
   // POST: create a listing. No auth required — the village's moderation_level decides whether it
   // publishes instantly ('auto') or waits in the owner's queue (Phase 5). Signed-in submitters are
   // stamped as owner_user_id: the emergent business/group-owner identity (migration 0004) that lets
@@ -587,7 +623,7 @@ async function renderEventsManageList(env, village, msg, err) {
         <td style="padding:.5rem .4rem"><strong>${escapeHtml(e.title)}</strong>${e.location ? `<div class="muted">${escapeHtml(e.location)}</div>` : ''}</td>
         <td style="padding:.5rem .4rem;white-space:nowrap;text-align:right">
           <a href="/events/manage/${e.id}">Edit</a> ·
-          <form method="post" action="/events/manage" style="display:inline" onsubmit="return confirm('Delete “${escapeHtml(e.title)}” from the calendar?')">
+          <form method="post" action="/events/manage" style="display:inline" data-confirm="Delete “${escapeHtml(e.title)}” from the calendar?">
             <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${e.id}">
             <button type="submit" class="reject" style="padding:.2rem .6rem;font-size:.85rem;margin:0">Delete</button>
           </form>
@@ -673,8 +709,9 @@ function formatEventWhen(utc) {
   return d && t ? `${d}, ${t}` : d || t;
 }
 
-function htmlPage(title, body) {
-  return new Response(layout({ title, body }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+/** PR-4: shared page shell wrapper. headMeta/feedHref pass through to layout() (SEO/OG + RSS discovery). */
+function htmlPage(title, body, { headMeta = '', feedHref = '' } = {}) {
+  return new Response(layout({ title, body, headMeta, feedHref }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
 function renderVillageNotFound(url, slug) {

@@ -28,7 +28,7 @@ export async function handleManage(request, env) {
   // Phase 4: list the villages this user belongs to (membership rows join via users.email).
   const memberships = await getAll(
     env,
-    `SELECT v.slug, v.name, v.moderation_level, vm.role
+    `SELECT v.slug, v.name, v.moderation_level, v.facebook_url, vm.role
        FROM village_members vm
        JOIN users u ON u.id = vm.user_id
        JOIN villages v ON v.id = vm.village_id
@@ -86,14 +86,34 @@ export async function handleManage(request, env) {
         ORDER BY v.name ASC, l.title ASC`,
       [email],
     );
-    for (const row of rows) {
-      const owners = await getAll(
-        env,
-        `SELECT u.email FROM listing_owners lo JOIN users u ON u.id = lo.user_id WHERE lo.listing_id = ? ORDER BY lo.added_at ASC`,
-        [row.id],
-      );
-      myListings.push({ ...row, owner_emails: owners.map((o) => o.email), is_primary: row.primary_email === email });
+    // PR-3a hygiene (fleet review 2026-12-11): fetch every co-owner email for these listings
+    // in ONE grouped query instead of the old 1+N loop. Grouped into a Map keyed by listing_id,
+    // preserving the added_at ASC ordering the cards render. The subquery rides
+    // idx_listing_owners_user; portable plain SQL per EXIT_PLAN rule 1.
+    const ownerRows = rows.length
+      ? await getAll(
+          env,
+          `SELECT lo.listing_id, u.email
+             FROM listing_owners lo
+             JOIN users u ON u.id = lo.user_id
+            WHERE lo.listing_id IN (
+                    SELECT listing_id FROM listing_owners
+                     WHERE user_id = (SELECT id FROM users WHERE email = ?)
+                  )
+            ORDER BY lo.listing_id ASC, lo.added_at ASC`,
+          [email],
+        )
+      : [];
+    const ownersByListing = new Map();
+    for (const r of ownerRows) {
+      if (!ownersByListing.has(r.listing_id)) ownersByListing.set(r.listing_id, []);
+      ownersByListing.get(r.listing_id).push(r.email);
     }
+    myListings = rows.map((row) => ({
+      ...row,
+      owner_emails: ownersByListing.get(row.id) ?? [],
+      is_primary: row.primary_email === email,
+    }));
   }
 
   // Phase 5: recent feed posts + group pages for every village this user can moderate
@@ -143,7 +163,8 @@ export async function handleManage(request, env) {
 }
 
 function htmlPage(title, body) {
-  return new Response(layout({ title, body }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  // PR-2: session-dependent HTML must never be cached (PREPROD_PLAN — /manage renders the signed-in dashboard).
+  return new Response(layout({ title, body }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
 function renderLogin(url, env = {}) {
@@ -407,7 +428,12 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
           <legend class="sr-only">Moderation level for ${escapeHtml(v.name)}</legend>
           ${radios}
         </fieldset>
-        <button type="submit">Save settings</button>
+        <p style="margin-top:.75rem">
+          <label for="facebook-url-${escapeHtml(v.slug)}">Facebook page URL</label><br>
+          <input id="facebook-url-${escapeHtml(v.slug)}" name="facebook_url" type="url" value="${escapeHtml(String(v.facebook_url || ''))}" placeholder="https://www.facebook.com/yourvillagepage" pattern="https?://(www\.)?(facebook\.com|fb\.com)/.*" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
+          <span class="muted">Optional — shown on the village page and directory card when set.</span>
+        </p>
+        <button type="submit" style="margin-top:.75rem">Save settings</button>
       </form>
     </div>`;
 }

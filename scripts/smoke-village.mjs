@@ -146,6 +146,21 @@ async function freshTokens(sinceLen) {
   // Regression: a non-standard Content-Type (e.g. application/html) makes browsers
   // DOWNLOAD the page instead of rendering it — curl/body checks alone won't catch that.
   check('HTML pages served as text/html (browsers render, not download)', (res.headers['content-type'] || '').startsWith('text/html'));
+
+  // Decision 6 (migration 0010): villages.facebook_url renders on the village page when set.
+  // Set it directly in D1 here — the settings endpoint that writes it is covered by
+  // smoke-listings.mjs; this suite proves the render points (header + footer).
+  execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE villages SET facebook_url = 'https://www.facebook.com/tideswellpage' WHERE slug = '${VILLAGE_HOST.split('.')[0]}'"`, { stdio: 'ignore' });
+  const fbHtml = await (await vfetch('/')).text();
+  check('village page links its Facebook page when set', fbHtml.includes('<a href="https://www.facebook.com/tideswellpage"'));
+
+  // Defence-in-depth: render points re-check stored values — a non-facebook host never navigates.
+  execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE villages SET facebook_url = 'javascript:alert(1)' WHERE slug = '${VILLAGE_HOST.split('.')[0]}'"`, { stdio: 'ignore' });
+  const badFbHtml = await (await vfetch('/')).text();
+  check('non-facebook stored URL is not rendered as a link', !badFbHtml.includes('javascript:alert'));
+
+  // Leave the village clean for later runs and real local-dev browsing.
+  execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE villages SET facebook_url = '' WHERE slug = '${VILLAGE_HOST.split('.')[0]}'"`, { stdio: 'ignore' });
 }
 
 // --- 2. apex/localhost still serves the landing page --------------------------
@@ -312,6 +327,23 @@ async function freshTokens(sinceLen) {
       check('repeat sign-in does not duplicate ownership', ownerMentions <= 1);
     }
   }
+}
+
+// --- 8. PR-4 launch readiness: SEO/OG meta, feed discovery, .ics subscription link -------
+{
+  const home = await vfetch('/');
+  const homeHtml = await home.text();
+  check('village home carries canonical + Open Graph meta', homeHtml.includes('rel="canonical"') && homeHtml.includes('property="og:title"') && homeHtml.includes('property="og:description"'));
+  // Feed discovery: layout() renders <link rel="alternate"> when feedHref is passed.
+  check('village home advertises the RSS feed in <head>', homeHtml.includes('rel="alternate"') && homeHtml.includes('application/rss+xml'));
+
+  const cal = await vfetch('/events');
+  const calHtml = await cal.text();
+  check('calendar page offers a visible .ics subscription link', calHtml.includes('href="/events.ics"'));
+
+  // Privacy route is host-agnostic — works on village subdomains too.
+  const priv = await vfetch('/privacy');
+  check('GET /privacy renders on village subdomains', priv.status === 200 && (await priv.text()).includes('Privacy notice'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

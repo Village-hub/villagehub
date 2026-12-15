@@ -41,6 +41,9 @@ ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHt
   .muted { color: #6b7261; font-size: .9rem; }
 .skip-link { position: absolute; left: -9999px; top: 0; z-index: 100; background: var(--green); color: #fff; padding: .6rem 1.25rem; border-radius: 0 0 8px 0; font-weight: 700; text-decoration: none; }
 .skip-link:focus { left: 0; }
+/* PR-4 a11y: visible keyboard focus everywhere (WCAG 2.4.7). Dual-tone ring — dark green outline + light honey halo — guarantees >=3:1 contrast on both light and dark surfaces. */
+:focus-visible { outline: 3px solid #ffd76b; box-shadow: 0 0 0 6px #1f3d2b; }
+header.site a:focus-visible, .skip-link:focus-visible { outline-color: #ffd76b; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 fieldset { border: 0; padding: 0; margin: 0; }
 button.reject { background: #8f3a2e; }
@@ -52,6 +55,8 @@ ${extraHead}
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site"><a href="/"><span aria-hidden="true">🏡</span> Village Hub</a><span class="muted" style="color:#d8e2cf">${escapeHtml(title)}</span></header>
 <main id="main">${body}</main>
+<!-- PR-2 CSP hardening: progressive-enhancement helpers live in /app.js (data-confirm dialogs) — no inline handlers anywhere. -->
+<script src="/app.js" defer></script>
 </body>
 </html>`;
 }

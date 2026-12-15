@@ -21,6 +21,9 @@
  * change to this file only; nothing else in the app knows about it.
  */
 
+/** PR-2: provider fetch timeout — a hung Brevo/Resend call must not pin the Worker request. */
+const MAIL_TIMEOUT_MS = 10000;
+
 export async function sendMail(env, message) {
   if (env.BREVO_API_KEY) return sendViaBrevo(env, message);
   if (env.RESEND_API_KEY) return sendViaResend(env, message);
@@ -29,6 +32,7 @@ export async function sendMail(env, message) {
 
 async function sendViaBrevo(env, { to, subject, text }) {
   const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    signal: AbortSignal.timeout(MAIL_TIMEOUT_MS),
     method: 'POST',
     headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
@@ -54,6 +58,7 @@ function parseSender(mailFrom) {
 
 async function sendViaResend(env, { to, subject, text }) {
   const res = await fetch('https://api.resend.com/emails', {
+    signal: AbortSignal.timeout(MAIL_TIMEOUT_MS),
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
