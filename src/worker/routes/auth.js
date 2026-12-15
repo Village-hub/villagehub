@@ -27,8 +27,8 @@ import { cookieDomainFor } from '../lib/village.js';
 import { sendMail, consoleMail } from '../lib/mail.js';
 import { clientIp, hitRateLimit, linkPerHourIp, linkPerDayGlobal, pruneStaleWindows } from '../lib/rate-limit.js';
 import { layout, escapeHtml } from '../lib/html.js';
+import { EMAIL_RE } from '../lib/validate.js';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const COOLDOWN_SECONDS = 60; // app-level rate limiting — EXIT_PLAN.md rule 2 (portable, no CF rules)
 
 export async function handleRequestLink(request, env) {

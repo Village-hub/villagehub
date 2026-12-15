@@ -14,14 +14,12 @@
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
 import { getFirst, getAll, run, batch } from '../lib/db.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
-import { isFacebookUrl } from '../lib/validate.js';
+import { EMAIL_RE, SLUG_RE, isVillageSlug, isFacebookUrl } from '../lib/validate.js';
 import { GOVERNANCE_ACTIONS as GA, governanceEvent, recordGovernanceEvent } from '../lib/governance.js';
 import { cookieDomainFor } from '../lib/village.js';
 import { layout } from '../lib/html.js';
 import { createVillageRequest } from './village-requests.js';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // same shape as routes/auth.js
-const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/; // subdomain labels: lowercase, hyphen-separated
 
 function redirect(location) {
   return new Response(null, { status: 302, headers: { Location: location } });
@@ -76,7 +74,7 @@ export async function handleAdminAction(request, env) {
 
     // approve: create the village, make the requester its Village Owner, stamp the audit columns.
     const slug = String(reqRow.requested_slug || '').trim().toLowerCase();
-    if (!SLUG_RE.test(slug)) return fail('Requested slug is not a valid subdomain label.');
+    if (!isVillageSlug(slug)) return fail('Requested slug is not a valid subdomain label.');
     const existing = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
     if (existing) return fail(`A village with the slug "${slug}" already exists.`);
 
