@@ -135,7 +135,7 @@ function requireSecret(env) {
  * Sign a session value: base64url(JSON{email,uid,exp}).hexHMAC. Returns {value, maxAgeSeconds}.
  * The uid binds the cookie to its users row (fleet review 2026-12-11 — High): verifySession
  * rejects any cookie whose identity has been deleted, so account erasure invalidates sessions
- * immediately instead of leaving a 30-day ghost that ensureAutoOwner could resurrect.
+ * immediately instead of leaving a stale session.
  */
 export async function createSession(env, email, userId) {
   const ttlDays = Number(env.SESSION_TTL_DAYS || DEFAULT_SESSION_TTL_DAYS);
@@ -225,25 +225,6 @@ export async function upsertUser(env, email) {
   await run(env, `INSERT OR IGNORE INTO users (email) VALUES (?)`, [email]);
   const row = await getFirst(env, `SELECT id FROM users WHERE email = ?`, [email]);
   return row?.id ?? null;
-}
-
-/**
- * First signer of a village with moderation_level='auto' becomes its owner.
- * Idempotent and race-safe: one atomic statement (D1 serialises writes) guarded
- * by NOT EXISTS, so repeat visits never duplicate or demote anyone.
- */
-export async function ensureAutoOwner(env, email, village) {
-  if (!village || village.moderation_level !== 'auto') return null;
-  const userId = await upsertUser(env, email);
-  if (!userId) return null;
-  await run(
-    env,
-    `INSERT INTO village_members (village_id, user_id, role)
-     SELECT ?, ?, 'owner'
-     WHERE NOT EXISTS (SELECT 1 FROM village_members WHERE village_id = ? AND role = 'owner')`,
-    [village.id, userId, village.id],
-  );
-  return userId;
 }
 
 /** Session email from the request's cookies, or null. Never throws. */

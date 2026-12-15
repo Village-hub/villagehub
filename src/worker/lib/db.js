@@ -43,3 +43,16 @@ export async function insertAndGetId(env, sql, params = []) {
 export async function batch(env, statements) {
   return getDb(env).batch(statements.map(({ sql, params = [] }) => getDb(env).prepare(sql).bind(...params)));
 }
+
+// A deliberate owner grant can promote an editor. Editor grants never demote owners.
+export function saveVillageRole(env, villageId, userId, role) {
+  return run(env, `INSERT INTO village_members (village_id, user_id, role) VALUES (?, ?, ?)
+    ON CONFLICT(village_id, user_id) DO UPDATE SET role = excluded.role
+    WHERE excluded.role = 'owner' AND village_members.role = 'editor'`, [villageId, userId, role]);
+}
+
+export function villagesWithoutOwners(env) {
+  return getAll(env, `SELECT v.slug, v.name FROM villages v
+    WHERE NOT EXISTS (SELECT 1 FROM village_members m WHERE m.village_id = v.id AND m.role = 'owner')
+    ORDER BY v.name, v.slug`);
+}

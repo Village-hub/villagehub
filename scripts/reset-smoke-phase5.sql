@@ -4,7 +4,7 @@
 -- moderation_level='auto') that it seeds itself. This file (a) guarantees the village
 -- exists at the level the tests assume — an earlier run's settings check may have left
 -- it 'approve_all' — and (b) wipes the village's child rows so every run starts from
--- empty feed/groups/listings/memberships, making the auto-owner wiring deterministic.
+-- empty feed/groups/listings/memberships.
 -- Only this one smoke village is touched; real local-dev state and other suites' villages
 -- are preserved.
 
@@ -26,3 +26,10 @@ DELETE FROM magic_links WHERE email LIKE 'smoke-%@example.org';
 -- Governance audit trail (migration 0009): wipe this suite's events so exact-count assertions hold.
 -- Every row it writes has a smoke-* actor or the smokephase5 village_slug.
 DELETE FROM governance_events WHERE actor_email LIKE 'smoke-%@example.org' OR village_slug = 'smokephase5';
+
+
+-- Explicit moderator fixture. Signing in never grants village roles.
+INSERT OR IGNORE INTO users (email) VALUES ('smoke-p5owner@example.org');
+INSERT INTO village_members (village_id, user_id, role)
+SELECT v.id, u.id, 'owner' FROM villages v CROSS JOIN users u
+WHERE v.slug = 'smokephase5' AND u.email = 'smoke-p5owner@example.org';

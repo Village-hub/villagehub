@@ -32,3 +32,5 @@ DELETE FROM magic_links WHERE email LIKE 'smoke-%@example.org';
 -- Governance audit trail (migration 0009): wipe this suite's events so exact-count assertions hold.
 -- Every row it writes has a smoke-* actor or a smoke% village_slug ('smokeshire').
 DELETE FROM governance_events WHERE actor_email LIKE 'smoke-%@example.org' OR village_slug LIKE 'smoke%';
+
+INSERT INTO villages (slug, name, moderation_level) VALUES ('smokefirst', 'Smoke First', 'auto');

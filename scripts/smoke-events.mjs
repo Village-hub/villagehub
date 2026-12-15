@@ -25,7 +25,7 @@ const base = new URL(BASE);
 const PORT = Number(base.port || (base.protocol === 'https:' ? 443 : 80));
 
 // Fixed smoke identities (all match the reset SQL's LIKE 'smoke-%@example.org' pattern).
-const OWNER_EMAIL = 'smoke-eventsowner@example.org'; // auto-owns smokeevents as first signer
+const OWNER_EMAIL = 'smoke-eventsowner@example.org';
 const EDITOR_EMAIL = 'smoke-eventeditor@example.org'; // granted editor role mid-run
 
 let pass = 0;
@@ -172,19 +172,14 @@ if (!villageId) process.exit(1);
   const anonHtml = await anon.text();
   check('anonymous GET /events/manage is refused', anon.status === 200 && anonHtml.includes('Only Village Owners and Editors'));
 
-  // The auto-owner wiring (lib/auth.js ensureAutoOwner) makes the first signer of an
-  // 'auto' village its owner — signing in on the subdomain is what grants that role.
   const ownerCookie = await signIn(OWNER_EMAIL);
   check('first signer gets a session', Boolean(ownerCookie));
   if (!ownerCookie) process.exit(1);
 
   const ownerList = await vfetch('/events/manage', { headers: { cookie: ownerCookie } });
   const ownerHtml = await ownerList.text();
-  check('auto-owner sees the manage list (empty state)', ownerList.status === 200 && ownerHtml.includes('No events yet'));
+  check('appointed owner sees the manage list (empty state)', ownerList.status === 200 && ownerHtml.includes('No events yet'));
 
-  // A signed-in user with no role in this village must still be refused. The reset SQL
-  // wiped memberships, but a previous run's auto-owner row could exist — assert none do
-  // before trusting the refusal below (deterministic precondition).
   const editorCookie = await signIn(EDITOR_EMAIL);
   check('second signer gets a session', Boolean(editorCookie));
   if (!editorCookie) process.exit(1);

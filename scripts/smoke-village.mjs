@@ -100,21 +100,6 @@ if (!up) {
 }
 console.log(`Server ready at ${BASE}; village host: ${VILLAGE_HOST}`);
 
-// --- 0. deterministic state: clear previous smoke runs' memberships -----------
-// "First signer of an auto-moderated village becomes its owner" is stateful: once a
-// previous run claimed Tideswell, this run's fresh user correctly does NOT become
-// owner — which would fail the ownership check despite correct app behaviour. Wipe
-// only smoke-pattern users' membership rows first (SMOKE_RESET_MEMBERS=0 to keep).
-if (process.env.SMOKE_RESET_MEMBERS !== '0') {
-  const sqlFile = join(dirname(fileURLToPath(import.meta.url)), 'reset-smoke-members.sql');
-  try {
-    execSync(`npx wrangler d1 execute village-hub-db --local --file "${sqlFile}"`, { stdio: 'ignore' });
-    console.log('  ...   cleared smoke-test membership rows for a deterministic run');
-  } catch {
-    console.warn('  ...   WARNING: could not clear smoke memberships via wrangler; the ownership check may fail if a previous run already claimed Tideswell');
-  }
-}
-
 // Encoding-aware log read: Windows PowerShell 5.1 redirects stdout as UTF-16LE *with BOM*; reading
 // those bytes as utf8 yields NUL-interleaved text in which the token regex never matches. Detect the
 // BOM and decode accordingly so scraping works under either redirection style.
@@ -234,7 +219,7 @@ async function freshTokens(sinceLen) {
   check("submission to an 'auto' village appears immediately", homeHtml.includes('Smoke test listing'));
 }
 
-// --- 7. identity wiring: sign in on a village subdomain → auto-owner -----------
+// --- 7. identity wiring: sign in on a village subdomain without a role grant -----------
 {
   const email = `smoke-village-${Date.now()}@example.org`;
   const before = logLen();
@@ -262,71 +247,18 @@ async function freshTokens(sinceLen) {
   const session = cookies.map((c) => c.split(';')[0]).find((c) => c.startsWith('vh_session='));
   check('verify sets session cookie', verifyRes.status === 302 && Boolean(session));
 
-  // Precondition for the auto-owner check below: "first signer of an auto village becomes its
-  // owner" only holds while NO owner exists. A real local-dev user (e.g. the developer's own
-  // email, from manual browsing) may already own this village — snapshot those memberships,
-  // clear them so this run's fresh user correctly claims ownership, then restore afterwards.
-  const villageSlug = VILLAGE_HOST.split('.')[0].toLowerCase();
-  const villageId = d1(`SELECT id FROM villages WHERE slug = '${villageSlug}'`)[0]?.id ?? null;
-  const memberSnapshot = villageId == null ? [] : d1(`SELECT user_id, role FROM village_members WHERE village_id = ${villageId}`);
-  if (memberSnapshot.length) {
-    execSync(`npx wrangler d1 execute village-hub-db --local --command "DELETE FROM village_members WHERE village_id = ${villageId}"`, { stdio: 'ignore' });
-  }
-
   // the same session cookie must unlock /manage on the apex host...
   const dash = await fetch(`${BASE}/manage`, { headers: { cookie: session } });
   const dashHtml = await dash.text();
   check('session unlocks /manage dashboard', dash.status === 200 && dashHtml.includes('Signed in as'));
 
-  // ...and the village page should greet the signed-in user (auto-owner wiring ran)
+  // ...and the village page should greet the signed-in user
   const villageHome = await vfetch('/', { headers: { cookie: session } });
   const vh = await villageHome.text();
   check('village page shows signed-in state', villageHome.status === 200 && vh.includes('Signed in as'));
 
-  // dashboard should now list the auto-moderated village (Tideswell is moderation_level='auto')
-  const dash2 = await fetch(`${BASE}/manage`, { headers: { cookie: session } });
-  const d2 = await dash2.text();
-  check('/manage lists Tideswell membership with owner role', d2.includes('Tideswell') && d2.includes('owner'));
-
-  // Restore the real memberships snapshotted before sign-in, so local-dev state is preserved
-  // exactly. This run's fresh smoke-user row stays behind — reset-smoke-members.sql wipes
-  // smoke-pattern rows at the start of every future run.
-  if (memberSnapshot.length) {
-    const values = memberSnapshot.map((m) => `(${villageId}, ${m.user_id}, '${String(m.role).replace(/'/g, "''")}')`).join(', ');
-    execSync(`npx wrangler d1 execute village-hub-db --local --command "INSERT INTO village_members (village_id, user_id, role) VALUES ${values}"`, { stdio: 'ignore' });
-  }
-
-  // Idempotence: signing in again must not duplicate the ownership row.
-  // The app-level rate limit (60s per email, routes/auth.js) rejects an immediate
-  // second request-link with 429 — so wait out the cooldown before retrying.
-  // Set SMOKE_COOLDOWN_WAIT=0 to skip this check during fast iteration.
-  const cooldownWait = process.env.SMOKE_COOLDOWN_WAIT === '0' ? 0 : 61;
-  if (cooldownWait) {
-    console.log(`  ...   waiting ${cooldownWait}s out the request-link rate limit`);
-    await sleep(cooldownWait * 1000);
-  } else {
-    console.log('  ...   SMOKE_COOLDOWN_WAIT=0 — skipping repeat sign-in idempotence check');
-  }
-  if (cooldownWait) {
-    const before2 = logLen();
-    await fetch(`${BASE}/api/auth/request-link`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) });
-    const token2 = await freshTokens(before2);
-    check('second magic link issued after cooldown', Boolean(token2));
-    if (token2) {
-      await fetch(`${BASE}/api/auth/verify`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ token: token2 }),
-        redirect: 'manual',
-      });
-      const dash3 = await fetch(`${BASE}/manage`, { headers: { cookie: session } });
-      const d3 = await dash3.text();
-      // Count rendered "(Village owner)" role labels specifically — a bare /owner/g would
-      // also match the word "ownership" in the empty-state fallback text.
-      const ownerMentions = (d3.match(/\(Village owner\)/g) || []).length;
-      check('repeat sign-in does not duplicate ownership', ownerMentions <= 1);
-    }
-  }
+  await vfetch('/', { headers: { cookie: session } });
+  check('repeat visits grant no membership', d1(`SELECT role FROM village_members m JOIN users u ON m.user_id=u.id WHERE u.email='${email}'`).length === 0);
 }
 
 // --- 8. PR-4 launch readiness: SEO/OG meta, feed discovery, .ics subscription link -------
