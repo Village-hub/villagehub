@@ -8,9 +8,7 @@
  *
  * Exercises the full listing lifecycle against a dedicated 'smokemod' village seeded at
  * moderation_level='auto': /submit respects the level, Village Owners approve/reject pending
- * listings from the /manage queue, and owners set their village's moderation level. The auto-owner
- * wiring (lib/auth.js ensureAutoOwner) makes OWNER_EMAIL the owner of smokemod on first signed-in
- * visit — no new grant path needed. Deterministic across runs: scripts/reset-smoke-listings.sql
+ * listings from the /manage queue, and owners set their village's moderation level. Deterministic across runs: scripts/reset-smoke-listings.sql
  * wipes + re-seeds the smoke village first (cascades clear its listings/memberships) and clears the
  * smoke emails' magic_links rows, so the app's 60s per-email request-link rate limit can't make
  * back-to-back runs flaky. Log scraping is encoding-aware (PowerShell redirects as UTF-16LE).
@@ -27,7 +25,7 @@ const VILLAGE_HOST = process.env.VILLAGE_HOST || 'smokemod.localhost';
 const LOG = join(ROOT, 'dev-server.log');
 
 // Fixed smoke identities (the reset SQL wipes slug='smokemod'; cascades clear memberships).
-const OWNER_EMAIL = 'smoke-modowner@example.org'; // first signer of the auto village → Village Owner
+const OWNER_EMAIL = 'smoke-modowner@example.org';
 const PLAIN_EMAIL = 'smoke-modplain@example.org'; // signed in, holds no roles at all
 
 let pass = 0;
@@ -184,12 +182,11 @@ async function submitListing(title, cookie, url = '') {
   return vfetch('/submit', { method: 'POST', headers, body });
 }
 
-// --- 1. owner sign-in + auto-owner wiring → management card ------------------------
+// --- 1. owner sign-in → management card ------------------------
 const ownerCookie = await signIn(OWNER_EMAIL);
 check('owner magic-link sign-in issues a session cookie', Boolean(ownerCookie));
 if (!ownerCookie) process.exit(1);
 {
-  // First signed-in visit to the (auto) village triggers ensureAutoOwner.
   const vh = await vfetch('/', { headers: { cookie: ownerCookie } });
   check('village page greets the signed-in owner', vh.status === 200 && (await vh.text()).includes('Signed in as'));
 

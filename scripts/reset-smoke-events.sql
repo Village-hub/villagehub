@@ -3,8 +3,7 @@
 -- The Phase 6 events/feeds suite runs against a dedicated village ('smokeevents',
 -- moderation_level='auto') that it seeds itself. This file (a) guarantees the village
 -- exists at the level the tests assume, and (b) wipes its child rows + memberships so
--- every run starts from empty events/feed/memberships — making the auto-owner wiring
--- deterministic ("first signer of an auto village becomes its owner"). It also ensures
+-- every run starts from empty events/feed/memberships. It also ensures
 -- 'tideswell' exists (the cross-village scoping probe needs a second village to prove
 -- deletes/updates can't cross boundaries) and clears smoke-pattern magic-link history
 -- so the 60s request-link rate limit can't 429 this run. Only these two villages are
@@ -40,3 +39,10 @@ INSERT OR IGNORE INTO villages (slug, name, moderation_level) VALUES ('smoketown
 -- both branches. Reset to '' first: the suite sets it, and repeatability means every run starts
 -- from the same state (same pattern as the moderation_level resets above).
 UPDATE villages SET facebook_url = '' WHERE slug IN ('smokedir', 'smoketown');
+
+
+-- Explicit moderator fixture. Signing in never grants village roles.
+INSERT OR IGNORE INTO users (email) VALUES ('smoke-eventsowner@example.org');
+INSERT INTO village_members (village_id, user_id, role)
+SELECT v.id, u.id, 'owner' FROM villages v CROSS JOIN users u
+WHERE v.slug = 'smokeevents' AND u.email = 'smoke-eventsowner@example.org';

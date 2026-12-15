@@ -66,7 +66,7 @@ export async function createVillageRequest(env, { slug = '', name = '', contactE
   );
   if ((recent?.n ?? 0) > 0) return { error: 'Please wait a minute before submitting another request.' };
 
-  // Race-safe insert — same single-statement pattern as ensureAutoOwner/grantVillageOwner: the
+  // Race-safe insert — same single-statement pattern as grantVillageOwner: the
   // pending-dedupe guard lives inside the statement (D1 serialises writes), so two concurrent
   // submissions from one email can't both land; the loser sees changes = 0 and gets the dedupe error.
   const res = await run(

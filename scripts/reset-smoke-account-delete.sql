@@ -3,7 +3,7 @@
 -- The v0.2.0 deletion suite runs against a dedicated auto-moderated village ('smokeacctdel')
 -- that it seeds itself, and deletes its identities mid-run (that IS the feature under test).
 -- This file restores the preconditions every run assumes:
---   * the smoke village exists with moderation_level='auto' (first signer becomes Village Owner),
+--   * the smoke village exists with moderation_level='auto',
 --   * no leftover membership/listing/ownership rows for the smoke identities,
 --   * magic-link rate-limit history cleared so the 60s per-email cooldown can't 429 a re-run.
 -- Only this one smoke village and smoke-pattern users are touched; real local-dev state is preserved.

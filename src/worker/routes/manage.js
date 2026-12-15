@@ -1,7 +1,6 @@
 /**
  * /manage — gated management section.
- * Phase 4: shows the signed-in user's village memberships (auto-owner for
- * moderation_level='auto' villages). Phase 5 adds a Site Owner admin card
+ * Phase 4: shows the signed-in user's village memberships. Phase 5 adds a Site Owner admin card
  * (village-request approval queue + Site Owner management) and per-village
  * management cards (pending listing queue, feed-post pinning/deletion, group-page
  * CRUD, member-role granting, moderation-level setting); Phase 6 adds the "What best
@@ -9,7 +8,7 @@
  * governance endpoints stay owner-only.
  */
 import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } from '../lib/auth.js';
-import { getFirst, getAll } from '../lib/db.js';
+import { getFirst, getAll, villagesWithoutOwners } from '../lib/db.js';
 import { isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { villageDomain } from '../lib/village.js';
@@ -49,7 +48,7 @@ export async function handleManage(request, env) {
     const owners = (await getAll(env, `SELECT email FROM users WHERE is_site_owner = 1 ORDER BY email`)).map(
       (r) => r.email,
     );
-    admin = { pending, owners };
+    admin = { pending, owners, unowned: await villagesWithoutOwners(env) };
   }
 
   // Phase 5: pending listing queue for every village this user owns.
@@ -195,7 +194,7 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
         ${memberships.map(m => `<li><a href="https://${escapeHtml(m.slug)}.${domain}">${escapeHtml(m.name)}</a> <span class="muted">(Village ${escapeHtml(m.role)})</span></li>`).join('\n        ')}
       </ul>`
-    : `<p class="muted">No village memberships yet. Sign in on a village subdomain (e.g. tideswell.villagehub.uk) to claim ownership of an auto-moderated village.</p>`;
+    : `<p class="muted">No village memberships yet. Ask a Village Owner or Site Owner to grant you a role.</p>`;
 
   const adminCard = admin ? renderAdminCard(admin, notice) : '';
   const ownerCards = owned
@@ -332,6 +331,14 @@ function renderAdminCard(admin, notice) {
   return `
     <div class="card">
       <h2 style="margin-top:0">Site Owner admin</h2>
+      ${admin.unowned.length ? `<h3>Villages without an owner</h3>
+      <p>Choose someone who has already signed in. Owners can appoint other owners and manage village content.</p>
+      ${admin.unowned.map(v => `<form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/members/grant-owner">
+        <label>First owner email for ${escapeHtml(v.name)} (${escapeHtml(v.slug)})
+          <input type="email" name="email" required autocomplete="off">
+        </label>
+        <button type="submit">Grant Village Owner</button>
+      </form>`).join("")}` : ""}
       <h3>Pending village requests</h3>
       ${pendingList}
       <h3>Site Owners</h3>
