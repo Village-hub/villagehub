@@ -1,11 +1,14 @@
 /**
  * Shared input-validation helpers (Phase 7 security hardening).
  *
- * Portable pure functions only — no CF-specific APIs, no dependencies (EXIT_PLAN.md rules 1–2),
- * so they behave identically under wrangler dev, Miniflare, or any Node host. This file is the
- * first extract of the "unify shared helpers" backlog item; further validators (EMAIL_RE, SLUG_RE)
- * can join here as that work lands.
+ * Portable pure functions only, shared across request, approval and rendering paths.
  */
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export function isVillageSlug(label) {
+  return label !== 'www' && label.length <= 63 && SLUG_RE.test(label);
+}
 
 /**
  * True only for absolute http(s) URLs — blocks javascript:, data:, vbscript: and other
