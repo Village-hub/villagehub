@@ -12,7 +12,7 @@
  * - GET /robots.txt  — allows everything, points at the sitemap.
  */
 import { getAll } from '../lib/db.js';
-import { layout, escapeHtml } from '../lib/html.js';
+import { contactLink, layout, escapeHtml } from '../lib/html.js';
 import { villageDomain } from '../lib/village.js';
 
 /** The request's own origin — privacy page and robots/sitemap stay host-agnostic. */
@@ -37,33 +37,28 @@ function villageUrl(slug, hostname, env) {
 export async function handlePrivacy(request, env) {
   const body = `
     <h1>Privacy notice</h1>
-    <p class="muted">Village Hub is a small, community-run directory. We keep data collection to the minimum needed for it to work.</p>
+    <p>Village Hub runs a community directory. For questions about your information or to make a request, email ${contactLink(env)}.</p>
 
     <section class="card">
-      <h2>What we store</h2>
-      <ul style="padding-left:1.2rem;margin:.5rem 0">
-        <li><strong>Your email address</strong> — only when you sign in (magic link) or submit content. It identifies your account and any listings, events or posts you create.</li>
-        <li><strong>A session cookie</strong> — a random token that keeps you signed in. Nothing else is tracked: no analytics scripts, no advertising, no third-party cookies.</li>
-        <li><strong>Content you publish</strong> — listings, events and feed posts are public by design; they may show your email as the author where the village displays it.</li>
+      <h2>What we collect and who sees it</h2>
+      <p>Anyone can read published listings, posts, group pages and events. Check your text before submitting it. Contact details and author credits can be public, including in feeds and calendars.</p>
+      <p>We use your email to send sign-in links and manage your account, roles, submissions and village requests. Moderators see information needed to review requests. Other owners of a listing can see your email. We record administrative decisions, including who made them, to resolve disputes.</p>
+      <p>Cloudflare hosts the site and database. In production, Brevo processes your email address to deliver sign-in links. We use a sign-in cookie and no advertising or analytics cookies.</p>
+    </section>
+
+    <section class="card">
+      <h2>How long information stays</h2>
+      <ul style="padding-left:1.2rem">
+        <li>Single-use sign-in links expire after 15 minutes. We store a hash of the token. The signed session cookie contains your email, account ID and expiry and normally lasts 30 days. <a href="/manage">Sign out</a> to clear it.</li>
+        <li>We count sign-in requests and listing submissions by IP address when available to limit abuse. Later sign-in requests clear used and expired links and prune counters from previous UTC days in batches. Records may remain longer when traffic is low.</li>
+        <li>Your account remains until deleted. Published content, attribution, village requests and administrative records can still contain your email afterwards. They have no automatic deletion date. Earlier backups may also contain information removed from the live site.</li>
       </ul>
     </section>
 
     <section class="card">
-      <h2>Why we store it</h2>
-      <p>Solely to run the service: sign you in, attribute content you create, and let village moderators manage their own pages. We do not sell data or share it with advertisers.</p>
-    </section>
-
-    <section class="card">
-      <h2>Your controls</h2>
-      <ul style="padding-left:1.2rem;margin:.5rem 0">
-        <li><strong>Erase your account yourself:</strong> sign in, open <a href="/manage">Manage</a>, and use the danger zone to permanently erase your identity, memberships and listing ownership. This cannot be undone.</li>
-        <li><strong>Sign out:</strong> ends your session on this device.</li>
-      </ul>
-    </section>
-
-    <section class="card">
-      <h2>Questions</h2>
-      <p>Ask any village's moderators, or the Site Owner via the contact details on the start page. We aim to answer within a few days.</p>
+      <h2>Your choices</h2>
+      <p><strong>Erase your account yourself:</strong> open <a href="/manage">Manage</a> and use the danger zone to remove your sign-in account, memberships and listing ownership. If you are the last Site Owner or the only owner of a village, appoint another owner first.</p>
+      <p>Email ${contactLink(env)} to ask for a copy, correct or remove information, object to its use or request a restriction. Include the relevant page address and keep sign-in links private. You can also <a href="https://ico.org.uk/make-a-complaint/">raise a concern with the Information Commissioner’s Office</a>.</p>
     </section>
 
     <p><a href="/">← Village Hub home</a></p>`;

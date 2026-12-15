@@ -60,3 +60,11 @@ ${extraHead}
 </body>
 </html>`;
 }
+
+/** Public enquiry address, independent of the transactional mail sender. */
+export function contactLink(env) {
+  const configured = String(env.CONTACT_EMAIL || "").trim();
+  const email = /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(configured)
+    ? configured : "villagehub@proton.me";
+  return `<a href="mailto:${email}">${email}</a>`;
+}
