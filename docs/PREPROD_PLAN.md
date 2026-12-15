@@ -56,7 +56,7 @@ Phase 8 growth set (organisations/claims/hours/badges), image upload → R2 (pla
 
 Follows DEPLOYMENT.md "Production release" steps 1–6, with two refinements:
 
-- **database_id refinement:** `main` is branch-protected ("changes must be made through a pull request"), so the production D1 id edit rides as a tiny chore PR against main immediately after the uat→main release merge (one-line diff + DEPLOYMENT.md note), then `npm run deploy` from main.
+- Keep the UAT binding in git on both branches. Follow `DEPLOYMENT.md` and the dedicated production helper to supply the production account and database separately. No main-only edit is needed.
 - **Verification checklist (post-deploy):** apex landing; `tideswell.villagehub.uk`; magic-link email end-to-end via Brevo; cookie domain-scoping (one sign-in works across subdomains); `/api/health`; branded 404; sitemap fetch; rate limits live (submit-flood probe). Then tag **v1.0.0** + GitHub Release with notes; announce and invite first contributing villages (Phase 7 final items).
 - Fresh `SESSION_SECRET` on production (never reuse UAT's); ensure `DISPLAY_MAGIC_LINKS` is **not set**; `SITE_OWNER_EMAILS` set before the first sign-in.
 
