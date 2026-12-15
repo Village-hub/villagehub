@@ -101,6 +101,34 @@ Other UAT notes:
 - Cookies get the `Secure` flag automatically over https (protocol-derived in `routes/auth.js`).
 - The landing page's canonical/OG tags point at `https://villagehub.uk` — cosmetic until the domain exists.
 
+## Testing local code against real UAT data (`npm run dev:remote`)
+
+Village-subdomain pages aren't routable on workers.dev (see above), but you can still preview them — and exercise any path-routed flow — against the **real remote database** from your machine:
+
+```bash
+npm run dev:remote        # = wrangler dev --remote, serves on http://127.0.0.1:8787
+```
+
+The Worker runs locally (fast iteration, breakpoints, `*.localhost` village hostnames still work via the in-Worker hostname dispatch), while resource bindings point at the remote D1 of whichever account `wrangler login` is authenticated to — on the `uat` branch that's the UAT database. Verified against wrangler 4.171.1; Cloudflare now deprecates the flag in favour of per-resource `"remote": true` config (see their [remote-bindings docs](https://developers.cloudflare.com/workers/development-testing/#remote-bindings)) — when the flag eventually disappears, move the recipe into a config variant and update this section.
+
+Caveats:
+- **Writes are real.** Anything you submit, approve or delete through this server mutates the live UAT database (and production once `main` carries the production `database_id`). Treat it as a staging environment, not a sandbox.
+- **Never run the smoke suites against it.** The suites seed and reset state via `wrangler d1 execute --local` — a *different* database than this server reads — so their assertions would fail or pass vacuously. Use plain `npm run dev` (local mode) for suite runs; reserve `dev:remote` for manual/exploratory testing.
+- Remote migrations are your responsibility before first use: if a branch adds a migration, run `npm run db:migrate:remote` or the remote-backed server will 500 on the new column (e.g. `no such column: v.facebook_url` until 0010 is applied remotely).
+
+## Backups (weekly, manual)
+
+PREPROD_PLAN Track B item 7 — until a cron→R2 export job exists (backlog), backups are a weekly manual D1 export:
+
+```bash
+npm run db:export:remote   # → exports/remote-dump.sql (schema + data, plain SQL)
+```
+
+- Run from `uat` for the UAT database on a weekly rhythm; from `main` once the production release exists and its `wrangler.jsonc` carries the production `database_id`. The export resolves the database by id within whichever account you're authenticated to — a mismatched account errors out rather than exporting the wrong data.
+- `exports/` is gitignored, so dumps never enter the repo. Copy them off-machine once real user emails exist (UAT testing onward); they are personal-data backups under UK GDPR like everything else in D1.
+- Also take a dump immediately **before** each uat → main release merge: it's the rollback reference for "what production looked like before this release".
+- Restore rehearsal (never against live data without a plan): replay a dump into a scratch database with `npx wrangler d1 execute <scratch-db> --remote --file=exports/remote-dump.sql`. The dump being plain SQL is itself an EXIT_PLAN portability check — do it once per release cycle so the path stays proven.
+
 ## UAT sign-off criteria (before merging uat → main)
 
 **Sign-off completed 2026-12-13** — all nine smoke suites green against local dev server (auth 17, village 21, roles 27, listings 33, onboarding 38, phase5 85, account-delete 38, events 43, directory 19 — 0 failures); warm landing theme verified live on UAT (`/styles.css` + hero art + brand header). Release: **v0.2.0**. Prior sign-off 2026-12-11 (all six criteria met; release merge `uat` → `main` same day).
