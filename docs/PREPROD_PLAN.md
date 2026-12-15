@@ -47,9 +47,9 @@ Phase 8 growth set (organisations/claims/hours/badges), image upload → R2 (pla
 2. **Production account:** create next week; use per-command `CLOUDFLARE_API_TOKEN` to keep two accounts distinct without wrangler login toggling (DEPLOYMENT.md anticipates this); label contexts clearly.
 3. **Brevo:** free account now; sender identity — recommend `hello@villagehub.uk`; note the free daily quota (magic links are low-volume by nature).
 4. **ICO:** check the data-protection fee obligation/tier for a UK community site processing personal data (emails); register before launch if required. The privacy page + erasure flow already cover the transparency/rights basics.
-5. **Versioning:** confirm Decision 1 — bump to 0.3.0 in PR 2, tag at the next promotion; v1.0.0 reserved for Tideswell-live. Optionally add lightweight `uat-<date>` tags per UAT deploy (DEPLOYMENT backlog note) to close the #31 convention gap.
+- [x] **Versioning — Decision 1 resolved 2026-12-15:** package.json + `VERSION` constant at **0.3.0** on uat (shipped with PR #38); tag `v0.3.0` at the next uat→main promotion; v1.0.0 reserved for Tideswell-live; no retro-tag for untagged #31 — gap noted in project.md's Decision Log instead. Lightweight `uat-<date>` tags stay backlog until external testers make UAT deploys frequent (DEPLOYMENT.md versioning note).
 6. **Uptime monitoring:** free tier (e.g. UptimeRobot) pointed at `/api/health` once PR 2 ships; GitHub Releases as the rollback reference.
-7. **Backups:** document a weekly manual `npm run db:export` against production D1 in DEPLOYMENT.md; cron→R2 export is a later optional enhancement (verify free-tier Cron Trigger limits when the account exists).
+- [x] **Backups — weekly manual D1 export** *(shipped 2026-12-15, PR #38: `npm run db:export:remote` script + DEPLOYMENT.md "Backups (weekly, manual)" section; cron→R2 export stays a later optional enhancement — verify free-tier Cron Trigger limits when the production account exists)*
 8. **Repo optics for public launch:** README/CONTRIBUTING polish, GitHub social-preview image upload (manual, repo settings), topics/tags, Discussions decision (Decision 7).
 
 ## Track C — Release-day sequence (production week)
@@ -64,10 +64,10 @@ Follows DEPLOYMENT.md "Production release" steps 1–6, with two refinements:
 
 | # | Decision | Recommendation |
 |---|---|---|
-| 1 | Version plan: bump to 0.3.0 in PR 2 → tag at next promotion; v1.0.0 reserved for launch. Retro-tag #31? | Yes to the bump; skip a retro-tag (note the gap in the Decision Log instead) |
+| 1 | Version plan: bump to 0.3.0 in PR 2 → tag at next promotion; v1.0.0 reserved for launch. Retro-tag #31? | **Resolved 2026-12-15** — 0.3.0 already on uat (package.json + `VERSION`); tag at the next uat→main promotion; no retro-tag, gap noted in project.md's Decision Log instead |
 | 2 | Tideswell launch content: extend seed.sql vs manual entry on launch day | Seed — testable and reproducible in UAT first |
 | 3 | Governance audit trail: table now vs structured console logs only | Table (migration 0008; cheap, additive, supports the ICO item) |
 | 4 | Rate-limit thresholds (`/submit` per IP; magic-link per IP + global) | Start: submit 10/hr/IP; link requests 5/hr/IP + ~200/day global — tune from UAT traffic |
 | 5 | Image upload (R2, Phase 5 item): pre-launch or post? | Post-launch v1.0.x — placeholder fallback is decent for launch optics |
-| 6 | Pull forward `villages.facebook_url` for the Tideswell header? | Yes if Tideswell has an active FB page at launch (trivial additive change) |
+| 6 | Pull forward `villages.facebook_url` for the Tideswell header? | **Resolved 2026-12-15** — shipped as migration `0010_village_facebook.sql` (PR #37): http(s)-only validation via `lib/validate.js`, rendered in village header/footer + landing directory cards; loose facebook.com domain check deferred until real links exist |
 | 7 | Enable GitHub Discussions? | Optional; nice community optics post-launch |
