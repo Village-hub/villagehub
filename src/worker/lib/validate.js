@@ -26,3 +26,23 @@ export function isHttpUrl(value) {
     return false; // not an absolute URL → reject
   }
 }
+
+/**
+ * True only for absolute http(s) URLs whose host is facebook.com or fb.com (any subdomain, e.g.
+ * m.facebook.com). The loose domain check behind villages.facebook_url (migration 0010): the
+ * village-settings endpoint refuses anything else with an err banner, and render points re-check
+ * stored values before emitting an <a href> — same defence-in-depth pattern as isHttpUrl for
+ * listings.url. Portable pure function: no CF-specific APIs, no dependencies (EXIT_PLAN rules 1–2).
+ */
+export function isFacebookUrl(value) {
+  if (!isHttpUrl(value)) return false;
+  try {
+    const host = new URL(String(value).trim()).hostname.toLowerCase();
+    return (
+      host === 'facebook.com' || host.endsWith('.facebook.com') ||
+      host === 'fb.com' || host.endsWith('.fb.com')
+    );
+  } catch {
+    return false; // unreachable once isHttpUrl passed, but keeps the function total
+  }
+}

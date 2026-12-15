@@ -14,6 +14,7 @@
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
 import { getFirst, getAll, run, batch } from '../lib/db.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
+import { isFacebookUrl } from '../lib/validate.js';
 import { GOVERNANCE_ACTIONS as GA, governanceEvent, recordGovernanceEvent } from '../lib/governance.js';
 import { cookieDomainFor } from '../lib/village.js';
 import { layout } from '../lib/html.js';
@@ -376,8 +377,17 @@ export async function handleAdminAction(request, env) {
     }
     const level = String(form.get('moderation_level') || '');
     if (!['auto', 'approve_featured_only', 'approve_all'].includes(level)) return fail('Unknown moderation level.');
-    await run(env, `UPDATE villages SET moderation_level = ? WHERE id = ?`, [level, village.id]);
-    return redirect('/manage?ok=' + encodeURIComponent(`${slug} now uses "${level}" moderation.`));
+    // Decision 6 (pulled forward from Phase 8, migration 0010): the village's Facebook page.
+    // Loose facebook.com/fb.com host check at the write point; render points re-check stored values.
+    const fbRaw = String(form.get('facebook_url') || '').trim();
+    if (fbRaw && !isFacebookUrl(fbRaw)) {
+      return fail('The Facebook page URL must be an http(s) link on facebook.com or fb.com.');
+    }
+    await run(env, `UPDATE villages SET moderation_level = ?, facebook_url = ? WHERE id = ?`, [level, fbRaw, village.id]);
+    const okMsg = fbRaw
+      ? `${slug} now uses "${level}" moderation and links its Facebook page.`
+      : `${slug} now uses "${level}" moderation.`;
+    return redirect('/manage?ok=' + encodeURIComponent(okMsg));
   }
 
   // POST /api/manage/onboarding — "What best describes you?" role-intent capture (Phase 6).

@@ -12,7 +12,7 @@ import { getFirst, getAll, run, insertAndGetId } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, ensureAutoOwner, upsertUser } from '../lib/auth.js';
 import { canModerateVillage } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
-import { isHttpUrl } from '../lib/validate.js';
+import { isHttpUrl, isFacebookUrl } from '../lib/validate.js';
 import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
 import { buildEventIcs, buildCalendarIcs } from '../lib/ics.js';
 import { buildRssFeed, toRfc822 } from '../lib/rss.js';
@@ -122,6 +122,7 @@ async function renderVillagePage(village, env, url, email) {
   const body = `
     <h1>${escapeHtml(village.name)}</h1>
     ${email ? `<p class="muted">Signed in as <strong>${escapeHtml(email)}</strong></p>` : ''}
+    ${village.facebook_url && isFacebookUrl(village.facebook_url) ? `<p><a href="${escapeHtml(village.facebook_url)}" rel="noopener">Find us on Facebook</a></p>` : ''}
     <div style="margin:1rem 0">
       <a href="/events" class="btn btn-green">Events calendar</a>
       <a href="/submit" class="btn btn-honey" style="margin-left:.5rem">Suggest a listing</a>
@@ -170,7 +171,7 @@ async function renderVillagePage(village, env, url, email) {
     </section>`).join('\n    ') || '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>'}
 
     <footer style="margin-top:3rem;padding-top:1.5rem;border-top:1px solid #e3ddcf" class="muted">
-      <a href="/">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''} · <a href="/feed">RSS feed</a> · <a href="/privacy">Privacy</a>
+      ${village.facebook_url && isFacebookUrl(village.facebook_url) ? `<a href="${escapeHtml(village.facebook_url)}" rel="noopener">Find us on Facebook</a> · ` : ''}<a href="/">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''} · <a href="/feed">RSS feed</a> · <a href="/privacy">Privacy</a>
     </footer>`;
 
   // PR-4 launch readiness: per-village SEO/OG. Canonical + Open Graph/Twitter cards so links shared
