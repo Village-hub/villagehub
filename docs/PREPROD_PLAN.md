@@ -44,11 +44,11 @@ Phase 8 growth set (organisations/claims/hours/badges), image upload → R2 (pla
 ## Track B — Non-code prep (parallel, now → domain week)
 
 1. **Domain:** buy `villagehub.uk` via Cloudflare Registrar (~£10/yr); the zone joins the CF account automatically. Immediately after: verify the sender in Brevo (SPF/DKIM from the dashboard) and add a DMARC record (start `p=quarantine`, monitor, tighten later).
-2. **Production account:** create next week; use per-command `CLOUDFLARE_API_TOKEN` to keep two accounts distinct without wrangler login toggling (DEPLOYMENT.md anticipates this); label contexts clearly.
+2. **Production account** is being arranged by the operator. Verify the separate account and database IDs with the release runbook.
 3. **Brevo:** free account now; sender identity — recommend `hello@villagehub.uk`; note the free daily quota (magic links are low-volume by nature).
-4. **ICO:** check the data-protection fee obligation/tier for a UK community site processing personal data (emails); register before launch if required. The privacy page + erasure flow already cover the transparency/rights basics.
-- [x] **Versioning — Decision 1 resolved 2026-12-15:** package.json + `VERSION` constant at **0.3.0** on uat (shipped with PR #38); tag `v0.3.0` at the next uat→main promotion; v1.0.0 reserved for Tideswell-live; no retro-tag for untagged #31 — gap noted in project.md's Decision Log instead. Lightweight `uat-<date>` tags stay backlog until external testers make UAT deploys frequent (DEPLOYMENT.md versioning note).
-6. **Uptime monitoring:** free tier (e.g. UptimeRobot) pointed at `/api/health` once PR 2 ships; GitHub Releases as the rollback reference.
+4. **Privacy** — verify delivery to `villagehub@proton.me`. Confirm the controller identity, lawful basis, retention periods for audit records and backups, processor agreements and any international transfers. Check the [ICO guidance](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-be-informed/) and fee position before launch. Record decisions and update the notice as needed.
+5. **Versioning** — PR #41 is tagged `v0.3.0`. The next candidate is `v0.4.0`. Keep `v1.0.0` for the approved public launch.
+6. **Monitoring** — configure a free uptime check on `/api/health` and check a D1-backed route independently.
 - [x] **Backups — weekly manual D1 export** *(shipped 2026-12-15, PR #38: `npm run db:export:remote` script + DEPLOYMENT.md "Backups (weekly, manual)" section; cron→R2 export stays a later optional enhancement — verify free-tier Cron Trigger limits when the production account exists)*
 8. **Repo optics for public launch:** README/CONTRIBUTING polish, GitHub social-preview image upload (manual, repo settings), topics/tags, Discussions decision (Decision 7).
 
@@ -64,10 +64,10 @@ Follows DEPLOYMENT.md "Production release" steps 1–6, with two refinements:
 
 | # | Decision | Recommendation |
 |---|---|---|
-| 1 | Version plan: bump to 0.3.0 in PR 2 → tag at next promotion; v1.0.0 reserved for launch. Retro-tag #31? | **Resolved 2026-12-15** — 0.3.0 already on uat (package.json + `VERSION`); tag at the next uat→main promotion; no retro-tag, gap noted in project.md's Decision Log instead |
-| 2 | Tideswell launch content: extend seed.sql vs manual entry on launch day | Seed — testable and reproducible in UAT first |
-| 3 | Governance audit trail: table now vs structured console logs only | Table (migration 0008; cheap, additive, supports the ICO item) |
+| 1 | Version plan | v0.3.0 tagged. No retrospective tag for #31. |
+| 2 | Tideswell launch content | Approve genuine content separately from test fixtures. |
+| 3 | Governance audit | Implemented in migration 0009. |
 | 4 | Rate-limit thresholds (`/submit` per IP; magic-link per IP + global) | Start: submit 10/hr/IP; link requests 5/hr/IP + ~200/day global — tune from UAT traffic |
 | 5 | Image upload (R2, Phase 5 item): pre-launch or post? | Post-launch v1.0.x — placeholder fallback is decent for launch optics |
-| 6 | Pull forward `villages.facebook_url` for the Tideswell header? | **Resolved 2026-12-15** — shipped as migration `0010_village_facebook.sql` (PR #37): http(s)-only validation via `lib/validate.js`, rendered in village header/footer + landing directory cards; loose facebook.com domain check deferred until real links exist |
+| 6 | Facebook links | Migration 0010 and host validation implemented. |
 | 7 | Enable GitHub Discussions? | Optional; nice community optics post-launch |
