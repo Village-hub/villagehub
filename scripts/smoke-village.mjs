@@ -314,5 +314,22 @@ async function freshTokens(sinceLen) {
   }
 }
 
+// --- 8. PR-4 launch readiness: SEO/OG meta, feed discovery, .ics subscription link -------
+{
+  const home = await vfetch('/');
+  const homeHtml = await home.text();
+  check('village home carries canonical + Open Graph meta', homeHtml.includes('rel="canonical"') && homeHtml.includes('property="og:title"') && homeHtml.includes('property="og:description"'));
+  // Feed discovery: layout() renders <link rel="alternate"> when feedHref is passed.
+  check('village home advertises the RSS feed in <head>', homeHtml.includes('rel="alternate"') && homeHtml.includes('application/rss+xml'));
+
+  const cal = await vfetch('/events');
+  const calHtml = await cal.text();
+  check('calendar page offers a visible .ics subscription link', calHtml.includes('href="/events.ics"'));
+
+  // Privacy route is host-agnostic — works on village subdomains too.
+  const priv = await vfetch('/privacy');
+  check('GET /privacy renders on village subdomains', priv.status === 200 && (await priv.text()).includes('Privacy notice'));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

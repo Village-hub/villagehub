@@ -189,5 +189,31 @@ const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)
   check('unknown /api route still returns 501 JSON', res.status === 501);
 }
 
+// --- 5. PR-4 launch readiness: privacy, sitemap, robots, branded 404 ---------------------
+{
+  const priv = await fetch(`${BASE}/privacy`);
+  const privHtml = await priv.text();
+  check('GET /privacy renders a privacy notice', priv.status === 200 && privHtml.includes('Privacy notice') && privHtml.includes('Erase your account yourself'));
+
+  const sm = await fetch(`${BASE}/sitemap.xml`);
+  const smXml = await sm.text();
+  check('GET /sitemap.xml is valid XML listing the apex', sm.status === 200 && (sm.headers.get('content-type') || '').includes('xml') && smXml.includes('<urlset') && smXml.includes(`<loc>${BASE}/</loc>`));
+  // Every village in D1 must appear — sitemap is built from the DB at request time.
+  const villages = d1(`SELECT slug FROM villages ORDER BY slug ASC`);
+  check('sitemap lists every village subdomain', villages.length > 0 && villages.every((v) => smXml.includes(`${v.slug}.localhost`)));
+
+  const rb = await fetch(`${BASE}/robots.txt`);
+  const rbText = await rb.text();
+  check('GET /robots.txt allows crawling and points at the sitemap', rb.status === 200 && rbText.includes('Allow: /') && rbText.includes('/sitemap.xml'));
+
+  const nf = await fetch(`${BASE}/definitely-not-a-page`);
+  const nfHtml = await nf.text();
+  check('unknown apex path → branded 404 page with real 404 status', nf.status === 404 && nfHtml.includes('Page not found') && nfHtml.includes('← Village Hub home'));
+
+  // Privacy must also work on a village subdomain (host-agnostic route).
+  const privV = await vfetch('/privacy', { host: 'smokedir.localhost' });
+  check('GET /privacy works on village subdomains too', privV.status === 200 && (await privV.text()).includes('Privacy notice'));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

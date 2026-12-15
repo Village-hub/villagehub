@@ -170,10 +170,27 @@ async function renderVillagePage(village, env, url, email) {
     </section>`).join('\n    ') || '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>'}
 
     <footer style="margin-top:3rem;padding-top:1.5rem;border-top:1px solid #e3ddcf" class="muted">
-      <a href="/">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''} · <a href="/feed">RSS feed</a>
+      <a href="/">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''} · <a href="/feed">RSS feed</a> · <a href="/privacy">Privacy</a>
     </footer>`;
 
-  return htmlPage(village.name, body);
+  // PR-4 launch readiness: per-village SEO/OG. Canonical + Open Graph/Twitter cards so links shared
+  // into social/messaging apps unfurl with the village name and description; RSS discovery link in
+  // <head> (layout() renders it) so feed readers can find /feed automatically.
+  const origin = `${url.protocol}//${url.host}`;
+  const description = `Community hub for ${village.name}: local events, listings and news.`;
+  const headMeta = [
+    `<link rel="canonical" href="${escapeHtml(origin)}/">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="Village Hub">`,
+    `<meta property="og:title" content="${escapeHtml(village.name)} · Village Hub">`,
+    `<meta property="og:description" content="${escapeHtml(description)}">`,
+    `<meta property="og:url" content="${escapeHtml(origin)}/">`,
+    `<meta name="twitter:card" content="summary">`,
+    `<meta name="twitter:title" content="${escapeHtml(village.name)} · Village Hub">`,
+    `<meta name="twitter:description" content="${escapeHtml(description)}">`,
+  ].join('\n');
+
+  return htmlPage(village.name, body, { headMeta, feedHref: `${origin}/feed` });
 }
 
 /* ---------- events routes ---------- */
@@ -231,14 +248,14 @@ async function handleEventsRoute(request, env, village, url) {
 
   const body = `
     <h1>${escapeHtml(village.name)} events</h1>
-    <p class="muted">All times shown in UK local time.</p>
+    <p class="muted">All times shown in UK local time. <a href="/events.ics">Subscribe to the calendar (.ics)</a> — works with Outlook, Apple Calendar and Google Calendar.</p>
     <div style="display:flex;align-items:center;gap:.75rem;margin:1rem 0">
       <a href="/events?month=${prevMonth}" class="btn" aria-label="Previous month, ${escapeHtml(monthKeyLabel(prevMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem"><span aria-hidden="true">←</span> ${escapeHtml(monthKeyLabel(prevMonth))}</a>
       <strong style="font-size:1.1rem">${escapeHtml(monthLabel)}</strong>
       <a href="/events?month=${nextMonth}" class="btn" aria-label="Next month, ${escapeHtml(monthKeyLabel(nextMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem">${escapeHtml(monthKeyLabel(nextMonth))} <span aria-hidden="true">→</span></a>
     </div>
     ${calendarHtml}
-    <p style="margin-top:1.5rem"><a href="/">← Village home</a>${canManageEvents ? ` · <a href="/events/manage">Manage events</a>` : ''}</p>`;
+    <p style="margin-top:1.5rem"><a href="/">← Village home</a>${canManageEvents ? ` · <a href="/events/manage">Manage events</a>` : ''} · <a href="/privacy">Privacy</a></p>`;
 
   return htmlPage(`${village.name} events`, body);
 }
@@ -691,8 +708,9 @@ function formatEventWhen(utc) {
   return d && t ? `${d}, ${t}` : d || t;
 }
 
-function htmlPage(title, body) {
-  return new Response(layout({ title, body }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+/** PR-4: shared page shell wrapper. headMeta/feedHref pass through to layout() (SEO/OG + RSS discovery). */
+function htmlPage(title, body, { headMeta = '', feedHref = '' } = {}) {
+  return new Response(layout({ title, body, headMeta, feedHref }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
 function renderVillageNotFound(url, slug) {

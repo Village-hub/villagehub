@@ -16,6 +16,7 @@ import { handleAdminAction } from './routes/admin.js';
 import { handleVillageRequestPage, handleVillageRequestCreate } from './routes/village-requests.js';
 import { handleVillageHost } from './routes/village.js';
 import { handleDirectory } from './routes/directory.js';
+import { handlePrivacy, handleSitemap, handleRobots } from './routes/site.js';
 import { layout } from './lib/html.js';
 
 /** Bump alongside package.json at release time (PREPROD_PLAN PR-2); surfaced by /api/health.
@@ -105,6 +106,11 @@ async function dispatch(request, env) {
   if (path === '/api/auth/logout') return handleLogout(request, env);
   if (path === '/manage' || path === '/manage/') return handleManage(request, env);
 
+  // PR-4 launch readiness: site-level public routes on every host — privacy notice, sitemap, robots.
+  if (path === '/privacy' || path === '/privacy/') return handlePrivacy(request, env);
+  if (path === '/sitemap.xml') return handleSitemap(request, env);
+  if (path === '/robots.txt') return handleRobots(request, env);
+
   // Phase 6: public new-village request form (approval matrix: "Anyone (public form)").
   if (path === '/request-village' || path === '/request-village/') return handleVillageRequestPage(request, env);
   if (path === '/api/village-requests') return handleVillageRequestCreate(request, env);
@@ -128,7 +134,24 @@ async function dispatch(request, env) {
 
   // Delegate everything else to the static assets in ./public.
   if (env.ASSETS) {
-    return env.ASSETS.fetch(request);
+    const assetResponse = await env.ASSETS.fetch(request);
+    // PR-4 launch readiness: unknown paths on non-village hosts get a branded 404 page
+    // (real 404 status, so search engines don't index it) instead of Cloudflare's default.
+    // Village subdomains never reach here — handleVillageHost() above answers them first.
+    if (assetResponse.status === 404) return withSecurityHeaders(notFoundPage());
+    return assetResponse;
   }
-  return new Response('Not found', { status: 404 });
+  return notFoundPage();
+}
+
+/** PR-4 branded 404 for unknown paths on apex/localhost hosts — through the shared layout() shell. */
+function notFoundPage() {
+  const body = `
+    <h1>Page not found</h1>
+    <div class="banner err">That page doesn't exist (or has moved). It may have been removed, or the address may be mistyped.</div>
+    <p><a href="/">← Village Hub home</a> · <a href="/request-village">Request your village</a></p>`;
+  return new Response(layout({ title: 'Page not found', body }), {
+    status: 404,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
 }

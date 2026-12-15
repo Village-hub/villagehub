@@ -31,12 +31,12 @@ Closes the Phase 7 fleet-review items "Public-write abuse limits", "Response-har
 - [x] Smoke assertions for audit rows (extend roles/phase5 suites, or a new smoke-governance.mjs). *(shipped 2026-12-14 — extended the three suites that already exercise the actions: roles (+5 checks), listings (+2), phase5 (+1), account-delete (+1); reset SQL wipes per-suite events for repeatability)*
 
 ### PR 4 — `feat/launch-readiness` (content & SEO)
-- [ ] Privacy page `/privacy` (+ footer link): data collected (magic-link email; listing contact email post-Phase 8), session cookie scoping, retention, erasure rights (flow already shipped), ICO fee status note. The site is a UK data controller → Track B item 4.
-- [ ] Per-village SEO/OG meta + `sitemap.xml` route on the apex + `robots.txt`.
-- [ ] Feed discovery polish: wire `layout()`'s `feedHref` head slot into the village shell; visible `/events.ics` subscription link on the calendar page (Phase 6 open item).
-- [ ] Branded apex 404 — Worker-rendered via `layout()` (keeps one rendering path; CF routes everything through the Worker anyway).
-- [ ] Accessibility full pass: focus-visible rings, WCAG AA colour-contrast verification, inline field-level errors if cheap.
-- [ ] Tideswell launch content — Decision 2 (extend seed.sql vs manual entry on launch day; recommendation: seed — testable and reproducible in UAT first).
+- [x] Privacy page `/privacy` (+ footer link): data collected (magic-link email; listing contact email post-Phase 8), session cookie scoping, retention, erasure rights (flow already shipped), ICO fee status note. The site is a UK data controller → Track B item 4. *(shipped 2026-12-15 — `src/worker/routes/site.js` renders host-agnostic plain-English copy on every host; footer-linked from both shells; self-service erasure signposted via the /manage danger zone. ICO fee check remains open as Track B item 4 — non-code)*
+- [x] Per-village SEO/OG meta + `sitemap.xml` route on the apex + `robots.txt`. *(shipped 2026-12-15 — canonical + Open Graph/Twitter meta on village pages; `/sitemap.xml` built from D1 at request time so newly approved villages appear without a deploy; host-derived URLs, no CF-specific APIs (EXIT_PLAN rule 2))*
+- [x] Feed discovery polish: wire `layout()`'s `feedHref` head slot into the village shell; visible `/events.ics` subscription link on the calendar page (Phase 6 open item). *(shipped 2026-12-15 — closes the Phase 6 follow-up)*
+- [x] Branded apex 404 — Worker-rendered via `layout()` (keeps one rendering path; CF routes everything through the Worker anyway). *(shipped 2026-12-15 — real 404 status + security headers replace the bare 'Not found' fallback)*
+- [x] Accessibility full pass: focus-visible rings, WCAG AA colour-contrast verification, inline field-level errors if cheap. *(shipped 2026-12-15 — dual-tone `:focus-visible` ring keeps ≥3:1 on cream and dark surfaces; `--green-500`/`--honey-dark` darkened for AA text contrast. Inline field-level errors stay backlog — banners remain the v1 error surface)*
+- [x] Tideswell launch content — Decision 2 (extend seed.sql vs manual entry on launch day; recommendation: seed — testable and reproducible in UAT first). *(Decision 2 resolved seed-first 2026-12-15: realistic demo rows in `seed.sql`, every invented free-text field prefixed `[demo] ` as the single grep handle; swap to real Tideswell copy on launch day)*
 
 ### Deliberately deferred (post-v1.0.0)
 Phase 8 growth set (organisations/claims/hours/badges), image upload → R2 (placeholder fallback ships at launch — Decision 5), `SMOKE_BASE_URL` mode for running suites against deployed environments (small PR once CI exists; valuable on release day), dark mode, recurring-event expansion.
