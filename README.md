@@ -39,7 +39,8 @@ src/worker/
 public/                    static assets: img/ brand graphics only (logo mark, OG image, hero banner, icons) — the landing page is Worker-rendered now
 schema.sql                 human-readable summary of the D1 schema (definitions live in migrations/)
 migrations/                numbered additive-only SQL migrations (wrangler d1 migrations)
-seed.sql                   idempotent Tideswell seed data (npm run db:seed)
+seed.sql                   local and UAT demo fixtures (npm run db:seed)
+seed-production.sql        moderated Tideswell baseline, no demo data or owner
 docs/                      brand asset inventory + regeneration prompts (brand-assets.md), deployment & release runbook (DEPLOYMENT.md)
 scripts/
   smoke-auth.mjs           magic-link auth flow checks against a running dev server
