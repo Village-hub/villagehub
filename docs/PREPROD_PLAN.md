@@ -36,7 +36,7 @@ Closes the Phase 7 fleet-review items "Public-write abuse limits", "Response-har
 - [x] Feed discovery polish: wire `layout()`'s `feedHref` head slot into the village shell; visible `/events.ics` subscription link on the calendar page (Phase 6 open item). *(shipped 2026-12-15 — closes the Phase 6 follow-up)*
 - [x] Branded apex 404 — Worker-rendered via `layout()` (keeps one rendering path; CF routes everything through the Worker anyway). *(shipped 2026-12-15 — real 404 status + security headers replace the bare 'Not found' fallback)*
 - [x] Accessibility full pass: focus-visible rings, WCAG AA colour-contrast verification, inline field-level errors if cheap. *(shipped 2026-12-15 — dual-tone `:focus-visible` ring keeps ≥3:1 on cream and dark surfaces; `--green-500`/`--honey-dark` darkened for AA text contrast. Inline field-level errors stay backlog — banners remain the v1 error surface)*
-- [x] Tideswell launch content — Decision 2 (extend seed.sql vs manual entry on launch day; recommendation: seed — testable and reproducible in UAT first). *(Decision 2 resolved seed-first 2026-12-15: realistic demo rows in `seed.sql`, every invented free-text field prefixed `[demo] ` as the single grep handle; swap to real Tideswell copy on launch day)*
+- [ ] Rehearse approved Tideswell content separately from the moderated `seed-production.sql` baseline. `seed.sql` contains invented local and UAT fixtures only.
 
 ### Deliberately deferred (post-v1.0.0)
 Phase 8 growth set (organisations/claims/hours/badges), image upload → R2 (placeholder fallback ships at launch — Decision 5), `SMOKE_BASE_URL` mode for running suites against deployed environments (small PR once CI exists; valuable on release day), dark mode, recurring-event expansion.
