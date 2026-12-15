@@ -146,6 +146,21 @@ async function freshTokens(sinceLen) {
   // Regression: a non-standard Content-Type (e.g. application/html) makes browsers
   // DOWNLOAD the page instead of rendering it — curl/body checks alone won't catch that.
   check('HTML pages served as text/html (browsers render, not download)', (res.headers['content-type'] || '').startsWith('text/html'));
+
+  // Decision 6 (migration 0010): villages.facebook_url renders on the village page when set.
+  // Set it directly in D1 here — the settings endpoint that writes it is covered by
+  // smoke-listings.mjs; this suite proves the render points (header + footer).
+  execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE villages SET facebook_url = 'https://www.facebook.com/tideswellpage' WHERE slug = '${VILLAGE_HOST.split('.')[0]}'"`, { stdio: 'ignore' });
+  const fbHtml = await (await vfetch('/')).text();
+  check('village page links its Facebook page when set', fbHtml.includes('<a href="https://www.facebook.com/tideswellpage"'));
+
+  // Defence-in-depth: render points re-check stored values — a non-facebook host never navigates.
+  execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE villages SET facebook_url = 'javascript:alert(1)' WHERE slug = '${VILLAGE_HOST.split('.')[0]}'"`, { stdio: 'ignore' });
+  const badFbHtml = await (await vfetch('/')).text();
+  check('non-facebook stored URL is not rendered as a link', !badFbHtml.includes('javascript:alert'));
+
+  // Leave the village clean for later runs and real local-dev browsing.
+  execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE villages SET facebook_url = '' WHERE slug = '${VILLAGE_HOST.split('.')[0]}'"`, { stdio: 'ignore' });
 }
 
 // --- 2. apex/localhost still serves the landing page --------------------------

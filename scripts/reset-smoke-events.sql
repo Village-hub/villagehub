@@ -34,3 +34,9 @@ INSERT OR IGNORE INTO villages (slug, name, moderation_level) VALUES ('smokedir'
 -- 'tideswell' is shared with smoke:village (which seeds its own events/posts), so only the
 -- name/slug are guaranteed here — never its child rows.
 INSERT OR IGNORE INTO villages (slug, name, moderation_level) VALUES ('smoketown', 'Smoke Town', 'auto');
+
+-- Decision 6 (migration 0010): smoke-directory.mjs asserts that a village's Facebook page link
+-- renders on its directory card only when set — smoketown gets one here so the suite can prove
+-- both branches. Reset to '' first: the suite sets it, and repeatability means every run starts
+-- from the same state (same pattern as the moderation_level resets above).
+UPDATE villages SET facebook_url = '' WHERE slug IN ('smokedir', 'smoketown');
