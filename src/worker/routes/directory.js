@@ -13,7 +13,7 @@
  * (handleVillageHost answers <slug>.villagehub.uk/ first and returns a Response).
  */
 import { getAll } from '../lib/db.js';
-import { escapeHtml } from '../lib/html.js';
+import { contactLink, escapeHtml } from '../lib/html.js';
 import { villageDomain } from '../lib/village.js';
 import { isFacebookUrl } from '../lib/validate.js';
 
@@ -194,6 +194,7 @@ export async function handleDirectory(request, env) {
       <p>© 2026 Village Hub · Licensed AGPL-3.0</p>
       <nav aria-label="Footer">
         <a href="/privacy">Privacy</a>
+        ${contactLink(env)}
         <a href="https://github.com/Village-hub/villagehub">GitHub</a>
         <a href="https://github.com/Village-hub/villagehub/blob/main/project.md">Roadmap</a>
         <a href="https://github.com/Village-hub/villagehub/blob/main/CONTRIBUTING.md">Contributing</a>
