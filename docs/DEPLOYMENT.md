@@ -69,7 +69,7 @@ Prerequisites: Node ≥ 18, `npm install`, a Cloudflare account with the Workers
 3. **Apply schema + seed:**
    ```bash
    npm run db:migrate:remote   # applies migrations 0001–0006
-   npm run db:seed:uat         # demo fixtures for isolated UAT only
+   npm run db:seed:remote      # idempotent Tideswell seed — safe to re-run
    ```
 4. **Set secrets** (take effect immediately; no redeploy needed):
    ```bash
@@ -146,7 +146,7 @@ npm run db:export:remote   # → exports/remote-dump.sql (schema + data, plain S
 2. Authenticate as the production account (`npx wrangler login`, or `CLOUDFLARE_API_TOKEN` per command), create its D1 (`npx wrangler d1 create village-hub-db`) and set that `database_id` in `wrangler.jsonc` **on main** as part of the release PR.
 3. Attach custom domains to the Worker (dashboard: Worker → Settings → Domains & Routes): apex `villagehub.uk` and wildcard `*.villagehub.uk`, both as custom domains on `village-hub`. Keep route config out of the repo so UAT deploys never try to attach production domains.
 4. Email: once `villagehub.uk` exists, verify the domain (or a sender address on it) in Brevo and set `BREVO_API_KEY` + `MAIL_FROM=Village Hub <hello@villagehub.uk>` as production secrets — no code change; the `mail.js` adapter switches on key presence. Ensure `DISPLAY_MAGIC_LINKS` is **not** set on the production Worker (on-page display mode lets anyone sign in as any address).
-5. Apply migrations and `seed-production.sql` using the verified production configuration. Never run `seed.sql` or `db:seed:uat` here. On a fresh database expect Tideswell, four categories, `approve_all` and no owners or public content. On existing databases inspect moderation, ownership and demo rows separately. The baseline preserves existing data. Assign an owner and verify approved local content before opening access.
+5. Run the same sequence as UAT steps 3–4 against production: `npm run db:migrate:remote`, `npm run db:seed:remote`, secrets.
 6. `npm run deploy` from `main`. Verify: apex landing page, a village subdomain (e.g. `tideswell.villagehub.uk`), magic-link email delivery, and cookie domain-scoping (one sign-in works across subdomains).
 
 ## Future improvement (backlog)
