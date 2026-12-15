@@ -3,11 +3,11 @@
 :root {
   --green-900: #1f3d2b;
   --green-700: #2d5a3d;
-  --green-500: #4a7c59;
+  --green-500: #3f6b4c; /* PR-4 a11y: darkened from #4a7c59 so .slug/.brand text passes WCAG AA (4.5:1) on tinted/cream backgrounds */
   --cream: #faf6ec;
   --paper: #fffdf7;
   --honey: #e8a33d;
-  --honey-dark: #b97a1f;
+  --honey-dark: #8f5c12; /* PR-4 a11y: darkened from #b97a1f so .badge text passes WCAG AA (4.66:1) on the honey tint */
   --ink: #2b2a26;
   --muted: #6f6d61;
   --line: #e7dfcd;
@@ -206,6 +206,17 @@ h1, h2, h3 {
   border-color: rgba(176, 58, 58, 0.35);
   color: #8c2f2f;
 }
+
+/* PR-4 a11y: visible keyboard focus everywhere (WCAG 2.4.7). Dual-tone ring — dark green
+   outline + light honey halo — guarantees ≥3:1 contrast against both light (cream/paper) and
+   dark (green footer/header) surfaces, whatever the element sits on. */
+:focus-visible {
+  outline: 3px solid #1f3d2b;
+  box-shadow: 0 0 0 6px #ffd76b;
+  border-radius: 4px;
+}
+/* Inputs already get a themed focus treatment below; keep the halo but drop the double ring. */
+.search input:focus-visible { outline: none; }
 
 /* Skip link — visually hidden until focused (Web Interface Guidelines: skip link for main content) */
 .skip-link {
