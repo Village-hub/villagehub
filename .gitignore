@@ -3,6 +3,7 @@ node_modules/
 
 # Wrangler / Cloudflare local state
 .wrangler/
+wrangler.production-*.json
 .dev.vars
 
 # Build output
