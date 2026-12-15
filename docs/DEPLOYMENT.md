@@ -133,12 +133,17 @@ npm run db:export:remote   # → exports/remote-dump.sql (schema + data, plain S
 
 **Sign-off completed 2026-12-13** — all nine smoke suites green against local dev server (auth 17, village 21, roles 27, listings 33, onboarding 38, phase5 85, account-delete 38, events 43, directory 19 — 0 failures); warm landing theme verified live on UAT (`/styles.css` + hero art + brand header). Release: **v0.2.0**. Prior sign-off 2026-12-11 (all six criteria met; release merge `uat` → `main` same day).
 
-- [x] All six smoke suites green against a local dev server (`npm run smoke:auth`, `smoke:village`, `smoke:roles`, `smoke:listings`, `npm run smoke:onboarding`, `npm run smoke:phase5`)
-- [x] Magic-link sign-in works on the deployed UAT URL (link rendered on-page in display mode; `[mail:dev]` console blocks as backup)
-- [x] Site Owner bootstrap + admin queue behave against remote D1
-- [x] A village request approved in UAT creates its village row remotely (`npx wrangler d1 execute village-hub-db --remote --command "SELECT slug, name FROM villages"`)
-- [x] Listing submit/moderation and ownership succession verified on the deployed build
-- [x] The 60-second per-email rate-limit cooldown behaves correctly over real network latency
+### v0.4.0 candidate
+
+Record the commit, CI run, UAT deployment ID, migration state, tester and date for this candidate. Earlier sign-offs apply only to their own releases.
+
+- [ ] Run the complete CI workflow on the integrated UAT commit. Check `/api/health` for version 0.4.0 and load a database-backed directory page.
+- [ ] In isolated UAT, check sign-in, cooldown, session logout, Site Owner bootstrap, first-owner assignment and request approval. Review existing roles for unintended grants from earlier builds.
+- [ ] On local village hosts, verify repeated visits leave an ownerless village unchanged. Test listing moderation, ownership succession, editor restrictions, events, RSS, ICS and account erasure.
+- [ ] Confirm privacy and footer contact details, keyboard access, mobile layout and branded errors.
+- [ ] Check the production baseline against disposable SQLite. Rehearse restore using a separate scratch database. Keep real identities out of display-mode UAT.
+- [ ] Record explicit UAT sign-off before any promotion. Production deployment requires a separate approval.
+
 
 ## Production release (future: new account + villagehub.uk domain)
 
