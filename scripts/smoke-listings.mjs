@@ -210,8 +210,23 @@ if (!ownerCookie) process.exit(1);
   check('non-owner settings POST refused (err banner)', denied.status === 302 && denied.location.includes('Only an owner'));
   const deniedQueue = await postForm('/api/manage/villages/smokemod/listings/1/approve', plainCookie, {});
   check('non-owner listing approve refused', deniedQueue.status === 302 && deniedQueue.location.includes('Only an owner'));
-}
 
+  const path = '/api/manage/villages/smokemod/content';
+  const fields = { description: 'Hills & dales', welcome: 'Welcome <friends>',
+    resource_label_0: 'Bus & train', resource_url_0: 'https://example.org/travel' };
+  const page = async () => (await vfetch('/')).text();
+  check('public details require owner access', (await postForm(path, plainCookie, fields)).location.includes('Only an owner'));
+  check('owner can save public details', (await postForm(path, ownerCookie, fields)).location.startsWith('/manage?ok='));
+  const html = await page();
+  check('escaped village content and local links are public', html.includes('Hills &amp; dales') &&
+    html.includes('Welcome &lt;friends&gt;') && html.includes('href="https://example.org/travel"') && html.includes('Bus &amp; train'));
+  for (const bad of [{ welcome: 'a'.repeat(801) }, { resource_url_0: 'javascript:alert(1)' }, { resource_label_0: '' }]) {
+    await postForm(path, ownerCookie, { ...fields, ...bad });
+    check('invalid village change preserves prior content', (await page()).includes('Welcome &lt;friends&gt;'));
+  }
+  await postForm(path, ownerCookie, { welcome: '', description: '' });
+  check('empty content removes welcome and resources', !(await page()).includes('Local resources'));
+}
 // --- 3. owner sets moderation level via the settings form ---------------------------
 {
   const r = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all' });
