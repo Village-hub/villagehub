@@ -11,6 +11,12 @@ export function getDb(env) {
   return env.DB;
 }
 
+export function publicListing(env, villageId, id) {
+  return getFirst(env, `SELECT id, title, description, url, kind, profile_json
+    FROM listings WHERE village_id = ? AND id = ?
+      AND status = 'published' AND archived_at IS NULL`, [villageId, id]);
+}
+
 /** First matching row, or null. */
 export async function getFirst(env, sql, params = []) {
   return getDb(env).prepare(sql).bind(...params).first();
