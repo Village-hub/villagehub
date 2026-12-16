@@ -136,7 +136,7 @@ h1, h2, h3 {
 
 .card-grid {
   display: grid; gap: 20px;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
 }
 .card {
   position: relative;
@@ -146,12 +146,21 @@ h1, h2, h3 {
   padding: 26px;
   box-shadow: var(--shadow);
 }
-.village-card h3 { margin-bottom: 4px; }
+.card { min-width: 0; overflow-wrap: anywhere; }
+.village-card {
+  display: flex; flex-direction: column; align-items: flex-start;
+  gap: 10px; padding: clamp(18px, 3vw, 26px);
+}
+.village-card h3 { margin: 0; font-size: 1.55rem; }
+.village-card a:not(.btn) { color: var(--green-700); text-underline-offset: .16em; }
+.village-card p { max-width: 100%; margin: 0; }
+.village-card:not(.cta-card) h3 a::after { content: ' ↗'; color: var(--honey-dark); }
+.village-card:not(.cta-card) p:last-child { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); width: 100%; }
+.cta-card .btn { margin-top: auto; text-align: center; }
 .cta-card {
   border: 2px dashed var(--green-500);
   background: rgba(74, 124, 89, 0.05);
   box-shadow: none;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
 }
 .ribbon {
   position: absolute; top: 14px; right: -8px;

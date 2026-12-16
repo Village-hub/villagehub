@@ -73,7 +73,7 @@ export async function handleDirectory(request, env) {
   const ctaCard = `
           <article class="card village-card cta-card">
             <h3>Your village here</h3>
-            <p>Every village that signs up gets its own subdomain — <span class="slug">yourvillage.${escapeHtml(domain)}</span> — with a self-serve management section for listings.</p>
+            <p>Give your community a home for local listings and events.</p>
             <a class="btn btn-green" href="/request-village">Request your village</a>
           </article>`;
 
