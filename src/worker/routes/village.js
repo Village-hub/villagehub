@@ -9,7 +9,7 @@
  * lib/village.js.
  */
 import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
-import { getFirst, getAll, run, suggestListing, publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent } from '../lib/db.js';
+import { getFirst, getAll, run, suggestListing, publicListing, publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, upsertUser } from '../lib/auth.js';
 import { canModerateVillage } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
@@ -50,6 +50,10 @@ export async function handleVillageHost(request, env) {
     });
   }
   if (path === '/' || path === '') return renderVillagePage(village, env, url, email);
+  const listing = path.match(/^\/listings\/([1-9]\d*)$/);
+  if (listing && Number.isSafeInteger(+listing[1])) {
+    return renderListingPage(env, village, +listing[1]);
+  }
   if (path === '/events') return handleEventsRoute(request, env, village, url);
   const icsMatch = path.match(/^\/events\/(\d+)\/ics\.ics$/);
   if (icsMatch && Number.isSafeInteger(+icsMatch[1])) return handleEventIcs(env, village, +icsMatch[1]);
@@ -167,7 +171,7 @@ async function renderVillagePage(village, env, url, email) {
       <div style="display:grid;gap:.75rem;margin-top:.5rem">
         ${items.map(l => `
         <article style="border:1px solid #e3ddcf;border-radius:8px;padding:.75rem 1rem;background:#fff">
-          <h3 style="margin:0 0 .25rem;font-size:1.05rem">${escapeHtml(l.title)}${l.featured ? ' <span aria-hidden="true">⭐</span><span class="sr-only">(featured)</span>' : ''}</h3>
+          <h3 style="margin:0 0 .25rem;font-size:1.05rem"><a href="/listings/${l.id}">${escapeHtml(l.title)}</a>${l.featured ? ' <span aria-hidden="true">⭐</span><span class="sr-only">(featured)</span>' : ''}</h3>
           ${l.description ? `<p style="margin:.25rem 0;color:#6b7261">${escapeHtml(l.description)}</p>` : ''}
           ${isHttpUrl(l.url) ? `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener">Visit website</a>` : ''}
           ${publicProfile(l)}
@@ -198,6 +202,20 @@ async function renderVillagePage(village, env, url, email) {
   ].join('\n');
 
   return htmlPage(village.name, body, { headMeta, feedHref: `${origin}/feed` });
+}
+
+async function renderListingPage(env, village, id) {
+  const listing = await publicListing(env, village.id, id);
+  if (!listing) return missingPage('Listing');
+  return htmlPage(`${listing.title} · ${village.name}`, `
+    <p><a href="/">← ${escapeHtml(village.name)}</a></p>
+    <article class="card">
+      <h1>${escapeHtml(listing.title)}</h1>
+      ${listing.description ? `<p>${escapeHtml(listing.description)}</p>` : ''}
+      ${isHttpUrl(listing.url) ? `<p><a href="${escapeHtml(listing.url)}" rel="noopener">Visit website</a></p>` : ''}
+      ${publicProfile(listing)}
+    </article>
+    <p><a href="/events?listing_id=${id}">View events hosted by ${escapeHtml(listing.title)}</a></p>`);
 }
 
 /* ---------- events routes ---------- */
