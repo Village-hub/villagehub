@@ -90,8 +90,10 @@ await action('create', admin, details);
 const first = await home();
 assert.ok(first.includes('Hill &amp; Dale') && first.includes('&lt;Club&gt;') && first.includes('Societies'));
 assert.ok(!first.includes(email('match')));
-assert.ok(first.includes('Meeting times') && first.includes('Monday · 09:00–12:30'));
-assert.ok(first.includes('Map &amp; directions') && first.includes('https://example.org/join'));
+assert.ok(!first.includes('Meeting times') && !first.includes('https://example.org/join'));
+assert.match(await home('/?q=hill&kind=group&category=Societies'), /Hill &amp; Dale/);
+assert.match(await home('/?kind=business'), /No listings match these filters/);
+assert.match(await home('/?q=%22%3Cbad%3E'), /value="&quot;&lt;bad&gt;"/);
 const id = first.match(/manage\?claim=(\d+)/)[1];
 const publicPath = '/listings/' + id;
 const cafe = { ...details, kind: 'business', start_0: '08:00', end_0: '16:00', url: 'https://example.org/cafe' };
@@ -102,12 +104,13 @@ assert.ok((await home(publicPath)).includes('https://example.org/club'));
 await action(id + '/edit', admin, cafe);
 const saved = await get(panel + '&edit=' + id, admin);
 assert.ok(saved.includes('value="16:00"') && saved.includes('value="https://example.org/cafe"'));
-for (const view of [await home(), await home(publicPath)]) {
-  assert.ok(view.includes('Monday · 08:00–16:00') && view.includes('href="https://example.org/cafe"'));
-}
+const cafePage = await home(publicPath);
+assert.ok(cafePage.includes('Monday · 08:00–16:00') && cafePage.includes('href="https://example.org/cafe"'));
+assert.ok(cafePage.includes('/manage?claim=' + id));
 await action(id + '/edit', admin, details);
 assert.ok(first.includes('href="' + publicPath + '"'));
 const groupPage = await home(publicPath);
+assert.ok(groupPage.includes('Monday · 09:00–12:30') && groupPage.includes('Map &amp; directions') && groupPage.includes('https://example.org/join'));
 await home(publicPath, '', null, 404, 'tideswell');
 assert.ok(groupPage.includes('Hill &amp; Dale') && groupPage.includes('&lt;Club&gt;'));
 assert.ok(groupPage.includes('Meeting times') && !groupPage.toLowerCase().includes(email('match')));
@@ -140,7 +143,7 @@ for (const reviewer of [admin, site]) {
 await action(id + '/approve', site);
 assert.ok(!(await get(panel, site)).includes('Approve listing'));
 assert.ok((await home()).includes('New name'));
-assert.ok((await home()).includes('Opening hours') && !(await home()).includes('https://example.org/join'));
+assert.ok(!(await home()).includes('Opening hours') && !(await home(publicPath)).includes('https://example.org/join'));
 const event = { title: 'Hosted fair', starts_at: '2090-06-01T00:30', listing_id: id };
 const eventPath = '/events/manage';
 assert.ok((await home(eventPath, admin)).includes('name="listing_id"'));
