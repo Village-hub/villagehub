@@ -125,7 +125,7 @@ export async function handleDirectory(request, env) {
         <a href="https://github.com/Village-hub/villagehub">GitHub</a>
         <a class="btn btn-honey" href="/request-village">Add your village</a>
       </nav>
-      <a class="btn btn-green account-link" href="/manage">${email ? 'Manage' : 'Sign in'}</a>
+      <a class="btn btn-green account-link" href="${email ? '/manage' : '/manage?home=1'}">${email ? 'Manage' : 'Sign in'}</a>
     </div>
   </header>
 

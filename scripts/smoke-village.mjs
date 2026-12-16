@@ -127,9 +127,9 @@ async function freshTokens(sinceLen) {
   const res = await vfetch('/');
   const html = await res.text();
   check('village subdomain / renders 200 with village name', res.status === 200 && html.includes('Tideswell'));
-  check('village visitors can sign in', html.includes('href="/manage"') && html.includes('>Sign in</a>'));
+  check('village visitors can sign in', html.includes('href="/manage?home=1"') && html.includes('>Sign in</a>'));
   const landing = await fetch(BASE + '/?q=tideswell');
-  check('directory search keeps sign-in visible', (await landing.text()).includes('href="/manage">Sign in</a>'));
+  check('directory search keeps sign-in visible', (await landing.text()).includes('href="/manage?home=1">Sign in</a>'));
   check('village page links to events + submit', html.includes('/events') && html.includes('/submit'));
   check('public village calendar shows today', html.includes('id="calendar"') && html.includes('aria-current="date"'));
   const december = await (await vfetch('/?month=2026-12')).text();

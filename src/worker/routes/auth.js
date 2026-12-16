@@ -6,7 +6,7 @@
  *   Accepts JSON or form-encoded bodies so the login page works without JS.
  * GET  /api/auth/verify?token=… — confirmation interstitial only; NEVER consumes the
  *   token (email scanners prefetch GET links and would burn it before the user clicks).
- * POST /api/auth/verify — consume token, set session cookie, redirect to /manage.
+ * POST /api/auth/verify — consume token, set session cookie, return to the same host.
  * POST /api/auth/logout — clear session cookie (form posts from /manage).
  */
 import { getFirst } from '../lib/db.js';
@@ -31,10 +31,11 @@ import { EMAIL_RE } from '../lib/validate.js';
 
 const COOLDOWN_SECONDS = 60; // app-level rate limiting — EXIT_PLAN.md rule 2 (portable, no CF rules)
 
-// Carry only a listing ID through the sign-in interstitial. Never follow arbitrary return URLs.
-function claimQuery(url, separator = '?') {
+// Carry only a home flag or listing ID through the sign-in interstitial. Never follow arbitrary return URLs.
+export function loginQuery(url, separator = '?') {
   const id = url.searchParams.get('claim');
-  return /^[1-9][0-9]{0,15}$/.test(id) ? separator + 'claim=' + id : '';
+  return /^[1-9][0-9]{0,15}$/.test(id) ? separator + 'claim=' + id :
+    url.searchParams.get('home') === '1' ? separator + 'home=1' : '';
 }
 
 export async function handleRequestLink(request, env) {
@@ -87,7 +88,7 @@ export async function handleRequestLink(request, env) {
   await purgeExpiredMagicLinks(env);
   await pruneStaleWindows(env);
   const origin = new URL(request.url).origin;
-  const link = `${origin}/api/auth/verify?token=${encodeURIComponent(token)}${claimQuery(new URL(request.url), '&')}`;
+  const link = `${origin}/api/auth/verify?token=${encodeURIComponent(token)}${loginQuery(new URL(request.url), '&')}`;
   const message = {
     to: email,
     subject: 'Your Village Hub sign-in link',
@@ -113,7 +114,7 @@ export async function handleRequestLink(request, env) {
     return errorResponse(request, 502, "We couldn't send your sign-in email right now — please try again in a moment.");
   }
   if (contentType.includes('application/json')) return Response.json({ ok: true });
-  return new Response(null, { status: 302, headers: { Location: '/manage?sent=1' } });
+  return new Response(null, { status: 302, headers: { Location: '/manage?sent=1' + loginQuery(new URL(request.url), '&') } });
 }
 
 export async function handleVerify(request, env) {
@@ -157,7 +158,7 @@ export async function handleVerify(request, env) {
   const domain = cookieDomainFor(url.hostname, env);
   return new Response(null, {
     status: 302,
-    headers: { Location: '/manage' + claimQuery(url), 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure, domain }) },
+    headers: { Location: loginQuery(url) === '?home=1' ? '/' : '/manage' + loginQuery(url), 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure, domain }) },
   });
 }
 
@@ -178,7 +179,7 @@ function renderConfirmInterstitial(url, email) {
     <h1>Confirm sign-in</h1>
     <p>You're about to sign in to Village Hub as <strong>${escapeHtml(email)}</strong>.</p>
     <div class="card">
-      <form method="post" action="/api/auth/verify${claimQuery(url)}">
+      <form method="post" action="/api/auth/verify${loginQuery(url)}">
         <input type="hidden" name="token" value="${escapeHtml(url.searchParams.get('token') || '')}">
         <button type="submit">Sign in as ${escapeHtml(email)}</button>
       </form>

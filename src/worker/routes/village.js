@@ -131,7 +131,7 @@ async function renderVillagePage(village, env, url, email) {
         <img class="brand-mark" src="/img/logo-mark.png" width="28" height="28" alt="">
         <span>Village<b>Hub</b></span>
       </a>
-      <a class="btn btn-green" href="/manage">${email ? 'Manage' : 'Sign in'}</a>
+      <a class="btn btn-green" href="${email ? '/manage' : '/manage?home=1'}">${email ? 'Manage' : 'Sign in'}</a>
     </div></header>
     <main id="main">
     <section class="village-banner"><div class="wrap">
