@@ -11,6 +11,12 @@ export function getDb(env) {
   return env.DB;
 }
 
+export function publicListing(env, villageId, id) {
+  return getFirst(env, `SELECT id, title, description, url, kind, profile_json
+    FROM listings WHERE village_id = ? AND id = ?
+      AND status = 'published' AND archived_at IS NULL`, [villageId, id]);
+}
+
 /** First matching row, or null. */
 export async function getFirst(env, sql, params = []) {
   return getDb(env).prepare(sql).bind(...params).first();
@@ -71,7 +77,7 @@ export function listingCategories(env, villageId) {
 }
 
 export function villageListings(env, villageId) {
-  return getAll(env, `SELECT id, title, kind, status, archived_at, owner_user_id
+  return getAll(env, `SELECT id, title, kind, status, archived_at, owner_user_id, description, url, profile_json
     FROM listings WHERE village_id = ? ORDER BY archived_at IS NOT NULL, title COLLATE NOCASE`, [villageId]);
 }
 
@@ -171,7 +177,10 @@ export function myPendingClaims(env, email) {
 }
 
 export function listingQueues(env, email, siteOwner) {
-  return getAll(env, `SELECT v.name, v.slug, COUNT(c.id) AS requests FROM villages v
+  return getAll(env, `SELECT v.name, v.slug, COUNT(c.id) AS requests,
+    (SELECT COUNT(*) FROM listings p WHERE p.village_id = v.id
+      AND p.status = 'pending' AND p.archived_at IS NULL) AS pending
+    FROM villages v
     LEFT JOIN listings l ON l.village_id = v.id AND l.archived_at IS NULL AND l.status = 'published' AND l.owner_user_id IS NULL
     LEFT JOIN listing_claims c ON c.listing_id = l.id
     WHERE v.status = 'active' AND (? OR EXISTS (SELECT 1 FROM village_members m JOIN users u ON u.id = m.user_id

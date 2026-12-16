@@ -32,9 +32,9 @@ async function action(path, cookie, fields = {}, allowed = true) {
   const location = res.headers.get('location');
   assert.ok(location.startsWith(allowed ? '/manage?ok=' : '/manage?err='), path + ' ' + location);
 }
-function home(path = '/', cookie = '', fields = null, status = 200) {
+function home(path = '/', cookie = '', fields = null, status = 200, village = 'smokeorg') {
   return new Promise((resolve, reject) => {
-    const req = request({ path, method: fields ? 'POST' : 'GET', hostname: '127.0.0.1', port: base.port, headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', host: 'smokeorg.localhost:' + base.port } }, res => {
+    const req = request({ path, method: fields ? 'POST' : 'GET', hostname: '127.0.0.1', port: base.port, headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', host: village + '.localhost:' + base.port } }, res => {
       if (res.statusCode !== status) reject(Error(path + ' ' + res.statusCode + ' ' + res.headers.location));
       let body = '';
       res.setEncoding('utf8');
@@ -67,6 +67,7 @@ async function signIn(name, claim = '') {
 }
 
 const admin = await signIn('owner');
+const site = await signIn('site');
 const editor = await signIn('editor');
 const panel = '/manage?listings=smokeorg';
 const form = await get(panel + '&edit=new', admin);
@@ -92,6 +93,12 @@ assert.ok(!first.includes(email('match')));
 assert.ok(first.includes('Meeting times') && first.includes('Monday · 09:00–12:30'));
 assert.ok(first.includes('Map &amp; directions') && first.includes('https://example.org/join'));
 const id = first.match(/manage\?claim=(\d+)/)[1];
+const publicPath = '/listings/' + id;
+assert.ok(first.includes('href="' + publicPath + '"'));
+const groupPage = await home(publicPath);
+await home(publicPath, '', null, 404, 'tideswell');
+assert.ok(groupPage.includes('Hill &amp; Dale') && groupPage.includes('&lt;Club&gt;'));
+assert.ok(groupPage.includes('Meeting times') && !groupPage.toLowerCase().includes(email('match')));
 const claim = '?claim=' + id;
 assert.ok((await get('/manage' + claim)).includes('/api/auth/request-link' + claim));
 const match = await signIn('match', claim);
@@ -110,9 +117,16 @@ const edit = { ...hours, title: 'New name', kind: 'business' };
 await action(id + '/edit', other, edit, false);
 await action(id + '/edit', match, details, false);
 await action(id + '/edit', match, edit);
+await home(publicPath, '', null, 404);
 assert.ok(!(await home()).includes('New name'));
 assert.ok((await get('/manage', admin)).includes('New name'));
-await action(id + '/approve', admin);
+for (const reviewer of [admin, site]) {
+  assert.ok((await get('/manage', reviewer)).includes('Smoke Organisations</a> · 1 pending listing · 0 ownership requests'));
+  const queue = await get(panel, reviewer);
+  assert.ok(queue.includes(prefix + id + '/approve') && queue.includes(prefix + id + '/reject'));
+}
+await action(id + '/approve', site);
+assert.ok(!(await get(panel, site)).includes('Approve listing'));
 assert.ok((await home()).includes('New name'));
 assert.ok((await home()).includes('Opening hours') && !(await home()).includes('https://example.org/join'));
 const event = { title: 'Hosted fair', starts_at: '2090-06-01T00:30', listing_id: id };
@@ -122,6 +136,8 @@ await home(eventPath, admin, { ...event, listing_id: 999999 }, 302);
 await home(eventPath, admin, event, 302);
 await home(eventPath, editor, { title: 'Other fair', starts_at: '2090-06-02T10:00' }, 302);
 const calendar = '/events?month=2090-06&listing_id=' + id;
+const businessPage = await home(publicPath);
+assert.ok(businessPage.includes('New name') && businessPage.includes('Opening hours'));
 const filtered = await home(calendar);
 assert.ok(filtered.includes('Hosted by New name') && !filtered.includes('Other fair'));
 assert.ok(filtered.includes('2090-07&amp;listing_id=' + id));
@@ -131,6 +147,7 @@ assert.ok((await home('/events.ics')).includes('Hosted by New name'));
 assert.ok((await home(eventPath + '/' + eventId, admin)).includes('value="' + id + '" selected'));
 await action(id + '/archive', editor, {}, false);
 await action(id + '/archive', match);
+await home(publicPath, '', null, 404);
 assert.ok(!(await home()).includes('New name'));
 assert.ok(!(await home('/events/' + eventId)).includes('New name'));
 assert.ok((await get('/?q=smokeorg')).includes('0 published listings'));
@@ -183,7 +200,6 @@ for (const action of ['listing_edited', 'listing_archived', 'listing_restored', 
 }
 console.log('Organisation management, moderation, claims, erasure and audit checks passed.');
 
-const site = await signIn('site');
 const registry = '/api/manage/registry/smokeorg';
 const change = async (cookie, fields, allowed) => {
   const res = await post(registry, cookie, fields);
@@ -198,6 +214,7 @@ await change(site, { action: 'moderation', level: 'unknown' }, false);
 await change(site, { action: 'moderation', level: 'auto' }, true);
 assert.ok((await get('/manage', admin)).includes('value="auto" checked'));
 await change(site, { action: 'suspend' }, true);
+await home(publicPath, '', null, 403);
 assert.ok(!(await get('/?q=smokeorg')).includes('Smoke Organisations'));
 assert.ok(!(await get('/sitemap.xml')).includes('smokeorg.'));
 assert.ok((await home('/', '', null, 403)).includes('temporarily unavailable'));

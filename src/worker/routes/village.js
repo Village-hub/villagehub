@@ -9,7 +9,7 @@
  * lib/village.js.
  */
 import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
-import { getFirst, getAll, run, suggestListing, publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent } from '../lib/db.js';
+import { getFirst, getAll, run, suggestListing, publicListing, publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, upsertUser } from '../lib/auth.js';
 import { canModerateVillage } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
@@ -50,6 +50,10 @@ export async function handleVillageHost(request, env) {
     });
   }
   if (path === '/' || path === '') return renderVillagePage(village, env, url, email);
+  const listing = path.match(/^\/listings\/([1-9]\d*)$/);
+  if (listing && Number.isSafeInteger(+listing[1])) {
+    return renderListingPage(env, village, +listing[1]);
+  }
   if (path === '/events') return handleEventsRoute(request, env, village, url);
   const icsMatch = path.match(/^\/events\/(\d+)\/ics\.ics$/);
   if (icsMatch && Number.isSafeInteger(+icsMatch[1])) return handleEventIcs(env, village, +icsMatch[1]);
@@ -87,11 +91,6 @@ async function getSessionEmail(request, env) {
 /* ---------- village home page ---------- */
 
 async function renderVillagePage(village, env, url, email) {
-  const categories = await getAll(
-    env,
-    `SELECT * FROM categories WHERE village_id = ? ORDER BY sort_order ASC, name ASC`,
-    [village.id],
-  );
   const listings = await getAll(
     env,
     `SELECT l.id, l.title, l.description, l.url, l.kind, l.profile_json, l.featured, l.owner_user_id, c.name AS category_name, c.slug AS category_slug
@@ -101,7 +100,7 @@ async function renderVillagePage(village, env, url, email) {
       ORDER BY c.sort_order ASC, c.name ASC, l.featured DESC, l.title ASC`,
     [village.id],
   );
-  const upcomingEvents = await upcoming(env, village.id, 10);
+  const calendar = await villageCalendar(env, village.id, url.searchParams.get('month'));
   const recentPosts = await getAll(
     env,
     `SELECT * FROM posts WHERE village_id = ? ORDER BY featured DESC, created_at DESC LIMIT 20`,
@@ -123,31 +122,37 @@ async function renderVillagePage(village, env, url, email) {
     byCategory.get(key).push(l);
   }
 
+  const home = url.hostname.endsWith('.localhost') ? `${url.protocol}//localhost${url.port ? ':' + url.port : ''}/` : `https://${villageDomain(env)}/`;
+  const facebook = isFacebookUrl(village.facebook_url) ? village.facebook_url : null;
   const body = `
-    <h1>${escapeHtml(village.name)}</h1>
-    ${email ? `<p class="muted">Signed in as <strong>${escapeHtml(email)}</strong></p>` : ''}
-    ${village.facebook_url && isFacebookUrl(village.facebook_url) ? `<p><a href="${escapeHtml(village.facebook_url)}" rel="noopener">Find us on Facebook</a></p>` : ''}
-    <div style="margin:1rem 0">
-      <a href="/events" class="btn btn-green">Events calendar</a>
-      <a href="/submit" class="btn btn-honey" style="margin-left:.5rem">Suggest a listing</a>
-      ${canPost ? `<a href="/post" class="btn btn-green" style="margin-left:.5rem">Post to feed</a>` : ''}
-      ${canPost ? `<a href="/events/manage" class="btn btn-honey" style="margin-left:.5rem">Manage events</a>` : ''}
-      <a href="/manage" class="btn" style="margin-left:.5rem;background:#2d4a22;color:#fff">${email ? 'Manage' : 'Sign in'}</a>
-    </div>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header"><div class="wrap header-inner">
+      <a class="brand" href="${escapeHtml(home)}" aria-label="Village Hub home">
+        <img class="brand-mark" src="/img/logo-mark.png" width="28" height="28" alt="">
+        <span>Village<b>Hub</b></span>
+      </a>
+      <a class="btn btn-green" href="/manage">${email ? 'Manage' : 'Sign in'}</a>
+    </div></header>
+    <main id="main">
+    <section class="village-banner"><div class="wrap">
+      <div><h1>${escapeHtml(village.name)}</h1>
+        <nav aria-label="Village"><a class="btn btn-honey" href="/submit">Suggest a listing</a>
+        ${facebook ? `<a href="${escapeHtml(facebook)}" rel="noopener">${facebook.includes('/groups/') ? 'Village Facebook group' : 'Find us on Facebook'} ↗</a>` : ''}
+        </nav>
+      </div>
+      <img src="/img/hero-village.png" alt="" width="1493" height="640">
+    </div></section>
+    ${email ? `<div class="wrap village-tools"><span>Signed in as <strong>${escapeHtml(email)}</strong></span>
+      ${canPost ? '<a href="/post">Post to feed</a><a href="/events/manage">Manage events</a>' : ''}</div>` : ''}
+    <div class="wrap village-grid">
+    ${calendar}
+    <div class="village-content">
 
     ${groups.length ? `
     <section class="card">
       <h2>Groups &amp; organisations</h2>
       <ul style="padding-left:1.2rem;margin:.5rem 0">
         ${groups.map(g => `<li><a href="/groups/${escapeHtml(g.slug)}">${escapeHtml(g.title)}</a></li>`).join('\n        ')}
-      </ul>
-    </section>` : ''}
-
-    ${upcomingEvents.length ? `
-    <section class="card">
-      <h2>Upcoming events</h2>
-      <ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${upcomingEvents.map(e => `<li><strong>${escapeHtml(e.title)}</strong> — ${formatEventWhen(e.starts_at)}${e.location ? ` · ${escapeHtml(e.location)}` : ''}${hostedBy(e)} <a href="/events/${e.id}">details</a></li>`).join('\n        ')}
       </ul>
     </section>` : ''}
 
@@ -161,23 +166,23 @@ async function renderVillagePage(village, env, url, email) {
       </article>`).join('\n      ')}
     </section>` : ''}
 
+    <section><h2>Local businesses &amp; groups</h2>
     ${[...byCategory.entries()].map(([catName, items]) => `
-    <section class="card">
-      <h2>${escapeHtml(catName)}</h2>
-      <div style="display:grid;gap:.75rem;margin-top:.5rem">
+      <div class="directory-list">
         ${items.map(l => `
-        <article style="border:1px solid #e3ddcf;border-radius:8px;padding:.75rem 1rem;background:#fff">
-          <h3 style="margin:0 0 .25rem;font-size:1.05rem">${escapeHtml(l.title)}${l.featured ? ' <span aria-hidden="true">⭐</span><span class="sr-only">(featured)</span>' : ''}</h3>
+        <article class="card">
+          <span class="category">${escapeHtml(catName === 'Other' ? (l.kind === 'group' ? 'Group' : 'Business') : catName)}</span>
+          <h3><a href="/listings/${l.id}">${escapeHtml(l.title)}</a>${l.featured ? ' <span aria-hidden="true">⭐</span><span class="sr-only">(featured)</span>' : ''}</h3>
           ${l.description ? `<p style="margin:.25rem 0;color:#6b7261">${escapeHtml(l.description)}</p>` : ''}
           ${isHttpUrl(l.url) ? `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener">Visit website</a>` : ''}
           ${publicProfile(l)}
           ${!l.owner_user_id ? `<p class="muted">Unclaimed · <a href="/manage?claim=${l.id}">Claim this listing</a></p>` : ''}
         </article>`).join('\n        ')}
-      </div>
-    </section>`).join('\n    ') || '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>'}
+      </div>`).join('\n    ') || '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>'}
+    </section></div></div></main>
 
-    <footer style="margin-top:3rem;padding-top:1.5rem;border-top:1px solid #e3ddcf" class="muted">
-      ${village.facebook_url && isFacebookUrl(village.facebook_url) ? `<a href="${escapeHtml(village.facebook_url)}" rel="noopener">Find us on Facebook</a> · ` : ''}<a href="/">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''} · <a href="/feed">RSS feed</a> · <a href="/privacy">Privacy</a>
+    <footer class="wrap village-footer">
+      <a href="${escapeHtml(home)}">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''} · <a href="/feed">RSS feed</a> · <a href="/privacy">Privacy</a>
     </footer>`;
 
   // PR-4 launch readiness: per-village SEO/OG. Canonical + Open Graph/Twitter cards so links shared
@@ -197,7 +202,70 @@ async function renderVillagePage(village, env, url, email) {
     `<meta name="twitter:description" content="${escapeHtml(description)}">`,
   ].join('\n');
 
-  return htmlPage(village.name, body, { headMeta, feedHref: `${origin}/feed` });
+  return new Response(`<!doctype html><html lang="en-GB"><head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${escapeHtml(village.name)} · Village Hub</title>${headMeta}
+    <link rel="icon" href="/img/favicon.png">
+    <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/village.css">
+    <link rel="alternate" type="application/rss+xml" title="${escapeHtml(village.name)} feed" href="${escapeHtml(origin)}/feed">
+    </head><body>${body}</body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+async function renderListingPage(env, village, id) {
+  const listing = await publicListing(env, village.id, id);
+  if (!listing) return missingPage('Listing');
+  return htmlPage(`${listing.title} · ${village.name}`, `
+    <p><a href="/">← ${escapeHtml(village.name)}</a></p>
+    <article class="card">
+      <h1>${escapeHtml(listing.title)}</h1>
+      ${listing.description ? `<p>${escapeHtml(listing.description)}</p>` : ''}
+      ${isHttpUrl(listing.url) ? `<p><a href="${escapeHtml(listing.url)}" rel="noopener">Visit website</a></p>` : ''}
+      ${publicProfile(listing)}
+    </article>
+    <p><a href="/events?listing_id=${id}">View events hosted by ${escapeHtml(listing.title)}</a></p>`);
+}
+
+async function villageCalendar(env, villageId, requested) {
+  const current = currentUkMonthKey();
+  const month = parseMonthKey(requested) && requested >= '1900-01' && requested <= '9998-12' ? requested : current;
+  const parsed = parseMonthKey(month);
+  const today = ukParts(Date.now());
+  const next = shiftMonthKey(month, 1);
+  const until = ukLocalToUtc(next + '-01T00:00');
+  const events = await calendarEvents(env, villageId, null, ukLocalToUtc(month + '-01T00:00'), until);
+  const later = month === current ? (await upcoming(env, villageId, 10)).filter(e => e.starts_at >= until) : [];
+  const days = new Map();
+  for (const event of events) {
+    const date = ukParts(parseUtc(event.starts_at));
+    if (!date) continue;
+    if (!days.has(date.day)) days.set(date.day, []);
+    days.get(date.day).push(event);
+  }
+  function cell(day) {
+    if (!day) return '<td></td>';
+    const items = days.get(day);
+    const mark = month === current && day === today.day ? ' aria-current="date"' : '';
+    return `<td${mark}>${items
+      ? `<a href="#day-${day}" aria-label="${day} ${monthKeyLabel(month)}, ${items.length} event${items.length === 1 ? '' : 's'}">${day}</a>`
+      : `<span>${day}</span>`}</td>`;
+  }
+  return `<aside class="card diary" id="calendar" aria-label="Events calendar">
+    <h2>Events calendar</h2>
+    <nav aria-label="Calendar month">
+      <a href="?month=${shiftMonthKey(month,-1)}#calendar" aria-label="Previous month">←</a>
+      <strong>${monthKeyLabel(month)}</strong>
+      <a href="?month=${next}#calendar" aria-label="Next month">→</a>
+    </nav>
+    <table><caption class="sr-only">${monthKeyLabel(month)} events</caption>
+      <thead><tr>${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => `<th scope="col">${d}</th>`).join('')}</tr></thead>
+      <tbody>${monthGrid(parsed.year, parsed.month).map(week => `<tr>${week.map(d => cell(d?.day)).join('')}</tr>`).join('')}</tbody>
+    </table>
+    ${month !== current ? '<a href="/#calendar">Back to this month</a>' : ''}
+    ${[...days].map(([day, items]) => `<div id="day-${day}">${items.map(e =>
+      `<p><a href="/events/${e.id}">${escapeHtml(e.title)}</a><br>${formatEventWhen(e.starts_at)}${e.location ? ' · ' + escapeHtml(e.location) : ''}${hostedBy(e)}</p>`).join('')}</div>`).join('') || '<p>No events this month.</p>'}
+    ${later.length ? `<h3>Coming up</h3>${later.map(e => `<p><a href="/events/${e.id}">${escapeHtml(e.title)}</a><br>${formatEventWhen(e.starts_at)}</p>`).join('')}` : ''}
+    <a href="/events?month=${month}">Full calendar →</a>
+  </aside>`;
 }
 
 /* ---------- events routes ---------- */
