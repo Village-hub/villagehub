@@ -84,7 +84,7 @@ async function getSessionEmail(request, env) {
   try {
     return await verifySession(env, cookies[SESSION_COOKIE]);
   } catch (err) {
-    console.error('[village] session verification failed:', err?.message ?? err);
+    console.error('session_verification_failed:village');
     return null;
   }
 }

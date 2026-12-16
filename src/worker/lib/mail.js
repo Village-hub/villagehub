@@ -1,20 +1,10 @@
 /**
  * Email sending seam — EXIT_PLAN.md rule 6. Provider-agnostic interface:
- *   sendMail(env, { to, subject, text })
+ *   sendMail(env, { to, subject, text }, hostname)
  *
  * Provider selection (first match wins):
- *   BREVO_API_KEY set  → Brevo transactional API v3 — production provider, once villagehub.uk exists.
- *                        Brevo sender verification requires DNS control of the sender's domain, so a
- *                        free @proton.me address can't be verified; don't set this key until the domain
- *                        lands (docs/DEPLOYMENT.md).
- *   RESEND_API_KEY set → Resend — kept as a fallback option; same env-driven switch.
- *   neither             → console provider: magic links print in the wrangler logs as [mail:dev]
- *                        blocks, which is what the smoke suites read tokens back out of. Keep local
- *                        dev on this mode (a Brevo key would send real email and starve the suites).
- *
- * UAT display mode bypasses all of the above: when DISPLAY_MAGIC_LINKS is set, routes/auth.js renders
- * the magic link on the page instead of calling sendMail (workers.dev has no verifiable sender until
- * the domain exists). consoleMail is exported so that mode can still log [mail:dev] for wrangler tail.
+ *   Production sends via Brevo. Resend is an alternative for other deployments.
+ *   Only loopback development may use console delivery. UAT display mode bypasses mail.
  *
  * MAIL_FROM ("Name <address>" or a bare address) sets the From identity for both API providers;
  * Brevo defaults to Village Hub <villagehub@proton.me> when unset. Swapping email providers is a
@@ -24,10 +14,12 @@
 /** PR-2: provider fetch timeout — a hung Brevo/Resend call must not pin the Worker request. */
 const MAIL_TIMEOUT_MS = 10000;
 
-export async function sendMail(env, message) {
+export async function sendMail(env, message, hostname) {
   if (env.BREVO_API_KEY) return sendViaBrevo(env, message);
   if (env.RESEND_API_KEY) return sendViaResend(env, message);
-  return consoleMail(message);
+  if (env.DEPLOYMENT_ENV !== 'production' && (hostname === 'localhost' || hostname === '127.0.0.1' ||
+      hostname === '[::1]' || hostname?.endsWith('.localhost'))) return consoleMail(message);
+  throw new Error('Mail delivery is not configured');
 }
 
 async function sendViaBrevo(env, { to, subject, text }) {
@@ -43,8 +35,7 @@ async function sendViaBrevo(env, { to, subject, text }) {
     }),
   });
   if (!res.ok) {
-    const detail = await res.text().catch(() => '');
-    throw new Error(`Brevo API error ${res.status}: ${detail}`);
+    throw new Error(`Brevo API error ${res.status}`);
   }
 }
 
@@ -69,11 +60,10 @@ async function sendViaResend(env, { to, subject, text }) {
     }),
   });
   if (!res.ok) {
-    const detail = await res.text().catch(() => '');
-    throw new Error(`Resend API error ${res.status}: ${detail}`);
+    throw new Error(`Resend API error ${res.status}`);
   }
 }
 
-export function consoleMail({ to, subject, text }) {
+function consoleMail({ to, subject, text }) {
   console.log(`[mail:dev] To: ${to}\nSubject: ${subject}\n\n${text}\n`);
 }

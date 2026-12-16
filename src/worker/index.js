@@ -100,7 +100,7 @@ export default {
       return withSecurityHeaders(await dispatch(request, env));
     } catch (err) {
       // PR-2 global error boundary: friendly 500 + structured log instead of Cloudflare's default page.
-      console.error('[error]', JSON.stringify({ message: err?.message ?? String(err), path: url.pathname, method: request.method }));
+      console.error(err?.message?.startsWith?.('D1_ERROR:') ? 'database_error' : 'worker_error');
       return withSecurityHeaders(errorBoundaryPage());
     }
   },
