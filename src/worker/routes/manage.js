@@ -11,6 +11,7 @@ import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } f
 import { getFirst, getAll, villagesWithoutOwners, registryRows, listingQueues, myPendingClaims } from '../lib/db.js';
 import { isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
+import { loginQuery } from './auth.js';
 import { registry } from './registry.js';
 import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
@@ -173,8 +174,8 @@ function htmlPage(title, body) {
 }
 
 function renderLogin(url, env = {}) {
-  const claim = url.searchParams.get('claim');
-  const claiming = /^[1-9][0-9]{0,15}$/.test(claim);
+  const query = loginQuery(url);
+  const claiming = query.startsWith('?claim=');
   const sent = url.searchParams.has('sent');
   const error = url.searchParams.get('error');
   // UAT display mode (DISPLAY_MAGIC_LINKS): no verifiable email sender exists on workers.dev yet —
@@ -186,7 +187,7 @@ function renderLogin(url, env = {}) {
     ${error ? `<div class="banner err">${escapeHtml(error)}</div>` : ''}
     <div class="card">
       ${claiming ? '<p>Sign in with your organisation email to continue your claim.</p>' : ''}
-      <form method="post" action="/api/auth/request-link${claiming ? '?claim=' + claim : ''}">
+      <form method="post" action="/api/auth/request-link${query}">
         <label for="email">Your email</label>
         <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.org">
         <button type="submit">${displayMode ? 'Show me my sign-in link' : 'Email me a sign-in link'}</button>
