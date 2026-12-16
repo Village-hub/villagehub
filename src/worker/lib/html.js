@@ -53,6 +53,28 @@ header.site a:focus-visible, .skip-link:focus-visible { outline-color: #ffd76b; 
 .slots label { font-size: .9rem; margin-top: .3rem; }
 .slots :is(input,select), .organiser, .registry select { display:block; width:100%; min-width:0; font:inherit; padding:.6rem; background:white; border:1px solid #85917d; border-radius:6px; }
 summary { cursor:pointer; }
+.suggestion > :is(input,select), input[type=datetime-local] {
+  width:100%; padding:.6rem; border:1px solid #85917d; border-radius:6px; background:white; font:inherit;
+}
+.month-nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; margin:1rem 0; }
+.agenda { display:none; }
+@media(max-width: 640px) {
+  .agenda { display:block; }
+  .agenda h2 { font-size:1.15rem; margin:.35rem 0; }
+  .agenda p { margin:.35rem 0 0; }
+  .calendar-grid { display:none; }
+  .month-nav strong { order:-1; width:100%; text-align:center; }
+  .month-nav a { text-align:center; flex:1; }
+}
+.table-scroll { overflow:auto; overflow-wrap:anywhere; }
+header.site, main { overflow-wrap:anywhere; }
+form, fieldset, input, select, textarea { min-width:0; max-width:100%; }
+@media(max-width:560px) {
+  main { padding:1.25rem .85rem 3rem; }
+  .card { padding:1rem; }
+  input:not([type=radio]):not([type=checkbox]), select, textarea { font-size:1rem !important; }
+  .table-scroll button, .table-scroll a { display:inline-block; min-height: 2rem; }
+}
 .schedule strong { color:var(--green); }
 @media(max-width: 560px) {
   .slots { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); }

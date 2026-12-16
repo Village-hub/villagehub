@@ -295,7 +295,7 @@ check('plain signer gets a session', Boolean(plainCookie));
   check('landing page CTAs point at /request-village', home.includes('/request-village'));
   const nf = await vfetch('/', 'smoke-nosuch.localhost');
   const nfHtml = await nf.text();
-  check('village-not-found page offers the request CTA', nf.status === 200 && nfHtml.includes('Village not found') && nfHtml.includes('/request-village'));
+  check('village-not-found page offers the request CTA', nf.status === 404 && nfHtml.includes('Village not found') && nfHtml.includes('/request-village'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
