@@ -210,8 +210,8 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     <p class="muted">Approved claims appear under Your listings. Closed requests disappear from this list.</p>
   </section>` : '';
   const listingAdmin = queues.length ? `<section class="card"><h2>Manage listings</h2>
-    <p>Add a business or group, update listings and review ownership requests.</p>
-    ${queues.map(v => `<p><a href="/manage?listings=${encodeURIComponent(v.slug)}">${escapeHtml(v.name)}</a> · ${v.requests} awaiting review</p>`).join('')}
+    <p>Select a village to add or edit listings, review suggestions and handle ownership requests.</p>
+    ${queues.map(v => `<p><a href="/manage?listings=${encodeURIComponent(v.slug)}">${escapeHtml(v.name)}</a> · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'}</p>`).join('')}
   </section>` : '';
   const adminCard = admin ? renderAdminCard(admin, notice) + registry(admin.villages) : '';
   const ownerCards = owned

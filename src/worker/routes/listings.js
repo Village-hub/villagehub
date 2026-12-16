@@ -1,4 +1,4 @@
-import { profileFields, parseProfile } from '../lib/profile.js';
+import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
 import * as db from '../lib/db.js';
 import { escapeHtml as esc, layout } from '../lib/html.js';
 import { EMAIL_RE, isHttpUrl } from '../lib/validate.js';
@@ -57,8 +57,20 @@ async function overview(env, village) {
   const [rows, claims] = await Promise.all([
     db.villageListings(env, village.id), db.listingClaims(env, village.id),
   ]);
+  const pending = rows.filter(l => l.status === 'pending' && !l.archived_at);
   return page('Listings in ' + village.name, `
     <p><a href="${panel(village.slug)}&amp;edit=new">Add a business or group</a></p>
+    ${pending.length ? `<section class="card"><h2>Pending listings</h2>
+      ${pending.map(l => `<article class="listing-row">
+        <h3>${esc(l.title)}</h3>
+        ${l.description ? `<p>${esc(l.description)}</p>` : ''}
+        ${isHttpUrl(l.url) ? `<p><a href="${esc(l.url)}" rel="noopener noreferrer">${esc(l.url)}</a></p>` : ''}
+        ${publicProfile(l)}
+        <div class="listing-actions">
+          <form method="post" action="${endpoint(village.slug)}/${l.id}/approve"><button>Approve listing</button></form>
+          <form method="post" action="${endpoint(village.slug)}/${l.id}/reject"><button class="reject">Reject listing</button></form>
+        </div>
+      </article>`).join('')}</section>` : ''}
     ${claims.length ? `<section class="card"><h2>Ownership requests</h2>
       <p>Confirm that each person represents the organisation before granting access.</p>
       ${claims.map(c => reviewRow(c, village.slug)).join('')}</section>` : ''}

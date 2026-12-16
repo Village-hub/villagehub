@@ -67,6 +67,7 @@ async function signIn(name, claim = '') {
 }
 
 const admin = await signIn('owner');
+const site = await signIn('site');
 const editor = await signIn('editor');
 const panel = '/manage?listings=smokeorg';
 const form = await get(panel + '&edit=new', admin);
@@ -119,7 +120,13 @@ await action(id + '/edit', match, edit);
 await home(publicPath, '', null, 404);
 assert.ok(!(await home()).includes('New name'));
 assert.ok((await get('/manage', admin)).includes('New name'));
-await action(id + '/approve', admin);
+for (const reviewer of [admin, site]) {
+  assert.ok((await get('/manage', reviewer)).includes('Smoke Organisations</a> · 1 pending listing · 0 ownership requests'));
+  const queue = await get(panel, reviewer);
+  assert.ok(queue.includes(prefix + id + '/approve') && queue.includes(prefix + id + '/reject'));
+}
+await action(id + '/approve', site);
+assert.ok(!(await get(panel, site)).includes('Approve listing'));
 assert.ok((await home()).includes('New name'));
 assert.ok((await home()).includes('Opening hours') && !(await home()).includes('https://example.org/join'));
 const event = { title: 'Hosted fair', starts_at: '2090-06-01T00:30', listing_id: id };
@@ -193,7 +200,6 @@ for (const action of ['listing_edited', 'listing_archived', 'listing_restored', 
 }
 console.log('Organisation management, moderation, claims, erasure and audit checks passed.');
 
-const site = await signIn('site');
 const registry = '/api/manage/registry/smokeorg';
 const change = async (cookie, fields, allowed) => {
   const res = await post(registry, cookie, fields);
