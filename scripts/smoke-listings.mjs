@@ -178,7 +178,7 @@ async function postForm(path, cookie, fields) {
 async function submitListing(title, cookie, url = '') {
   const headers = { 'content-type': 'application/x-www-form-urlencoded' };
   if (cookie) headers.cookie = cookie;
-  const body = new URLSearchParams({ title, description: '', url }).toString();
+  const body = new URLSearchParams({ title, description: '', url, mode_0: 'arrange' }).toString();
   return vfetch('/submit', { method: 'POST', headers, body });
 }
 

@@ -1,3 +1,4 @@
+import { profileFields, parseProfile } from '../lib/profile.js';
 import * as db from '../lib/db.js';
 import { escapeHtml as esc, layout } from '../lib/html.js';
 import { EMAIL_RE, isHttpUrl } from '../lib/validate.js';
@@ -68,7 +69,7 @@ async function overview(env, village) {
     </div>`).join('') || '<p>No listings yet.</p>'}</section>`);
 }
 
-function editor(village, l, categories, moderator) {
+function editor(village, l, categories, moderator, form) {
   const base = endpoint(village.slug);
   const back = moderator ? `<p><a href="${panel(village.slug)}">All village listings</a></p>` : '';
   const title = l.id ? l.title : 'Add a business or group';
@@ -81,7 +82,7 @@ function editor(village, l, categories, moderator) {
       <button class="${l.archived_at ? '' : 'reject'}">${l.archived_at ? 'Restore' : 'Archive'} listing</button>
     </form></section>` : '';
   if (l.archived_at) return page(title, back + archive);
-  return page(title, `${back}<section class="card"><h2>${esc(village.name)}</h2>
+  return page(title, `${back}${l.error ? `<p class="banner err">${esc(l.error)}</p>` : ''}<section class="card"><h2>${esc(village.name)}</h2>
     ${l.id ? `<p class="muted">Current status · ${esc(l.status)}</p>` : ''}
     ${!l.id ? '<p>Publish an unclaimed listing on behalf of a local organisation.</p>' : ''}
     <form class="listing-form" method="post" action="${action}">
@@ -99,6 +100,7 @@ function editor(village, l, categories, moderator) {
       ${moderator && !l.owner_user_id ? `<label for="contact">Private claim email (optional)</label>
         <input type="email" id="contact" name="contact_email" autocomplete="off" maxlength="254" value="${esc(l.contact_email || '')}">
         <p class="muted">Use a trusted organisation address. A verified match grants ownership. Leave blank to review every request.</p>` : ''}
+      ${profileFields(form ? null : l.profile_json, form)}
       ${review ? '<p>Saving sends the listing for review. It will be hidden until approved.</p>' : ''}
       <button>${!l.id ? 'Publish listing' : review ? 'Send for review' : 'Save changes'}</button>
     </form></section>${archive}`);
@@ -129,7 +131,8 @@ async function fields(env, village, form, actor) {
   if (!['business', 'group'].includes(data.kind) || (data.url && !isHttpUrl(data.url))) return null;
   if (data.contact && (data.contact.length > 254 || !EMAIL_RE.test(data.contact))) return null;
   if (data.categoryId !== null && !(await db.listingCategories(env, village.id)).some(c => c.id === data.categoryId)) return null;
-  return data;
+  const profile = parseProfile(form);
+  return { ...data, profile: profile.json, error: profile.error };
 }
 
 export async function listingAction(env, email, form, slug, id, action) {
@@ -138,11 +141,15 @@ export async function listingAction(env, email, form, slug, id, action) {
   const audit = (event, target, detail = '') => recordGovernanceEvent(env, email, event,
     { targetType: 'listing', targetId: target, villageSlug: slug, detail });
   const moderator = await governs(env, email, village);
+  const retry = async (data, listing = {}) => editor(village, {
+    ...listing, ...data, category_id: data.categoryId, contact_email: data.contact,
+  }, await db.listingCategories(env, village.id), moderator, form);
   const invalid = () => fail('Check the name, type, category, description, email and website. Use an http or https website.');
   if (action === 'create') {
     if (!moderator) return fail('Only a village or site owner can publish on behalf of others.');
     const data = await fields(env, village, form, email);
     if (!data) return invalid();
+    if (data.error) return retry(data);
     const created = await db.createUnownedListing(env, village.id, data);
     await audit(GA.listingCreated, created);
     return ok('Listing published. The organisation can now claim it.');
@@ -187,6 +194,7 @@ export async function listingAction(env, email, form, slug, id, action) {
   if (action !== 'edit' || l.archived_at) return fail('Listing unavailable.');
   const data = await fields(env, village, form, email);
   if (!data || (data.contact && (!moderator || l.owner_user_id))) return invalid();
+  if (data.error) return retry(data, l);
   if (!(await db.updateListing(env, l, data, moderator)).meta.changes) return fail('The listing has changed.');
   await audit(GA.listingEdited, id);
   return ok(!moderator && (village.moderation_level !== 'auto' || l.status !== 'published')

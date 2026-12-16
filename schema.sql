@@ -17,6 +17,7 @@
 --                    feed-post deletion, account erasure; written by lib/governance.js at every write point
 --   0010_village_facebook.sql villages.facebook_url
 --   0011_listing_management.sql listings.archived_at, private contact_email and pending listing_claims
+--   0012_profiles_and_registry.sql listings.profile_json, events.listing_id and villages.status
 -- Apply locally: npm run db:migrate:local · remotely: npm run db:migrate:remote
 --
 -- Model overview:

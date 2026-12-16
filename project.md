@@ -68,7 +68,7 @@ A club that spans multiple villages appears in each of them as **one listing row
 | 5 — Self-serve management (feeds, templates, images) | 🟡 In progress | 2026-12-10 |
 | 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | 🟡 In progress | 2026-12-15 |
 | 7 — Polish & launch | v0.4.0 tagged after UAT sign-off. Public launch remains open. | 2026-12-16 |
-| 8 — Growth | v0.5.0 listing management and claims in development | 2026-12-16 |
+| 8 — Growth | v0.5.0 tagged. v0.6.0 profiles, calendar attribution and village registry in development. | 2026-12-16 |
 
 Status legend: ⬜ not started · 🟡 in progress · ✅ done
 
@@ -182,18 +182,18 @@ Growth feature set for when the site scales: village owners creating unclaimed c
 - [x] Migration `0011` adds a private claim email, archive timestamp and pending requests. Existing listings stay active.
 - [x] Village and Site Owners can publish unclaimed businesses and groups. They and listing owners can edit, archive and restore. Moderated villages review organisation edits before republication.
 - [x] Public claims return to the listing after sign-in. Matching verified addresses can claim immediately. Other requests and all display-mode claims require Village or Site Owner review. Ownership grants no village role.
-- [ ] Add `listing_hours` and `listing_links` alongside their respective editors.
+- [x] Migration `0012` stores a bounded schedule and links in `listings.profile_json`. Both change atomically with listing moderation. Legacy listings remain visible.
 - [ ] Onboarding type chooser — `role_intent = 'business_group'` branch asks club vs business (→ `listings.kind`) and routes to the create/claim flow; closes the Phase 5 open item "kind-divergent signup flow is still open"
-- [ ] Opening hours & meeting times UI — businesses get a weekly schedule editor (per-day open/close, closed/by-arrangement); groups get structured meeting slots alongside free-text `group_pages.meets`; require at least one hours/meeting entry before an organisation profile can publish; public profiles render both plus a server-computed "Open now" indicator (Europe/London)
-- [ ] Multiple labelled URLs per organisation — listing_links CRUD in /manage; http(s)-only validation reuses the shared lib/validate.js from the Phase 7 unification item
+- [x] Weekly UK opening and meeting times with current availability. New submissions and profile edits require at least one time range or day by arrangement.
+- [x] Five additional labelled HTTP(S) links per listing, editable alongside the primary website.
 
 ### Calendar & events
-- [ ] Event organiser attribution — optional `listing_id` on `events`; the village calendar shows "hosted by X" and can filter by organiser, so club/business events aggregate into the single village-page calendar with provenance; pairs with the Phase 6 event-creation UI item
+- [x] Published local organisers on events, calendar filters and attribution in both ICS outputs.
 - [ ] Recurring meeting expansion *(future consideration)* — generate next N occurrences from structured weekly schedules instead of manual duplicate rows (Decision Log 2026-12-08 keeps recurrence = multiple rows for now); revisit once hours are structured
 
 ### Villages & governance
 - [x] Village Facebook links shipped in migration `0010` with host validation and directory and village rendering.
-- [ ] Site Owner village registry — extend the /manage admin block: list every village with stats (members, listings, posts, events, created_at, last activity), plus actions: suspend/unsuspend (`villages.status` 'active'|'suspended' — suspended villages hide from the directory and block writes behind a friendly page; soft-disable only, never delete, per EXIT_PLAN portability) and moderation-level override
+- [x] Site Owner registry with counts, activity, moderation override and audited suspension and restoration. Suspended villages leave discovery and block village writes.
 - [ ] Organisation directory per village — browse/filter clubs vs businesses by category with search (rides the Phase 6 LIKE-search item); unclaimed entries show the claim banner
 
 ### Badges & identity
@@ -202,7 +202,7 @@ Growth feature set for when the site scales: village owners creating unclaimed c
 
 ### Cross-cutting notes
 - [x] Privacy notice covers claim contacts and requests. `npm run smoke:organisations` checks matching and reviewed claims.
-- [ ] Review badge privacy and ICO requirements. Add tests for hours, suspension and badge grants as those features land.
+- [ ] Review badge privacy and ICO requirements. Add tests for badge grants when implemented.
 - [ ] Revisit `entities` normalisation trigger — structured profiles (hours, links, kind) now duplicate per village row for cross-village organisations; define the concrete trigger (e.g. an organisation active in 3+ villages, or hours edited across N rows) and decide before that scale is reached (Phase 6 optional item, Decision Log 2026-12-08)
 
 ---

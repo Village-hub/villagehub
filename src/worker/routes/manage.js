@@ -8,9 +8,11 @@
  * governance endpoints stay owner-only.
  */
 import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } from '../lib/auth.js';
-import { getFirst, getAll, villagesWithoutOwners, listingQueues, myPendingClaims } from '../lib/db.js';
+import { getFirst, getAll, villagesWithoutOwners, registryRows, listingQueues, myPendingClaims } from '../lib/db.js';
 import { isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
+import { registry } from './registry.js';
+import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
 import { villageDomain } from '../lib/village.js';
 
@@ -33,7 +35,7 @@ export async function handleManage(request, env) {
        FROM village_members vm
        JOIN users u ON u.id = vm.user_id
        JOIN villages v ON v.id = vm.village_id
-      WHERE u.email = ?
+      WHERE v.status = 'active' AND u.email = ?
       ORDER BY v.name ASC`,
     [email],
   );
@@ -50,7 +52,7 @@ export async function handleManage(request, env) {
     const owners = (await getAll(env, `SELECT email FROM users WHERE is_site_owner = 1 ORDER BY email`)).map(
       (r) => r.email,
     );
-    admin = { pending, owners, unowned: await villagesWithoutOwners(env) };
+    admin = { pending, owners, villages: await registryRows(env), unowned: await villagesWithoutOwners(env) };
   }
 
   // Phase 5: pending listing queue for every village this user owns.
@@ -61,12 +63,12 @@ export async function handleManage(request, env) {
   if (owned.length) {
     pendingListings = await getAll(
       env,
-      `SELECT v.slug AS village_slug, l.id, l.title, l.description, l.url, l.created_at
+      `SELECT v.slug AS village_slug, l.id, l.title, l.description, l.url, l.kind, l.profile_json, l.created_at
          FROM listings l
          JOIN villages v ON v.id = l.village_id
          JOIN village_members vm ON vm.village_id = v.id
          JOIN users u ON u.id = vm.user_id
-        WHERE u.email = ? AND vm.role = 'owner' AND l.status = 'pending' AND l.archived_at IS NULL
+        WHERE v.status = 'active' AND u.email = ? AND vm.role = 'owner' AND l.status = 'pending' AND l.archived_at IS NULL
         ORDER BY l.created_at ASC`,
       [email],
     );
@@ -85,7 +87,7 @@ export async function handleManage(request, env) {
          JOIN villages v ON v.id = l.village_id
          LEFT JOIN users pu ON pu.id = l.owner_user_id
          JOIN users me ON me.id = lo.user_id
-        WHERE me.email = ?
+        WHERE v.status = 'active' AND me.email = ?
         ORDER BY v.name ASC, l.title ASC`,
       [email],
     );
@@ -132,7 +134,7 @@ export async function handleManage(request, env) {
          JOIN villages v ON v.id = p.village_id
          JOIN village_members vm ON vm.village_id = v.id
          JOIN users u ON u.id = vm.user_id
-        WHERE u.email = ? AND vm.role IN ('owner', 'editor')
+        WHERE v.status = 'active' AND u.email = ? AND vm.role IN ('owner', 'editor')
         ORDER BY p.created_at DESC LIMIT 50`,
       [email],
     );
@@ -143,7 +145,7 @@ export async function handleManage(request, env) {
          JOIN villages v ON v.id = g.village_id
          JOIN village_members vm ON vm.village_id = v.id
          JOIN users u ON u.id = vm.user_id
-        WHERE u.email = ? AND vm.role IN ('owner', 'editor')
+        WHERE v.status = 'active' AND u.email = ? AND vm.role IN ('owner', 'editor')
         ORDER BY v.name ASC, g.sort_order ASC, g.title ASC`,
       [email],
     );
@@ -211,7 +213,7 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     <p>Add a business or group, update listings and review ownership requests.</p>
     ${queues.map(v => `<p><a href="/manage?listings=${encodeURIComponent(v.slug)}">${escapeHtml(v.name)}</a> · ${v.requests} awaiting review</p>`).join('')}
   </section>` : '';
-  const adminCard = admin ? renderAdminCard(admin, notice) : '';
+  const adminCard = admin ? renderAdminCard(admin, notice) + registry(admin.villages) : '';
   const ownerCards = owned
     .map((v) => renderOwnerCard(v, pendingListings.filter((p) => p.village_slug === v.slug), recentPosts.filter((p) => p.village_slug === v.slug), groupPages.filter((g) => g.village_slug === v.slug)))
     .join('');
@@ -367,7 +369,7 @@ function renderAdminCard(admin, notice) {
 function renderOwnerCard(v, pending, posts = [], groups = []) {
   const queue = pending.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${pending.map((p) => `<li><strong>${escapeHtml(p.title)}</strong>${p.description ? ` — ${escapeHtml(p.description)}` : ''}${p.url ? ` (${escapeHtml(p.url)})` : ''} <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/reject" style="display:inline"><button type="submit" class="reject">Reject</button></form></li>`).join('\n        ')}
+        ${pending.map((p) => `<li><strong>${escapeHtml(p.title)}</strong>${p.description ? ` — ${escapeHtml(p.description)}` : ''}${p.url ? ` (${escapeHtml(p.url)})` : ''}${publicProfile(p)} <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/reject" style="display:inline"><button type="submit" class="reject">Reject</button></form></li>`).join('\n        ')}
       </ul>`
     : '<p class="muted">No listings waiting for review.</p>';
 
