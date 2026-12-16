@@ -6,7 +6,7 @@
 
 ## Contributor handover · 16 December 2026
 
-[Production v0.8.0](https://github.com/Village-hub/villagehub/releases/tag/v0.8.0) is live at [Village Hub](https://villagehub.uk/) and [Tideswell](https://tideswell.villagehub.uk/). PR #61 promoted UAT `fd24d58` to main `283d9c6`. Both trees use D1 through migration `0012`. The release required no data changes.
+[Production v0.8.0](https://github.com/Village-hub/villagehub/releases/tag/v0.8.0) is live at [Village Hub](https://villagehub.uk/) and [Tideswell](https://tideswell.villagehub.uk/). PR #61 promoted UAT `fd24d58` to main `283d9c6`. Production uses D1 through migration `0012`.
 
 ### Start here
 
@@ -16,7 +16,7 @@
 
 ### Next releases
 
-Track delivery in the [v0.9.0 and v0.10.0 checklist](./docs/ROADMAP.md). v0.9.0 is in development. PRs #64–#67 merged into `uat` at `29b633b` with contributor templates, listing form feedback, sign-in destinations and homepage search and artwork improvements. The next directory changes move schedules and websites onto public profiles and add search and filters to village pages. Production remains on v0.8.0.
+Follow the [release checklist](docs/ROADMAP.md). Cloudflare UAT is running `b4e627b` (#63-71) with migration `0013`. It reports 0.8.0 until the candidate version is deployed. UAT includes listing feedback, sign-in returns, compact village filters, social links, management shortcuts and contributor guides.
 
 | Milestone | Priorities |
 |---|---|
@@ -26,8 +26,8 @@ Track delivery in the [v0.9.0 and v0.10.0 checklist](./docs/ROADMAP.md). v0.9.0 
 
 - **Contributor workflow (v0.9.0)** — use the [PR checklist](.github/pull_request_template.md), [community standards](CODE_OF_CONDUCT.md) and [private security reporting guide](SECURITY.md). Choose a bug or feature template for public issues.
 
-- **First contribution** - Check the [open PRs](https://github.com/Village-hub/villagehub/pulls) before picking a task. Directory filters (#68) and social links (#69) are under review.
-- **Owner workflows** — `/manage` → Manage listings → select village → Add a business or group publishes an unclaimed listing. A signed-in suggestion through `/submit` assigns the submitter ownership unless they choose to leave it unclaimed. The village settings accept a Facebook group or page URL. Keep contact emails private.
+- **First contribution** - Check the [open PRs](https://github.com/Village-hub/villagehub/pulls) before picking a task. Coordinate work through the release checklist.
+- **Owner workflows** — `/manage` → Manage listings → select village → Add a business or group publishes an unclaimed listing. A signed-in suggestion through `/submit` assigns the submitter ownership unless they choose to leave it unclaimed. UAT also supports Instagram profiles alongside Facebook links. Keep contact emails private.
 - **Before formal launch** — verify shared sign-in and logout across both live hosts, review real content, confirm privacy and ICO decisions, and record monitoring and backup ownership. Follow [the release runbook](./docs/DEPLOYMENT.md) and [preproduction plan](./docs/PREPROD_PLAN.md). Never seed production with local fixtures.
 - Update this handover, release checklist, affected phase checkboxes and Decision Log with each milestone. Keep UAT-only work distinct from released features.
 
@@ -67,6 +67,6 @@ Track delivery in the [v0.9.0 and v0.10.0 checklist](./docs/ROADMAP.md). v0.9.0 
 | 5 — Self-serve management | Listing review and claims live. Uploads and dedicated onboarding remain open. | 2026-12-16 |
 | 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | 🟡 In progress | 2026-12-15 |
 | 7 — Polish & launch | v0.8.0 live for Tideswell. Formal v1.0.0 launch and announcement still pending. | 2026-12-16 |
-| 8 — Growth | Profiles, hours, event organisers, registry, public listings and claim review live. Search within villages remains open. | 2026-12-16 |
+| 8 — Growth | Profiles, hours, event organisers, registry, public listings and claim review live. Village search is in UAT. | 2026-12-16 |
 
 Status legend: ⬜ not started · 🟡 in progress · ✅ done

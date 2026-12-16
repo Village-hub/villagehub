@@ -6,6 +6,13 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ## v0.9.0 — Reliable listings and easier browsing
 
+### UAT status
+
+- #68-71 merged at `b4e627b` and deployed to Cloudflare UAT with migration `0013` (deployment 673e1d5b-96b1-4e22-b138-d32848846586). Health and the database-backed homepage passed. Production remains on v0.8.0.
+- #68 local browser check with #72 at 360 and 1280 pixels used 36 extra listings, cleared filters, keyboard search and a signed-out business profile. #69 passed owner settings and profile checks. #70 validated local documentation links and test commands. #71 passed roles, organisations, onboarding and account deletion.
+- #72 adds optional village content and requires migration `0014`. Local fresh setup, upgrade, restore and public content checks passed. #73 is a local image experiment with no public upload endpoint.
+- Before sign-off, deploy the reviewed combined candidate, verify version and database reads, and exercise owner edits, mobile management and sign-in on village hosts. Record the exact tested commit. Keep unverified items open.
+
 ### Fix the Tideswell reports first
 
 Merged into UAT at `29b633b`: #64 community files, #65 listing feedback and optional unclaimed suggestions, #66 sign-in returns and #67 homepage discovery. The combined local run passed directory, village, auth and organisation tests. Keep remaining browser and UAT checks open until verified.
@@ -17,7 +24,7 @@ Merged into UAT at `29b633b`: #64 community files, #65 listing feedback and opti
 
 ### Make the village directory useful at scale
 
-- [ ] **Compact directory.** Group listings by category and provide search and business/group filters. Show only name, category, short summary and relevant status on cards. Link to full details. Check uncategorised entries, empty results and a busy village on mobile. Exclude pending, archived and other villages’ records.
+- [x] **Compact directory.** Group listings by category and provide search and business/group filters. Show only name, category, short summary and relevant status on cards. Link to full details. Check uncategorised entries, empty results and a busy village on mobile. Exclude pending, archived and other villages’ records.
 - [ ] **Business and group pages.** Match the village design. Put full descriptions, hours or meeting times, public contact links, website, events and claim actions on detail pages. Check both listing types and standalone group pages without signing in.
 - [ ] **Social links.** Add a Facebook icon with accessible text to the village group link. Let owners save, change and remove Instagram links for villages, businesses and groups. Validate hosts on input and display. Omit empty links and avoid third-party embeds.
 - [ ] **Homepage discovery.** On a small monitor, make the village directory or a clear jump link visible before scrolling. Submit search by keyboard or button and land on the results or empty state below the sticky header. Check without JavaScript.
@@ -27,7 +34,7 @@ Merged into UAT at `29b633b`: #64 community files, #65 listing feedback and opti
 
 ### Make contributing easier
 
-- [ ] **Shorten the entry points.** Keep setup and first steps in the README. Replace duplicated role and smoke-test prose with links to a single role table and testing guide. Keep the project dashboard brief, move the Decision Log to a separate file and repair inbound links.
+- [x] **Shorten the entry points.** Keep setup and first steps in the README. Replace duplicated role and smoke-test prose with links to a single role table and testing guide. Keep the project dashboard brief, move the Decision Log to a separate file and repair inbound links.
 - [ ] **Community files.** Add SECURITY.md with a working private reporting route, a code of conduct with a reporting contact, bug and feature issue templates, and a PR template covering tests, privacy, migrations and documentation. Check the forms from a contributor’s perspective.
 
 ## v0.10.0 — Operations and launch readiness

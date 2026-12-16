@@ -120,7 +120,7 @@ Growth feature set for when the site scales: village owners creating unclaimed c
 - [x] Village Facebook links shipped in migration `0010` with host validation and directory and village rendering.
 - [x] Site Owner registry with counts, activity, moderation override and audited suspension and restoration. Suspended villages leave discovery and block village writes.
 - [x] Public business and group pages at `/listings/<id>` with village-scoped access, public fields and claim links on village cards. Site Owners and Village Owners can review suggestions separately from ownership requests.
-- [ ] Add search and category/type filters to village listings. Cover archived, pending and cross-village records in tests.
+- [x] Search and category/type filters in UAT (#68). Run the organisations and listings suites for publication and isolation checks.
 
 ### Badges & identity
 - [ ] GitHub contributor badge — `user_badges` table (email, badge_type TEXT CHECK extensible beyond 'github_contributor', granted_by, granted_at) rather than a users column, so future badge types ride the same machinery; Site Owner admin UI grants/revokes by email; optional helper verifies the GitHub username exists via public `api.github.com/users/:login` before granting (unauthenticated rate limit noted); render next to author names in posts/feed where the user is identifiable
