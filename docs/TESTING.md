@@ -20,10 +20,14 @@ These checks run without a server.
 
 ```sh
 node scripts/smoke-helpers.mjs
+node scripts/smoke-images.mjs
+node scripts/smoke-reporting.mjs
 node scripts/smoke-production-config.mjs
 node scripts/smoke-production-seed.mjs
 ```
 
 For migrations, test both a fresh install and an upgrade with existing fixtures. Run `npm run db:export` followed by `npm run exit:dry-run` to verify SQLite portability. Keep exports private.
 
-[CI](../.github/workflows/ci.yml) discovers smoke scripts on PRs into `uat`. Report failures and skipped checks in the PR. Check village hosts locally because the UAT workers.dev address only covers path routes.
+[CI](../.github/workflows/ci.yml) discovers smoke scripts on PRs into `uat` and promotion PRs from this repository's `uat` into `main`. Run `node scripts/run-smoke.mjs` with the local server running to reproduce the sequential checks. A failure or setup skip makes the aggregate result fail. A failed server start still allows standalone checks to run. Register new server-independent suites in the runner's standalone set.
+
+The Actions summary includes suite names, failure counts and available source locations. Run a failing suite individually on local fixtures for detail. Keep raw test output and server logs private. Check village hosts locally because the UAT workers.dev address only covers path routes.

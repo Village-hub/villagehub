@@ -1,13 +1,13 @@
 name: CI
 
-# Runs every smoke suite against a local-mode Worker + D1 on each PR into uat.
+# Exercise feature and promotion PRs against local fixtures.
 # Linux runners also sidestep the Windows-specific flakiness seen in batch runs
 # (libuv crash -1073740791, D1 SQLITE_BUSY contention) — docs/PREPROD_PLAN.md Track A PR 1.
 # Suites are auto-discovered (scripts/smoke-*.mjs), so new suites join CI with no workflow edit.
 
 on:
   pull_request:
-    branches: [uat]
+    branches: [uat, main]
   workflow_dispatch: # manual run from the Actions tab (e.g. to verify uat HEAD after a merge)
 
 concurrency:
@@ -22,6 +22,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - name: Require same-repository UAT for promotion
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && (github.head_ref != 'uat' || github.event.pull_request.head.repo.full_name != github.repository)
+        run: |
+          echo "::error::Only the permanent uat branch may promote to main."
+          exit 1
+
       - uses: actions/checkout@v7
 
       - name: Set up Node (same major as local dev)
@@ -31,6 +37,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
+        id: install
         run: npm ci
 
       - name: Write local dev secrets (smoke identities only — mirrors .dev.vars)
@@ -46,6 +53,7 @@ jobs:
           npm run db:seed
 
       - name: Start wrangler dev (local mode) and wait for readiness
+        id: server
         run: |
           npx wrangler dev --ip 127.0.0.1 --port 8787 > dev-server.log 2>&1 &
           echo $! > dev-server.pid
@@ -56,29 +64,11 @@ jobs:
           done
           if [ "$ready" != "1" ]; then
             echo "::error::wrangler dev did not become ready within 90s"
-            tail -n 80 dev-server.log || true
             exit 1
           fi
 
       - name: Run smoke suites (sequential — each isolates its own state)
-        run: |
-          status=0
-          for f in scripts/smoke-*.mjs; do
-            echo "::group::$(basename "$f")"
-            if ! node "$f"; then
-              echo "::endgroup::"
-              status=1
-              break
-            fi
-            echo "::endgroup::"
-            sleep 2
-          done
-          exit $status
-
-      - name: Upload dev-server log on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: dev-server-log
-          path: dev-server.log
-          if-no-files-found: ignore
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        env:
+          SERVER_READY: ${{ steps.server.outcome == 'success' }}
+        run: node scripts/run-smoke.mjs
