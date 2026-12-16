@@ -77,9 +77,9 @@ export async function handleDirectory(request, env) {
             <a class="btn btn-green" href="/request-village">Request your village</a>
           </article>`;
 
-  // Search feedback: the hero note doubles as the match counter; an empty result gets a banner.
+  // Keep the match count next to the results after the jump.
   const note = q
-    ? `${villages.length === 1 ? '1 village' : `${villages.length} villages`} match “${escapeHtml(q)}”.`
+    ? `${villages.length === 1 ? '1 village matches' : `${villages.length} villages match`} “${escapeHtml(q)}”.`
     : 'Tideswell is our first village. More are joining soon.';
   const banner = q && !cards
     ? '<div class="banner err">No villages match that search — try a shorter term, or request your own.</div>'
@@ -125,7 +125,7 @@ export async function handleDirectory(request, env) {
         <a href="https://github.com/Village-hub/villagehub">GitHub</a>
         <a class="btn btn-honey" href="/request-village">Add your village</a>
       </nav>
-      <a class="btn btn-green account-link" href="/manage">${email ? 'Manage' : 'Sign in'}</a>
+      <a class="btn btn-green account-link" href="${email ? '/manage' : '/manage?home=1'}">${email ? 'Manage' : 'Sign in'}</a>
     </div>
   </header>
 
@@ -135,19 +135,20 @@ export async function handleDirectory(request, env) {
         <p class="badge">Open source · AGPL-3.0 · Free for communities</p>
         <h1>Every village deserves a hub</h1>
         <p class="lede">Village Hub is a free, community-owned home page for your village — linking the groups, clubs, pubs and people that make it tick.</p>
-        <form class="search" action="/" method="get" role="search">
+        <form class="search" action="/#villages" method="get" role="search">
           <label class="sr-only" for="q">Find your village</label>
           <input id="q" name="q" type="search" value="${escapeHtml(q)}" placeholder="Find your village…" autocomplete="off">
           <button class="btn btn-green" type="submit">Search</button>
         </form>
-        <p class="note">${note}</p>
+        <p class="note"><a href="#villages">${q ? 'View results' : 'Browse villages'} <span aria-hidden="true">↓</span></a></p>
       </div>
-      <img class="hero-art" src="/img/hero-village.png" width="1493" height="640" alt="" aria-hidden="true">
+      <img class="hero-art" src="/img/hero-village.webp" width="1493" height="640" alt="" aria-hidden="true">
     </section>
 
-    <section id="villages" class="section">
+    <section id="villages" class="section" tabindex="-1">
       <div class="wrap">
         <h2>Find your village</h2>
+        <p class="results-summary">${note}${q ? ' <a href="/#villages">Show all villages</a>' : ''}</p>
         ${banner}
         <div class="card-grid">
           ${cards}

@@ -11,8 +11,17 @@ export function getDb(env) {
   return env.DB;
 }
 
+export function saveVillageContent(env, villageId, content) {
+  return run(env, 'UPDATE villages SET content_json = ? WHERE id = ?', [JSON.stringify(content), villageId]);
+}
+
+export function saveVillageSettings(env, id, level, facebook, instagram) {
+  return run(env, `UPDATE villages SET moderation_level = ?, facebook_url = ?,
+    instagram_url = COALESCE(?, instagram_url) WHERE id = ?`, [level, facebook, instagram, id]);
+}
+
 export function publicListing(env, villageId, id) {
-  return getFirst(env, `SELECT id, title, description, url, kind, profile_json
+  return getFirst(env, `SELECT id, title, description, url, kind, profile_json, owner_user_id
     FROM listings WHERE village_id = ? AND id = ?
       AND status = 'published' AND archived_at IS NULL`, [villageId, id]);
 }

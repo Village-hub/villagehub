@@ -1,6 +1,6 @@
 {
   "name": "villagehub",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "Community hub for villages — tideswell.villagehub.uk and beyond",
@@ -28,6 +28,7 @@
     "exit:dry-run": "node scripts/exit-dry-run.mjs"
   },
   "devDependencies": {
+    "sharp": "0.35.5",
     "wrangler": "^4.0.0"
   }
 }

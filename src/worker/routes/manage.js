@@ -10,7 +10,9 @@
 import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } from '../lib/auth.js';
 import { getFirst, getAll, villagesWithoutOwners, registryRows, listingQueues, myPendingClaims } from '../lib/db.js';
 import { isSiteOwner, isListingOwner } from '../lib/roles.js';
+import { villageContentForm } from '../lib/village-content.js';
 import { layout, escapeHtml } from '../lib/html.js';
+import { loginQuery } from './auth.js';
 import { registry } from './registry.js';
 import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
@@ -31,7 +33,7 @@ export async function handleManage(request, env) {
   // Phase 4: list the villages this user belongs to (membership rows join via users.email).
   const memberships = await getAll(
     env,
-    `SELECT v.slug, v.name, v.moderation_level, v.facebook_url, vm.role
+    `SELECT v.slug, v.name, v.moderation_level, v.facebook_url, v.instagram_url, v.content_json, vm.role
        FROM village_members vm
        JOIN users u ON u.id = vm.user_id
        JOIN villages v ON v.id = vm.village_id
@@ -173,8 +175,8 @@ function htmlPage(title, body) {
 }
 
 function renderLogin(url, env = {}) {
-  const claim = url.searchParams.get('claim');
-  const claiming = /^[1-9][0-9]{0,15}$/.test(claim);
+  const query = loginQuery(url);
+  const claiming = query.startsWith('?claim=');
   const sent = url.searchParams.has('sent');
   const error = url.searchParams.get('error');
   // UAT display mode (DISPLAY_MAGIC_LINKS): no verifiable email sender exists on workers.dev yet —
@@ -186,7 +188,7 @@ function renderLogin(url, env = {}) {
     ${error ? `<div class="banner err">${escapeHtml(error)}</div>` : ''}
     <div class="card">
       ${claiming ? '<p>Sign in with your organisation email to continue your claim.</p>' : ''}
-      <form method="post" action="/api/auth/request-link${claiming ? '?claim=' + claim : ''}">
+      <form method="post" action="/api/auth/request-link${query}">
         <label for="email">Your email</label>
         <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.org">
         <button type="submit">${displayMode ? 'Show me my sign-in link' : 'Email me a sign-in link'}</button>
@@ -210,8 +212,10 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     <p class="muted">Approved claims appear under Your listings. Closed requests disappear from this list.</p>
   </section>` : '';
   const listingAdmin = queues.length ? `<section class="card"><h2>Manage listings</h2>
-    <p>Select a village to add or edit listings, review suggestions and handle ownership requests.</p>
-    ${queues.map(v => `<p><a href="/manage?listings=${encodeURIComponent(v.slug)}">${escapeHtml(v.name)}</a> · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'}</p>`).join('')}
+    <p>Select a village to edit listings, review suggestions and handle ownership requests. New listings you add here are public and unclaimed.</p>
+    ${queues.map(v => `<div class="listing-row"><a href="/manage?listings=${encodeURIComponent(v.slug)}">${escapeHtml(v.name)}</a> · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'}
+      <p><a class="quick-add" href="/manage?listings=${encodeURIComponent(v.slug)}&amp;edit=new">Add an unclaimed business or group<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
+    </div>`).join('')}
   </section>` : '';
   const adminCard = admin ? renderAdminCard(admin, notice) + registry(admin.villages) : '';
   const ownerCards = owned
@@ -223,11 +227,20 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     <h1>Manage</h1>
     <p class="muted">Signed in as <strong>${escapeHtml(email)}</strong></p>
     ${notice ? `<div class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
-    <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
+    <nav class="manage-nav" aria-label="Manage sections">
+      ${listingAdmin || ownerCards ? '<a href="#village-admin">Village administration</a>' : ''}
+      ${adminCard ? '<a href="#site-admin">Site administration</a>' : ''}
+      <a href="#my-account">My account</a>
+      <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
+    </nav>
+    ${listingAdmin || ownerCards ? `<section id="village-admin" tabindex="-1" aria-label="Village administration">${listingAdmin}${ownerCards}</section>` : ''}
+    ${adminCard ? `<section id="site-admin" tabindex="-1" aria-label="Site administration">${adminCard}</section>` : ''}
+    <section id="my-account" tabindex="-1" aria-label="My account">
+    <h2>My account</h2>
     <div class="card">
       <h2 style="margin-top:0">Your villages</h2>
       ${villageLinks}
-    </div>${pendingClaims}${listingCards}${listingAdmin}${renderOnboardingCard(roleIntent)}${ownerCards}${adminCard}${dangerCard}`;
+    </div>${pendingClaims}${listingCards}${renderOnboardingCard(roleIntent)}${dangerCard}</section>`;
   return htmlPage('Manage', body);
 }
 
@@ -448,6 +461,7 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
       ${groupList}
       ${newGroupForm}
       ${grantForm}
+      ${villageContentForm(v)}
       <h3>Moderation level</h3>
       <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/settings">
         <fieldset>
@@ -459,6 +473,9 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
           <input id="facebook-url-${escapeHtml(v.slug)}" name="facebook_url" type="url" value="${escapeHtml(String(v.facebook_url || ''))}" placeholder="https://www.facebook.com/yourvillagepage" pattern="https?://(www\.)?(facebook\.com|fb\.com)/.*" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
           <span class="muted">Optional — shown on the village page and directory card when set.</span>
         </p>
+        <label>Instagram profile URL (optional)
+          <input type="url" name="instagram_url" maxlength="500" value="${escapeHtml(v.instagram_url || '')}" placeholder="https://www.instagram.com/yourvillage/">
+        </label>
         <button type="submit" style="margin-top:.75rem">Save settings</button>
       </form>
     </div>`;

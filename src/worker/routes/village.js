@@ -13,7 +13,8 @@ import { getFirst, getAll, run, suggestListing, publicListing, publicEvent, upco
 import { verifySession, parseCookies, SESSION_COOKIE, upsertUser } from '../lib/auth.js';
 import { canModerateVillage } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
-import { isHttpUrl, isFacebookUrl } from '../lib/validate.js';
+import { villageWelcome } from '../lib/village-content.js';
+import { isHttpUrl, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
 import { buildEventIcs, buildCalendarIcs } from '../lib/ics.js';
 import { buildRssFeed, toRfc822 } from '../lib/rss.js';
@@ -93,9 +94,9 @@ async function getSessionEmail(request, env) {
 async function renderVillagePage(village, env, url, email) {
   const listings = await getAll(
     env,
-    `SELECT l.id, l.title, l.description, l.url, l.kind, l.profile_json, l.featured, l.owner_user_id, c.name AS category_name, c.slug AS category_slug
+    `SELECT l.id, l.title, l.description, l.kind, l.featured, l.owner_user_id, c.name AS category_name
        FROM listings l
-       LEFT JOIN categories c ON c.id = l.category_id
+       LEFT JOIN categories c ON c.id = l.category_id AND c.village_id = l.village_id
       WHERE l.village_id = ? AND l.status = 'published' AND l.archived_at IS NULL
       ORDER BY c.sort_order ASC, c.name ASC, l.featured DESC, l.title ASC`,
     [village.id],
@@ -114,15 +115,22 @@ async function renderVillagePage(village, env, url, email) {
   );
   const canPost = email ? await canModerateVillage(env, email, village.id) : false;
 
-  // Group listings by category for the page layout.
+  const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
+  const needle = query.toLowerCase();
+  const categories = [...new Set(listings.map(l => l.category_name || 'Other'))];
+  const category = categories.find(c => c === url.searchParams.get('category'));
+  const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
   const byCategory = new Map();
   for (const l of listings) {
     const key = l.category_name || 'Other';
+    if ((category && category !== key) || (kind && kind !== l.kind)) continue;
+    if (needle && ![l.title, l.description, key].some(s => s?.toLowerCase().includes(needle))) continue;
     if (!byCategory.has(key)) byCategory.set(key, []);
     byCategory.get(key).push(l);
   }
 
   const home = url.hostname.endsWith('.localhost') ? `${url.protocol}//localhost${url.port ? ':' + url.port : ''}/` : `https://${villageDomain(env)}/`;
+  const content = JSON.parse(village.content_json || '{}');
   const facebook = isFacebookUrl(village.facebook_url) ? village.facebook_url : null;
   const body = `
     <a class="skip-link" href="#main">Skip to content</a>
@@ -131,22 +139,26 @@ async function renderVillagePage(village, env, url, email) {
         <img class="brand-mark" src="/img/logo-mark.png" width="28" height="28" alt="">
         <span>Village<b>Hub</b></span>
       </a>
-      <a class="btn btn-green" href="/manage">${email ? 'Manage' : 'Sign in'}</a>
+      <a class="btn btn-green" href="${email ? '/manage' : '/manage?home=1'}">${email ? 'Manage' : 'Sign in'}</a>
     </div></header>
     <main id="main">
     <section class="village-banner"><div class="wrap">
       <div><h1>${escapeHtml(village.name)}</h1>
+        ${content.description ? `<p>${escapeHtml(content.description)}</p>` : ''}
+        <a class="directory-jump" href="#directory">Browse businesses and groups ↓</a>
         <nav aria-label="Village"><a class="btn btn-honey" href="/submit">Suggest a listing</a>
-        ${facebook ? `<a href="${escapeHtml(facebook)}" rel="noopener">${facebook.includes('/groups/') ? 'Village Facebook group' : 'Find us on Facebook'} ↗</a>` : ''}
+        ${facebook ? `<a href="${escapeHtml(facebook)}" rel="noopener"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M14 22v-9h3l.5-3H14V8c0-1 .3-2 2-2h2V2.5C17.4 2.3 16 2 14.5 2 11.6 2 10 4 10 7v3H7v3h3v9z"/></svg> ${facebook.includes('/groups/') ? 'Village Facebook group' : 'Find us on Facebook'} ↗</a>` : ''}
+        ${isInstagramUrl(village.instagram_url) ? `<a href="${escapeHtml(village.instagram_url)}" rel="noopener">Instagram ↗</a>` : ''}
         </nav>
       </div>
-      <img src="/img/hero-village.png" alt="" width="1493" height="640">
+      <img src="/img/hero-village.webp" alt="" width="1493" height="640">
     </div></section>
     ${email ? `<div class="wrap village-tools"><span>Signed in as <strong>${escapeHtml(email)}</strong></span>
       ${canPost ? '<a href="/post">Post to feed</a><a href="/events/manage">Manage events</a>' : ''}</div>` : ''}
     <div class="wrap village-grid">
     ${calendar}
     <div class="village-content">
+    ${villageWelcome(content)}
 
     ${groups.length ? `
     <section class="card">
@@ -166,19 +178,31 @@ async function renderVillagePage(village, env, url, email) {
       </article>`).join('\n      ')}
     </section>` : ''}
 
-    <section><h2>Local businesses &amp; groups</h2>
+    <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
+    ${listings.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
+      <input type="search" name="q" aria-label="Search local listings" placeholder="Search local listings" maxlength="100" value="${escapeHtml(query)}">
+      <select name="kind" aria-label="Listing type">
+        <option value="">All types</option>
+        <option value="business"${kind === 'business' ? ' selected' : ''}>Businesses</option>
+        <option value="group"${kind === 'group' ? ' selected' : ''}>Groups</option>
+      </select>
+      <select name="category" aria-label="Category"><option value="">All categories</option>
+        ${categories.map(c => `<option${category === c ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+      </select>
+      <button class="btn btn-green" type="submit">Search</button>
+    </form>` : ''}
+    ${query || kind || category ? '<p><a href="/#directory">Clear filters</a></p>' : ''}
     ${[...byCategory.entries()].map(([catName, items]) => `
+      <h3 class="directory-heading">${escapeHtml(catName)} <span>${items.length}</span></h3>
       <div class="directory-list">
         ${items.map(l => `
-        <article class="card">
-          <span class="category">${escapeHtml(catName === 'Other' ? (l.kind === 'group' ? 'Group' : 'Business') : catName)}</span>
-          <h3><a href="/listings/${l.id}">${escapeHtml(l.title)}</a>${l.featured ? ' <span aria-hidden="true">⭐</span><span class="sr-only">(featured)</span>' : ''}</h3>
-          ${l.description ? `<p style="margin:.25rem 0;color:#6b7261">${escapeHtml(l.description)}</p>` : ''}
-          ${isHttpUrl(l.url) ? `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener">Visit website</a>` : ''}
-          ${publicProfile(l)}
-          ${!l.owner_user_id ? `<p class="muted">Unclaimed · <a href="/manage?claim=${l.id}">Claim this listing</a></p>` : ''}
+        <article>
+          <span class="category">${l.kind === 'group' ? 'Group' : 'Business'}${l.featured ? ' · Featured' : ''}</span>
+          <h4><a href="/listings/${l.id}">${escapeHtml(l.title)}</a></h4>
+          ${l.description ? `<p>${escapeHtml(shortSummary(l.description))}</p>` : ''}
+          ${claimLink(l)}
         </article>`).join('\n        ')}
-      </div>`).join('\n    ') || '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>'}
+      </div>`).join('\n    ') || (listings.length ? '<p>No listings match these filters.</p>' : '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>')}
     </section></div></div></main>
 
     <footer class="wrap village-footer">
@@ -189,7 +213,7 @@ async function renderVillagePage(village, env, url, email) {
   // into social/messaging apps unfurl with the village name and description; RSS discovery link in
   // <head> (layout() renders it) so feed readers can find /feed automatically.
   const origin = `${url.protocol}//${url.host}`;
-  const description = `Community hub for ${village.name}: local events, listings and news.`;
+  const description = content.description || `Community hub for ${village.name}: local events, listings and news.`;
   const headMeta = [
     `<link rel="canonical" href="${escapeHtml(origin)}/">`,
     `<meta property="og:type" content="website">`,
@@ -211,18 +235,30 @@ async function renderVillagePage(village, env, url, email) {
     </head><body>${body}</body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
+function shortSummary(text) {
+  const chars = Array.from(text);
+  return chars.length > 110 ? chars.slice(0, 109).join('').trimEnd() + '…' : text;
+}
+
+function claimLink(listing) {
+  return listing.owner_user_id ? '' : `<p class="muted">Unclaimed · <a href="/manage?claim=${listing.id}">Claim this listing</a></p>`;
+}
+
 async function renderListingPage(env, village, id) {
   const listing = await publicListing(env, village.id, id);
   if (!listing) return missingPage('Listing');
   return htmlPage(`${listing.title} · ${village.name}`, `
-    <p><a href="/">← ${escapeHtml(village.name)}</a></p>
-    <article class="card">
+    <p><a href="/#directory">← ${escapeHtml(village.name)} directory</a></p>
+    <article class="card public-listing">
+      <span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${escapeHtml(village.name)}</span>
       <h1>${escapeHtml(listing.title)}</h1>
       ${listing.description ? `<p>${escapeHtml(listing.description)}</p>` : ''}
       ${isHttpUrl(listing.url) ? `<p><a href="${escapeHtml(listing.url)}" rel="noopener">Visit website</a></p>` : ''}
       ${publicProfile(listing)}
+      ${claimLink(listing)}
     </article>
-    <p><a href="/events?listing_id=${id}">View events hosted by ${escapeHtml(listing.title)}</a></p>`);
+    <p><a href="/events?listing_id=${id}">View events hosted by ${escapeHtml(listing.title)}</a></p>`,
+    { headMeta: '<link rel="stylesheet" href="/village.css">' });
 }
 
 async function villageCalendar(env, villageId, requested) {
@@ -572,7 +608,7 @@ async function handleListingSubmission(request, env, village, url) {
   if (profile.error) return renderSubmitForm(village, url, formData, profile.error);
   const instant = village.moderation_level === 'auto';
   const email = await getSessionEmail(request, env);
-  const ownerId = email ? await upsertUser(env, email) : null;
+  const ownerId = email && formData.get('unclaimed') !== 'yes' ? await upsertUser(env, email) : null;
   const listingId = await suggestListing(env, village.id, {
     title, description, url: urlField, status: instant ? 'published' : 'pending', kind, ownerId, profile: profile.json,
   });
@@ -605,6 +641,8 @@ function renderSubmitForm(village, url, formData, error) {
         <label for="url">Website or social link</label>
         <input id="url" name="url" type="url" maxlength="500" autocomplete="off" value="${value('url')}" placeholder="https://…">
         ${profileFields(null, formData)}
+        <p>Signed-in suggestions are linked to your account. If you are adding a place for someone else, leave it open for them to claim. Signed-out suggestions are always unclaimed.</p>
+        <label><input type="checkbox" name="unclaimed" value="yes"${formData?.get('unclaimed') === 'yes' ? ' checked' : ''}> Leave this listing unclaimed</label>
         <button type="submit">Submit suggestion</button>
       </form>
       <p class="muted">${village.moderation_level === 'auto' ? 'This village publishes listings instantly.' : 'Listings are reviewed by the village owners before appearing on the village page.'}</p>

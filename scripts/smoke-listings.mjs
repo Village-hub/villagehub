@@ -210,8 +210,23 @@ if (!ownerCookie) process.exit(1);
   check('non-owner settings POST refused (err banner)', denied.status === 302 && denied.location.includes('Only an owner'));
   const deniedQueue = await postForm('/api/manage/villages/smokemod/listings/1/approve', plainCookie, {});
   check('non-owner listing approve refused', deniedQueue.status === 302 && deniedQueue.location.includes('Only an owner'));
-}
 
+  const path = '/api/manage/villages/smokemod/content';
+  const fields = { description: 'Hills & dales', welcome: 'Welcome <friends>',
+    resource_label_0: 'Bus & train', resource_url_0: 'https://example.org/travel' };
+  const page = async () => (await vfetch('/')).text();
+  check('public details require owner access', (await postForm(path, plainCookie, fields)).location.includes('Only an owner'));
+  check('owner can save public details', (await postForm(path, ownerCookie, fields)).location.startsWith('/manage?ok='));
+  const html = await page();
+  check('escaped village content and local links are public', html.includes('Hills &amp; dales') &&
+    html.includes('Welcome &lt;friends&gt;') && html.includes('href="https://example.org/travel"') && html.includes('Bus &amp; train'));
+  for (const bad of [{ welcome: 'a'.repeat(801) }, { resource_url_0: 'javascript:alert(1)' }, { resource_label_0: '' }]) {
+    await postForm(path, ownerCookie, { ...fields, ...bad });
+    check('invalid village change preserves prior content', (await page()).includes('Welcome &lt;friends&gt;'));
+  }
+  await postForm(path, ownerCookie, { welcome: '', description: '' });
+  check('empty content removes welcome and resources', !(await page()).includes('Local resources'));
+}
 // --- 3. owner sets moderation level via the settings form ---------------------------
 {
   const r = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all' });
@@ -220,7 +235,11 @@ if (!ownerCookie) process.exit(1);
   check("D1 confirms the level switched to approve_all", level.length === 1 && level[0].moderation_level === 'approve_all');
 
   // Decision 6 (migration 0010): the same settings form carries the village's Facebook page URL.
-  const fb = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', facebook_url: 'https://www.facebook.com/smokemodpage' });
+  const instagram_url = 'https://www.instagram.com/smokemod/';
+  const fb = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', facebook_url: 'https://www.facebook.com/smokemodpage', instagram_url });
+  const badIg = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', instagram_url: 'https://instagram.com.example.org/fake' });
+  check('reject lookalike Instagram hosts', badIg.location.includes('Instagram'));
+  check('village keeps its Instagram profile after a rejected change', (await (await vfetch('/')).text()).includes('href="' + instagram_url + '"'));
   check('settings POST accepts a facebook.com page URL', fb.status === 302 && fb.location.startsWith('/manage?ok='));
   const stored = d1(`SELECT facebook_url FROM villages WHERE slug = 'smokemod'`);
   check("D1 confirms the Facebook URL was stored", String(stored[0]?.facebook_url) === 'https://www.facebook.com/smokemodpage');
@@ -230,7 +249,8 @@ if (!ownerCookie) process.exit(1);
   check('non-facebook URL refused with an err banner', badFb.status === 302 && badFb.location.includes('facebook.com or fb.com'));
 
   // Clearing it (empty value) is allowed — the link simply disappears from render points.
-  const cleared = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', facebook_url: '' });
+  const cleared = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', facebook_url: '', instagram_url: '' });
+  check('clearing Instagram removes the village link', !(await (await vfetch('/')).text()).includes(instagram_url));
   check('settings POST can clear the Facebook URL', cleared.status === 302 && cleared.location.startsWith('/manage?ok='));
   const afterClear = d1(`SELECT facebook_url FROM villages WHERE slug = 'smokemod'`);
   check("D1 confirms the Facebook URL was cleared", String(afterClear[0]?.facebook_url) === '');
@@ -348,10 +368,10 @@ let idB = null;
   // Positive control: a valid absolute https link is accepted, stored and rendered as a real href.
   const goodTitle = `Smoke good-scheme ${Date.now()}`;
   await submitListing(goodTitle, null, 'https://example.org/smoke');
-  const goodRows = d1(`SELECT l.url AS url FROM listings l JOIN villages v ON v.id=l.village_id WHERE v.slug='smokemod' AND l.title='${goodTitle}'`);
+  const goodRows = d1(`SELECT l.id, l.url AS url FROM listings l JOIN villages v ON v.id=l.village_id WHERE v.slug='smokemod' AND l.title='${goodTitle}'`);
   check('valid https listing URL is stored', goodRows.length === 1 && goodRows[0].url === 'https://example.org/smoke');
-  const homeHtml = await (await vfetch('/')).text();
-  check('valid https listing URL renders as a clickable href', homeHtml.includes('href="https://example.org/smoke"'));
+  const details = await (await vfetch('/listings/' + goodRows[0].id)).text();
+  check('valid https listing URL renders as a clickable href', details.includes('href="https://example.org/smoke"'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

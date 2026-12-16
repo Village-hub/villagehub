@@ -6,7 +6,21 @@ import { monthGrid, ukLocalToUtc, utcToUkNaive } from '../src/worker/lib/dates.j
 import { EMAIL_RE, isVillageSlug } from '../src/worker/lib/validate.js';
 import { slugFromHostname } from '../src/worker/lib/village.js';
 
-import { publicProfile } from '../src/worker/lib/profile.js';
+import { publicProfile, profileFields, parseProfile } from '../src/worker/lib/profile.js';
+
+const social = new URLSearchParams({ mode_0: 'arrange', instagram_url: 'https://instagram.com/test.shop/' });
+const savedProfile = parseProfile(social).json;
+assert.ok(profileFields(savedProfile).includes('value="https://instagram.com/test.shop/"'));
+for (const kind of ['business', 'group']) {
+  assert.ok(publicProfile({ kind, profile_json: savedProfile }).includes('href="https://instagram.com/test.shop/"'));
+}
+for (const bad of ['javascript:alert(1)', 'https://instagram.com@evil.example/shop', 'https://instagram.com.example/shop']) {
+  social.set('instagram_url', bad);
+  assert.ok(parseProfile(social).error);
+  assert.ok(!publicProfile({ profile_json: JSON.stringify({ hours: {}, links: [], instagram: bad }) }).includes('Instagram'));
+}
+social.set('instagram_url', '');
+assert.ok(!publicProfile({ profile_json: parseProfile(social).json }).includes('Instagram'));
 
 const shop = { kind: 'business', profile_json: JSON.stringify({
   hours: { 0: { start: '09:00', end: '10:00' } }, links: [],

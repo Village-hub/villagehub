@@ -1,7 +1,7 @@
 # Deployment & Release Runbook
 
 How code travels from idea to production, and the exact commands for each deploy.
-Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [project.md](../project.md) (Decision Log).
+Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
 ## Branching model
 
@@ -134,6 +134,8 @@ npm run db:export:remote   # → exports/remote-dump.sql (schema + data, plain S
 **Sign-off completed 2026-12-13** — all nine smoke suites green against local dev server (auth 17, village 21, roles 27, listings 33, onboarding 38, phase5 85, account-delete 38, events 43, directory 19 — 0 failures); warm landing theme verified live on UAT (`/styles.css` + hero art + brand header). Release: **v0.2.0**. Prior sign-off 2026-12-11 (all six criteria met; release merge `uat` → `main` same day).
 
 ### v0.7.0 launch hardening candidate
+
+For candidates with village Instagram links, apply `0013_village_instagram.sql` to the target database before deploying the Worker. Verify existing villages still load with the field blank. In UAT, save and clear a test profile URL as a village owner and check the signed-out page after each change. A Worker rollback can leave this additive column in place.
 
 Record the commit, CI run, UAT deployment ID, migration state, tester and date for this candidate. Earlier sign-offs apply only to their own releases.
 
