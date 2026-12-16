@@ -10,7 +10,7 @@ Inventory, processing record and regeneration notes for the site's brand graphic
 | `public/img/favicon.png` | 64×64 | Worker-rendered shell — every page (`src/worker/lib/html.js`) | Downscaled from the cropped mark; replaces the retired hand-drawn `favicon.svg` |
 | `public/img/apple-touch-icon.png` | 180×180 | Landing head (`src/worker/routes/directory.js`, restored 2026-12-13) | Opaque corners by design — iOS applies its own mask and renders transparency as black |
 | `public/img/og-villagehub.png` | 1200×630 exactly | `og:image` / `twitter:image` on the Worker-rendered apex directory (`src/worker/routes/directory.js`) | Centre-cropped from a 1493×640 master; flat cream sky across the top leaves room for future text overlays |
-| `public/img/hero-village.png` | 1493×640 | Landing hero frieze (`src/worker/routes/directory.js`, restored 2026-12-13) | Used as generated; its flat cream sky blends into the page background so no seam is visible. ~1.2 MB — a WebP/compression pass is a possible follow-up |
+| `public/img/hero-village.webp` | 1493×640 | Directory and village banner | 90,278 bytes. Encoded from the original PNG with Sharp, quality 85 and effort 6. |
 | `public/img/placeholder-listing.png` | 1024×1024 | Nothing yet | Reserved for the Phase 5 listing-image fallback; committed ahead of need |
 
 ## Staged for later (not deployed)

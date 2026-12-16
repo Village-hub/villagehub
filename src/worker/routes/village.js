@@ -140,7 +140,7 @@ async function renderVillagePage(village, env, url, email) {
         ${facebook ? `<a href="${escapeHtml(facebook)}" rel="noopener">${facebook.includes('/groups/') ? 'Village Facebook group' : 'Find us on Facebook'} ↗</a>` : ''}
         </nav>
       </div>
-      <img src="/img/hero-village.png" alt="" width="1493" height="640">
+      <img src="/img/hero-village.webp" alt="" width="1493" height="640">
     </div></section>
     ${email ? `<div class="wrap village-tools"><span>Signed in as <strong>${escapeHtml(email)}</strong></span>
       ${canPost ? '<a href="/post">Post to feed</a><a href="/events/manage">Manage events</a>' : ''}</div>` : ''}

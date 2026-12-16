@@ -134,7 +134,8 @@ const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)
   const html = await res.text();
   check('apex / serves 200 text/html', res.status === 200 && (res.headers.get('content-type') || '').includes('text/html'));
   check('hero copy renders', html.includes('<h1>Every village deserves a hub</h1>'));
-  check('search form posts to / with a q field', html.includes('name="q"') && html.includes('action="/"'));
+  check('search targets village results without JS', html.includes('name="q"') && html.includes('action="/#villages"') && html.includes('id="villages"'));
+  check('hero offers a directory shortcut and compressed artwork', html.includes('Browse villages') && html.includes('/img/hero-village.webp'));
   check('CTA links to the public request form', html.includes('/request-village'));
   check('OG/canonical meta carried over from the static landing', html.includes('property="og:title"') && html.includes('rel="canonical"'));
 
