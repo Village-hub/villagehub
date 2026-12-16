@@ -3,8 +3,7 @@
  * Produces a downloadable VCALENDAR for one-off events (Phase 4 v1).
  *
  * Timestamps are emitted in UTC ('...Z') per the storage convention; calendar
- * clients convert to the viewer's timezone. Line folding at 75 octets is
- * implemented simply (character count) — good enough for village-scale content.
+ * clients convert to the viewer's timezone. Fold at UTF-8 code point boundaries.
  */
 
 import { parseUtc, toIcsStampUtc } from './dates.js';
@@ -20,15 +19,19 @@ export function escapeIcsText(value) {
 
 /** Fold a content line to ≤75 octets with CRLF + space continuations. */
 function foldLine(line) {
-  if (line.length <= 75) return line;
-  const out = [];
-  let rest = line;
-  while (rest.length > 75) {
-    out.push(rest.slice(0, 75));
-    rest = ' ' + rest.slice(75); // continuation lines carry a leading space
+  let result = '';
+  let bytes = 0;
+  for (const char of line) {
+    const code = char.codePointAt(0);
+    const width = code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+    if (bytes + width > 75) {
+      result += '\r\n ';
+      bytes = 1; // Continuation space counts towards the next line.
+    }
+    result += char;
+    bytes += width;
   }
-  out.push(rest);
-  return out.join('\r\n');
+  return result;
 }
 
 function contentLine(value) {

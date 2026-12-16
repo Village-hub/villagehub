@@ -213,7 +213,7 @@ const plainCookie = await signIn(PLAIN_EMAIL);
 const coownerCookie = await signIn(COOWNER_EMAIL);
 check('village owner, plain user and future co-owner all get sessions', Boolean(villagerCookie && plainCookie && coownerCookie));
 
-// Ids used for direct-D1 seeding below (auto-owner wiring itself is covered by other suites).
+// Ids used for direct-D1 seeding below.
 const villageId = Number(d1(`SELECT id FROM villages WHERE slug = 'smokeacctdel'`)[0]?.id ?? 0);
 check('reset SQL seeded the smoke village with auto moderation', villageId > 0 && d1(`SELECT moderation_level AS lvl FROM villages WHERE id = ${villageId}`)[0]?.lvl === 'auto');
 const villagerUserId = Number(d1(`SELECT id FROM users WHERE email = '${VILLAGER_EMAIL}'`)[0]?.id ?? 0);
@@ -276,7 +276,7 @@ check('all smoke identities have users rows', [villagerUserId, plainUserId, coow
 
   // Fleet review 2026-12-11 (High): sessions are bound to their users row, so the just-cleared
   // cookie must behave as anonymous everywhere — in particular it must NOT resurrect the erased
-  // identity via ensureAutoOwner on this 'auto'-moderated village.
+  // identity.
   const ghostHome = await vfetch('/', { headers: { cookie: villagerCookie } });
   check('stale cookie is treated as anonymous on the village page (no "Signed in as")', ghostHome.status === 200 && !(await ghostHome.text()).includes('Signed in as'));
   check('stale cookie cannot resurrect the deleted identity (users row stays erased)', Number(d1(`SELECT COUNT(*) AS n FROM users WHERE email = '${VILLAGER_EMAIL}'`)[0]?.n ?? -1) === 0);

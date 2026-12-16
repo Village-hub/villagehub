@@ -15,10 +15,8 @@
 import { getFirst, run } from '../lib/db.js';
 import { getSessionEmail } from '../lib/auth.js';
 import { layout, escapeHtml } from '../lib/html.js';
+import { EMAIL_RE, isVillageSlug } from '../lib/validate.js';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // same shape as routes/auth.js
-const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;    // subdomain labels: lowercase, hyphen-separated (same as routes/admin.js)
-const RESERVED_SLUGS = new Set(['www']);        // mirrors lib/village.js RESERVED_LABELS
 
 /** Derive a subdomain label from a free-text village name ('Smoky Vale' → 'smoky-vale'). */
 export function slugifyName(name) {
@@ -42,7 +40,7 @@ export async function createVillageRequest(env, { slug = '', name = '', contactE
   let label = String(slug).trim().toLowerCase();
   if (!label) label = slugifyName(name);
   if (!label) return { error: 'Please enter a village name, or suggest a subdomain.' };
-  if (!SLUG_RE.test(label) || RESERVED_SLUGS.has(label) || label.length > 63) {
+  if (!isVillageSlug(label)) {
     return { error: 'The suggested subdomain is not valid — use lowercase letters, numbers and hyphens (e.g. my-village).' };
   }
 
@@ -66,7 +64,7 @@ export async function createVillageRequest(env, { slug = '', name = '', contactE
   );
   if ((recent?.n ?? 0) > 0) return { error: 'Please wait a minute before submitting another request.' };
 
-  // Race-safe insert — same single-statement pattern as ensureAutoOwner/grantVillageOwner: the
+  // Race-safe insert — same single-statement pattern as grantVillageOwner: the
   // pending-dedupe guard lives inside the statement (D1 serialises writes), so two concurrent
   // submissions from one email can't both land; the loser sees changes = 0 and gets the dedupe error.
   const res = await run(

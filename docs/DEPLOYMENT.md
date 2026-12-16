@@ -21,7 +21,7 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
 
 - **One tag stream, no UAT/prod split.** The environments differ by config/secrets/domain, not code — tagged history on `main` *is* the production record ("what shipped / what to roll back to"), while `uat` HEAD is simply the in-flight integration state. Separate version streams would double ceremony for zero information gain.
 - Every uat → main release merge gets an annotated tag **`v<package.json version>`** on the resulting `main` commit, published as a GitHub Release whose notes list the merged PRs. Bump `package.json` on `uat` during sign-off prep when the release warrants it; baseline: **v0.1.0** = `f969bcd` (2026-12-11).
-- Rollback is then a git operation, not archaeology: `git checkout v<version> && npm run deploy` redeploys exactly that snapshot. Cloudflare's own deployment history (`wrangler deployments status`) complements this with version ids.
+- For rollback, verify the target tag and D1 compatibility, then redeploy with the approved production configuration. Older tags can lack the production helper. Never use the default UAT deploy command for rollback.
 - `v1.0.0` is reserved for first public launch (Tideswell live on `villagehub.uk`).
 - Per-deploy UAT markers (lightweight `uat-<date>` tags, or a `/api/version` endpoint returning the build SHA) stay backlog — add only if external testers make UAT deploys frequent.
 
@@ -32,11 +32,11 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
 | Cloudflare account | existing account | new account + `villagehub.uk` domain |
 | URL | `https://village-hub.<account-subdomain>.workers.dev` | `https://villagehub.uk` + wildcard `*.villagehub.uk` |
 | Branch deployed from | `uat` | `main` |
-| D1 database | `village-hub-db` (UAT account) | `village-hub-db` (production account) |
-| Village subdomains | ❌ not routable on workers.dev — see limitations below | ✅ wildcard custom domain |
+| D1 database | `village-hub-db` (UAT account) | `village-hub-production-db` (production account) |
+| Village subdomains | ❌ not routable on workers.dev — see limitations below | ✅ wildcard routing |
 | Magic-link delivery | On-page display mode (`DISPLAY_MAGIC_LINKS` secret) — link rendered after requesting sign-in; also console-logged for `wrangler tail` | Real emails via Brevo once `villagehub.uk` exists (sender verification needs DNS control of the sender's domain, so a free `@proton.me` address can't be used until then) |
 
-The only per-environment value in the repo is `database_id` in `wrangler.jsonc`: it must match the D1 database of **whichever account you are deploying to**. The `uat` branch carries the UAT account's id; the production release sets main's. (Later uat→main merges won't clobber main's value unless someone deliberately changes it on `uat` — standard three-way merge keeps main's edit.) Everything else environment-specific is a secret, which lives outside git.
+The checked-in `wrangler.jsonc` and default npm commands always target local development or UAT, including on main. Use `node scripts/production.mjs` for production. It writes a temporary config with separate Worker, account and D1 identifiers, disables workers.dev and preview URLs, and removes the file after Wrangler exits.
 
 ## Magic-link delivery: UAT display mode, production email (Brevo)
 
@@ -46,7 +46,7 @@ The only per-environment value in the repo is `database_id` in `wrangler.jsonc`:
 - **Production (future, with `villagehub.uk`): Brevo transactional API v3.** A plain HTTPS POST (`https://api.brevo.com/v3/smtp/email`, `api-key` header) that slots into the existing `mail.js` adapter seam with no new dependency and no Cloudflare lock-in. Once the domain is live:
   1. **Verify the sender:** add the domain (or an individual sender address on it) in the Brevo dashboard → complete DNS verification. Until this is done, API sends fail with a sender-not-verified error.
   2. **Create an API key:** Brevo → SMTP & API → API keys (v3), permission to send transactional emails; looks like `xkeysib-…`. Treat it like a password — never commit it.
-  3. **Wire it into the production Worker:** `npx wrangler secret put BREVO_API_KEY`, optionally `npx wrangler secret put MAIL_FROM` (e.g. `Village Hub <hello@villagehub.uk>`; Brevo's built-in default is `Village Hub <villagehub@proton.me>`). Ensure `DISPLAY_MAGIC_LINKS` is **not** set on the production Worker.
+  3. Use the production secret commands below to set `BREVO_API_KEY` and the verified `MAIL_FROM`. Never set `DISPLAY_MAGIC_LINKS` in production.
 
 Notes:
 - The free plan has a daily sending quota (check the dashboard for the current limit) — ample at village scale, and magic links are low-volume by nature. PR-2 adds an app-level backstop on top of it: `RATE_LIMIT_LINK_PER_DAY_GLOBAL` (default 200/day site-wide) caps magic-link requests before they ever reach Brevo; override via a plain var in wrangler.jsonc if the plan's quota differs.
@@ -68,8 +68,8 @@ Prerequisites: Node ≥ 18, `npm install`, a Cloudflare account with the Workers
    Copy the printed `database_id` into `wrangler.jsonc`. Commit via PR into `uat`. (Done for UAT: id `0019513e-805a-4114-9697-ec0358825094`, region WEUR.)
 3. **Apply schema + seed:**
    ```bash
-   npm run db:migrate:remote   # applies migrations 0001–0006
-   npm run db:seed:remote      # idempotent Tideswell seed — safe to re-run
+   npm run db:migrate:remote   # applies all pending migrations
+   npm run db:seed:uat         # demo fixtures for isolated UAT only
    ```
 4. **Set secrets** (take effect immediately; no redeploy needed):
    ```bash
@@ -112,7 +112,7 @@ npm run dev:remote        # = wrangler dev --remote, serves on http://127.0.0.1:
 The Worker runs locally (fast iteration, breakpoints, `*.localhost` village hostnames still work via the in-Worker hostname dispatch), while resource bindings point at the remote D1 of whichever account `wrangler login` is authenticated to — on the `uat` branch that's the UAT database. Verified against wrangler 4.171.1; Cloudflare now deprecates the flag in favour of per-resource `"remote": true` config (see their [remote-bindings docs](https://developers.cloudflare.com/workers/development-testing/#remote-bindings)) — when the flag eventually disappears, move the recipe into a config variant and update this section.
 
 Caveats:
-- **Writes are real.** Anything you submit, approve or delete through this server mutates the live UAT database (and production once `main` carries the production `database_id`). Treat it as a staging environment, not a sandbox.
+- **Writes are real.** Anything you submit, approve or delete through this server mutates the live UAT database. Treat it as a staging environment, not a sandbox.
 - **Never run the smoke suites against it.** The suites seed and reset state via `wrangler d1 execute --local` — a *different* database than this server reads — so their assertions would fail or pass vacuously. Use plain `npm run dev` (local mode) for suite runs; reserve `dev:remote` for manual/exploratory testing.
 - Remote migrations are your responsibility before first use: if a branch adds a migration, run `npm run db:migrate:remote` or the remote-backed server will 500 on the new column (e.g. `no such column: v.facebook_url` until 0010 is applied remotely).
 
@@ -124,7 +124,7 @@ PREPROD_PLAN Track B item 7 — until a cron→R2 export job exists (backlog), b
 npm run db:export:remote   # → exports/remote-dump.sql (schema + data, plain SQL)
 ```
 
-- Run from `uat` for the UAT database on a weekly rhythm; from `main` once the production release exists and its `wrangler.jsonc` carries the production `database_id`. The export resolves the database by id within whichever account you're authenticated to — a mismatched account errors out rather than exporting the wrong data.
+- The command above is UAT only. For production create the ignored `exports/` directory and run `node scripts/production.mjs backup` with the production environment below. It writes a timestamped production dump.
 - `exports/` is gitignored, so dumps never enter the repo. Copy them off-machine once real user emails exist (UAT testing onward); they are personal-data backups under UK GDPR like everything else in D1.
 - Also take a dump immediately **before** each uat → main release merge: it's the rollback reference for "what production looked like before this release".
 - Restore rehearsal (never against live data without a plan): replay a dump into a scratch database with `npx wrangler d1 execute <scratch-db> --remote --file=exports/remote-dump.sql`. The dump being plain SQL is itself an EXIT_PLAN portability check — do it once per release cycle so the path stays proven.
@@ -133,21 +133,26 @@ npm run db:export:remote   # → exports/remote-dump.sql (schema + data, plain S
 
 **Sign-off completed 2026-12-13** — all nine smoke suites green against local dev server (auth 17, village 21, roles 27, listings 33, onboarding 38, phase5 85, account-delete 38, events 43, directory 19 — 0 failures); warm landing theme verified live on UAT (`/styles.css` + hero art + brand header). Release: **v0.2.0**. Prior sign-off 2026-12-11 (all six criteria met; release merge `uat` → `main` same day).
 
-- [x] All six smoke suites green against a local dev server (`npm run smoke:auth`, `smoke:village`, `smoke:roles`, `smoke:listings`, `npm run smoke:onboarding`, `npm run smoke:phase5`)
-- [x] Magic-link sign-in works on the deployed UAT URL (link rendered on-page in display mode; `[mail:dev]` console blocks as backup)
-- [x] Site Owner bootstrap + admin queue behave against remote D1
-- [x] A village request approved in UAT creates its village row remotely (`npx wrangler d1 execute village-hub-db --remote --command "SELECT slug, name FROM villages"`)
-- [x] Listing submit/moderation and ownership succession verified on the deployed build
-- [x] The 60-second per-email rate-limit cooldown behaves correctly over real network latency
+### v0.4.0 candidate
+
+Record the commit, CI run, UAT deployment ID, migration state, tester and date for this candidate. Earlier sign-offs apply only to their own releases.
+
+- [ ] Run the complete CI workflow on the integrated UAT commit. Check `/api/health` for version 0.4.0 and load a database-backed directory page.
+- [ ] In isolated UAT, check sign-in, cooldown, session logout, Site Owner bootstrap, first-owner assignment and request approval. Review existing roles for unintended grants from earlier builds.
+- [ ] On local village hosts, verify repeated visits leave an ownerless village unchanged. Test listing moderation, ownership succession, editor restrictions, events, RSS, ICS and account erasure.
+- [ ] Confirm privacy and footer contact details, keyboard access, mobile layout and branded errors.
+- [ ] Check the production baseline against disposable SQLite. Rehearse restore using a separate scratch database. Keep real identities out of display-mode UAT.
+- [ ] Record explicit UAT sign-off before any promotion. Production deployment requires a separate approval.
+
 
 ## Production release (future: new account + villagehub.uk domain)
 
 1. Buy `villagehub.uk` and add the zone to the production Cloudflare account (registrar nameservers → CF).
-2. Authenticate as the production account (`npx wrangler login`, or `CLOUDFLARE_API_TOKEN` per command), create its D1 (`npx wrangler d1 create village-hub-db`) and set that `database_id` in `wrangler.jsonc` **on main** as part of the release PR.
-3. Attach custom domains to the Worker (dashboard: Worker → Settings → Domains & Routes): apex `villagehub.uk` and wildcard `*.villagehub.uk`, both as custom domains on `village-hub`. Keep route config out of the repo so UAT deploys never try to attach production domains.
-4. Email: once `villagehub.uk` exists, verify the domain (or a sender address on it) in Brevo and set `BREVO_API_KEY` + `MAIL_FROM=Village Hub <hello@villagehub.uk>` as production secrets — no code change; the `mail.js` adapter switches on key presence. Ensure `DISPLAY_MAGIC_LINKS` is **not** set on the production Worker (on-page display mode lets anyone sign in as any address).
-5. Run the same sequence as UAT steps 3–4 against production: `npm run db:migrate:remote`, `npm run db:seed:remote`, secrets.
-6. `npm run deploy` from `main`. Verify: apex landing page, a village subdomain (e.g. `tideswell.villagehub.uk`), magic-link email delivery, and cookie domain-scoping (one sign-in works across subdomains).
+2. Verify both account IDs and create `village-hub-production-db` in the production account. Use a dedicated shell with `UAT_ACCOUNT_ID`, `CLOUDFLARE_ACCOUNT_ID` (production), `PRODUCTION_DATABASE_ID` and a production-only `CLOUDFLARE_API_TOKEN`. Compare the IDs with the dashboard. Run `node scripts/production.mjs check` for a local bundle check. It cannot verify remote ownership.
+3. Plan apex and wildcard routing to `village-hub-production` in the production dashboard. Keep public traffic disabled until the database, secrets and release have been checked. Use a wildcard Worker route with proxied DNS for village hosts.
+4. Verify the Brevo domain. Use `node scripts/production.mjs secret NAME` for each of `SESSION_SECRET` (fresh random value), `SITE_OWNER_EMAILS`, `BREVO_API_KEY` and `MAIL_FROM` (verified sender). Wrangler prompts for values. Never supply a display-mode flag. Missing requirements return 503.
+5. Run `node scripts/production.mjs migrate` and `node scripts/production.mjs seed` with the verified production configuration. The latter uses only `seed-production.sql`. Never run demo fixtures here. Check Tideswell, four categories and `approve_all` on a fresh database. Existing settings and data are preserved. Verify the intended owner and approved content before opening access.
+6. Only with explicit production approval, run `node scripts/production.mjs deploy` from the signed-off main release. Verify both hosts, D1 content, real email, shared session and logout before announcement.
 
 ## Future improvement (backlog)
 

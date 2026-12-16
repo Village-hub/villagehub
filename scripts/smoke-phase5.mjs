@@ -29,7 +29,7 @@ const VILLAGE_SLUG = 'smokephase5';
 const VILLAGE_HOST = process.env.VILLAGE_HOST || `${VILLAGE_SLUG}.localhost`;
 
 // Fixed smoke identities (all match the reset SQL's LIKE 'smoke-%@example.org' pattern).
-const OWNER_EMAIL = 'smoke-p5owner@example.org';   // first signer of the auto village → Village Owner
+const OWNER_EMAIL = 'smoke-p5owner@example.org';
 const EDITOR_EMAIL = 'smoke-p5editor@example.org'; // granted Village Editor mid-run by the owner
 const PLAIN_EMAIL = 'smoke-p5plain@example.org';   // signed in, holds no roles — negative checks
 const GHOST_EMAIL = 'smoke-p5ghost@example.org';   // never signs in — v1 grant-rule target
@@ -184,7 +184,7 @@ async function vpost(pathname, cookie, fields) {
   return vfetch(pathname, { method: 'POST', headers, body: new URLSearchParams(fields).toString() });
 }
 
-// --- 1. auto-owner wiring + moderator UI visibility --------------------------------
+// --- 1. explicit owner grant + moderator UI visibility --------------------------------
 const ownerCookie = await signIn(OWNER_EMAIL);
 check('owner identity signs in (session cookie issued)', Boolean(ownerCookie));
 if (!ownerCookie) { console.error(`No session for ${OWNER_EMAIL} — is ${LOG} being written?`); process.exit(1); }
@@ -198,7 +198,7 @@ if (!ownerCookie) { console.error(`No session for ${OWNER_EMAIL} — is ${LOG} b
   check('owner sees the Post-to-feed button on village home', ownerHome.includes('href="/post"'));
 
   const membership = d1(`SELECT vm.role FROM village_members vm JOIN users u ON u.id = vm.user_id WHERE vm.village_id = ${VID} AND u.email = '${OWNER_EMAIL}'`);
-  check('first signer of the auto village became Village Owner', membership.length === 1 && membership[0].role === 'owner');
+  check('owner fixture has Village Owner membership', membership.length === 1 && membership[0].role === 'owner');
 
   const dashHtml = await (await fetch(`${BASE}/manage`, { headers: { cookie: ownerCookie } })).text();
   check('/manage dashboard lists the owned village for its owner', dashHtml.includes('Smoke Phase Five') || dashHtml.includes(VILLAGE_SLUG));

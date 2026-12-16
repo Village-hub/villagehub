@@ -9,7 +9,7 @@
  * lib/village.js.
  */
 import { getFirst, getAll, run, insertAndGetId } from '../lib/db.js';
-import { verifySession, parseCookies, SESSION_COOKIE, ensureAutoOwner, upsertUser } from '../lib/auth.js';
+import { verifySession, parseCookies, SESSION_COOKIE, upsertUser } from '../lib/auth.js';
 import { canModerateVillage } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { isHttpUrl, isFacebookUrl } from '../lib/validate.js';
@@ -33,11 +33,7 @@ export async function handleVillageHost(request, env) {
     return renderVillageNotFound(url, slug);
   }
 
-  // Phase 4 identity wiring: first signer of an 'auto' village becomes its owner.
   const email = await getSessionEmail(request, env);
-  if (email && village.moderation_level === 'auto') {
-    await ensureAutoOwner(env, email, village);
-  }
 
   const path = url.pathname.replace(/\/+$/, '') || '/'; // normalise trailing slashes
   if (path === '/' || path === '') return renderVillagePage(village, env, url, email);

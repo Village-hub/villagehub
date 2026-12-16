@@ -6,13 +6,12 @@
  *     env allowlist at sign-in; afterwards existing Site Owners add/remove more via
  *     /api/manage/site-owners (routes/admin.js). Privileged actions always require an
  *     approval by the right authority, so nobody can self-elevate.
- *   - Village Owner: per village (village_members.role = 'owner'). Granted by auto-owner
- *     wiring (lib/auth.js ensureAutoOwner), Site Owner approval of a village request, or
- *     co-owner granting within the village itself.
+ *   - Village Owner: per village (village_members.role = 'owner'). Granted through request approval
+ *     or an explicit grant by a Site Owner or existing Village Owner.
  *
  * Plain SQL through lib/db.js only — no CF-specific APIs (EXIT_PLAN.md rules 1 & 2).
  */
-import { getFirst, run } from './db.js';
+import { getFirst, run, saveVillageRole } from './db.js';
 import { upsertUser } from './auth.js';
 
 /** SITE_OWNER_EMAILS → Set of lowercased emails. Comma- or whitespace-separated; unset = empty. */
@@ -58,13 +57,7 @@ export async function isSiteOwner(env, email) {
 export async function grantVillageRole(env, email, villageId, role = 'owner') {
   const userId = await upsertUser(env, String(email).toLowerCase());
   if (!userId) return null;
-  await run(
-    env,
-    `INSERT INTO village_members (village_id, user_id, role)
-     SELECT ?, ?, ?
-      WHERE NOT EXISTS (SELECT 1 FROM village_members WHERE village_id = ? AND user_id = ?)`,
-    [villageId, userId, role, villageId, userId],
-  );
+  await saveVillageRole(env, villageId, userId, role);
   return userId;
 }
 

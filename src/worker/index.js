@@ -22,7 +22,7 @@ import { layout } from './lib/html.js';
 /** Bump alongside package.json at release time (PREPROD_PLAN PR-2); surfaced by /api/health.
  *  NOT exported from this module — workerd treats every named export as a Handler entry, so a plain
  *  string export crashes the runtime ("Incorrect type for map entry"). */
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 
 // PREPROD_PLAN PR-2: CSP is strict for scripts — the app's only inline handler (the event-delete
 // confirm in routes/village.js) moved to public/app.js + data-confirm, so no script unsafe-inline
@@ -73,6 +73,20 @@ function errorBoundaryPage() {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // Refuse UAT bindings on the live domain and fail closed before any token is issued.
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    const liveHost = host === 'villagehub.uk' || host.endsWith('.villagehub.uk');
+    const production = env.DEPLOYMENT_ENV === 'production';
+    if (liveHost !== production || (production && (
+      env.DISPLAY_MAGIC_LINKS !== undefined ||
+      ![env.SESSION_SECRET, env.SITE_OWNER_EMAILS, env.BREVO_API_KEY, env.MAIL_FROM]
+        .every(value => typeof value === 'string' && value.trim())
+    ))) {
+      return withSecurityHeaders(new Response('Service unavailable', {
+        status: 503, headers: { 'Cache-Control': 'no-store' },
+      }));
+    }
 
     // PR-2: same-origin check on state-changing methods — CSRF defence-in-depth behind the
     // SameSite=Lax session cookie (single choke point: covers apex API routes AND village-host POSTs).

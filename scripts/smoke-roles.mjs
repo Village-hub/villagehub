@@ -172,6 +172,15 @@ check('plain user does NOT see the admin card', !dashPlainHtml.includes('Site Ow
   check('non-Site-Owner POST to /api/manage/site-owners is refused (err banner)', r.status === 302 && r.location.includes('/manage?err=') && r.location.includes('Site Owner approval required'));
 }
 
+const firstGrant = '/api/manage/villages/smokefirst/members/grant-owner';
+check('only Site Owners see the vacant village form', dashOwnerHtml.includes(firstGrant) && !dashPlainHtml.includes(firstGrant));
+const denied = await postForm(firstGrant, plainCookie, { email: PLAIN_EMAIL });
+check('an ownerless village still requires approval', denied.location.includes('Only an owner'));
+await postForm(firstGrant.replace('grant-owner', 'grant-editor'), ownerCookie, { email: PLAIN_EMAIL });
+const appointed = await postForm(firstGrant, ownerCookie, { email: PLAIN_EMAIL });
+check('Site Owner can appoint the first owner', appointed.location.includes('is now a Village owner'));
+check('filled vacancy disappears', !(await (await fetch(`${BASE}/manage`, { headers: { cookie: ownerCookie } })).text()).includes(firstGrant));
+
 // --- 3. Site Owner approves a village request → village + owner are created ------
 {
   execSync(`npx wrangler d1 execute village-hub-db --local --command "INSERT INTO village_requests (requested_slug, contact_email, note) VALUES ('smokeshire', '${VILLAGER_EMAIL}', 'from smoke test')"`, { stdio: 'ignore' });

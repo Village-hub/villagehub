@@ -184,8 +184,8 @@ h1, h2, h3 {
 }
 .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .site-footer p { margin: 0; opacity: 0.85; }
-.site-footer nav { display: flex; gap: 18px; }
-.site-footer a { color: var(--cream); text-decoration: none; font-weight: 500; }
+.site-footer nav { display: flex; flex-wrap: wrap; gap: 12px 18px; }
+.site-footer a { color: var(--cream); text-decoration: none; font-weight: 500; overflow-wrap: anywhere; }
 .site-footer a:hover { text-decoration: underline; }
 
 @media (max-width: 560px) {

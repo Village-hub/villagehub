@@ -88,8 +88,7 @@ function windowKey(granularity, now = Date.now()) {
 
 /**
  * Count one hit against a bucket and report whether the caller is within the limit.
- * The increment is a single atomic upsert (D1 serialises writes — same race-safety
- * argument as ensureAutoOwner in lib/auth.js). limit <= 0 disables the check.
+ * The increment is a single atomic upsert. limit <= 0 disables the check.
  * Returns { allowed, count } — count is the post-increment window total.
  */
 export async function hitRateLimit(env, bucket, limit, granularity = 'hour') {

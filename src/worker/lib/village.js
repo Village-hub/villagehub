@@ -14,18 +14,13 @@
  *   *.workers.dev            → null          (pre-domain default: landing page)
  */
 
-export const DEFAULT_VILLAGE_DOMAIN = 'villagehub.uk';
+import { isVillageSlug } from './validate.js';
 
-/** Labels that must never be treated as village slugs on the main domain. */
-const RESERVED_LABELS = new Set(['www']);
+export const DEFAULT_VILLAGE_DOMAIN = 'villagehub.uk';
 
 /** Domain suffix used for village subdomains; overridable via env for self-hosters. */
 export function villageDomain(env) {
   return String(env?.VILLAGE_DOMAIN || DEFAULT_VILLAGE_DOMAIN).toLowerCase();
-}
-
-function isSimpleLabel(label) {
-  return /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label);
 }
 
 /**
@@ -40,14 +35,14 @@ export function slugFromHostname(hostname, env) {
   // Local dev convention: <slug>.localhost (browsers resolve *.localhost to loopback).
   if (h.endsWith('.localhost')) {
     const label = h.slice(0, -'.localhost'.length);
-    return isSimpleLabel(label) && !RESERVED_LABELS.has(label) ? label : null;
+    return isVillageSlug(label) ? label : null;
   }
 
   // Production: <slug>.villagehub.uk (or whatever VILLAGE_DOMAIN is set to).
   const domain = villageDomain(env);
   if (h.endsWith('.' + domain)) {
     const rest = h.slice(0, -(domain.length + 1));
-    if (!rest.includes('.') && !RESERVED_LABELS.has(rest) && isSimpleLabel(rest)) return rest;
+    if (isVillageSlug(rest)) return rest;
   }
 
   // Apex / www / anything else → not a village host.

@@ -1,11 +1,5 @@
--- Village Hub — seed data (Phase 2)
--- Idempotent: every insert is guarded with NOT EXISTS, safe to re-run.
---
--- ⚠ DEMO CONTENT (PR-4, 2026-12-14): the Tideswell rows below are plausible invented
--- placeholders chosen so UAT/launch rehearsals show realistic content. Every invented
--- free-text field is prefixed "[demo] " — grep for it to find every row that real launch
--- content must replace (Decision 2: seed-first, reproducible in UAT; swap in the real
--- Tideswell material on launch day by editing these rows, not by hand-entering in prod).
+-- Local and isolated UAT fixtures only. Never apply this file to production.
+-- See seed-production.sql for the moderated village and category baseline.
 
 INSERT OR IGNORE INTO villages (slug, name, moderation_level)
 VALUES ('tideswell', 'Tideswell', 'auto');
