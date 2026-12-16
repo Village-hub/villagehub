@@ -95,7 +95,7 @@ function editor(village, l, categories, moderator, form) {
     </form></section>` : '';
   if (l.archived_at) return page(title, back + archive);
   return page(title, `${back}${l.error ? `<p class="banner err">${esc(l.error)}</p>` : ''}<section class="card"><h2>${esc(village.name)}</h2>
-    ${l.id ? `<p class="muted">Current status · ${esc(l.status)}</p>` : ''}
+    ${l.id ? `<p class="muted">Current status · ${esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</p>` : ''}
     ${!l.id ? '<p>Publish an unclaimed listing on behalf of a local organisation.</p>' : ''}
     <form class="listing-form" method="post" action="${action}">
       <label for="title">Name</label><input id="title" name="title" required maxlength="200" value="${esc(l.title || '')}">
@@ -108,7 +108,7 @@ function editor(village, l, categories, moderator, form) {
         ${categories.map(c => `<option value="${c.id}"${l.category_id === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
       </select>
       <label for="description">Description</label><textarea id="description" name="description" rows="4" maxlength="2000">${esc(l.description || '')}</textarea>
-      <label for="url">Website or social link</label><input type="url" id="url" name="url" maxlength="500" value="${esc(l.url || '')}">
+      <label for="url">Website or social link</label><input type="url" id="url" name="url" maxlength="500" placeholder="https://example.org" value="${esc(l.url || '')}">
       ${moderator && !l.owner_user_id ? `<label for="contact">Private claim email (optional)</label>
         <input type="email" id="contact" name="contact_email" autocomplete="off" maxlength="254" value="${esc(l.contact_email || '')}">
         <p class="muted">Use a trusted organisation address. A verified match grants ownership. Leave blank to review every request.</p>` : ''}
@@ -140,9 +140,12 @@ async function fields(env, village, form, actor) {
     kind: read('kind'), categoryId: read('category_id') ? Number(read('category_id')) : null,
     contact: read('contact_email').toLowerCase() };
   if (!data.title || data.title.length > 200 || data.description.length > 2000) return null;
-  if (!['business', 'group'].includes(data.kind) || (data.url && !isHttpUrl(data.url))) return null;
+  if (!['business', 'group'].includes(data.kind)) return null;
   if (data.contact && (data.contact.length > 254 || !EMAIL_RE.test(data.contact))) return null;
   if (data.categoryId !== null && !(await db.listingCategories(env, village.id)).some(c => c.id === data.categoryId)) return null;
+  if (data.url && !isHttpUrl(data.url)) {
+    return { ...data, error: 'Changes were not saved. Enter a complete website address starting with https:// or http://.' };
+  }
   const profile = parseProfile(form);
   return { ...data, profile: profile.json, error: profile.error };
 }
@@ -209,6 +212,8 @@ export async function listingAction(env, email, form, slug, id, action) {
   if (data.error) return retry(data, l);
   if (!(await db.updateListing(env, l, data, moderator)).meta.changes) return fail('The listing has changed.');
   await audit(GA.listingEdited, id);
-  return ok(!moderator && (village.moderation_level !== 'auto' || l.status !== 'published')
-    ? 'Listing sent for review.' : 'Listing updated.');
+  const visible = l.status === 'published' && (moderator || village.moderation_level === 'auto');
+  return ok(visible ? 'Listing updated.' : moderator
+    ? 'Changes saved. The listing is still ' + l.status + '.'
+    : 'Listing sent for review.');
 }
