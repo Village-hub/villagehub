@@ -1,3 +1,8 @@
+.directory-jump { display: inline-block; padding: .6rem 0 1rem; font-weight: 600; }
+.welcome { border-left: 4px solid var(--honey); padding-left: 1.2rem; }
+.welcome p { white-space: pre-line; }
+.welcome ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0; }
+.welcome a { display: inline-block; padding-block: .7rem; font-weight: 600; }
 body { overflow-wrap: anywhere; }
 a:not(.btn) { color: var(--green-700); text-underline-offset: .18em; }
 .village-banner { background: var(--cream); border-bottom: 1px solid var(--line); }

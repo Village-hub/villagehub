@@ -13,6 +13,7 @@ import { getFirst, getAll, run, suggestListing, publicListing, publicEvent, upco
 import { verifySession, parseCookies, SESSION_COOKIE, upsertUser } from '../lib/auth.js';
 import { canModerateVillage } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
+import { villageWelcome } from '../lib/village-content.js';
 import { isHttpUrl, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
 import { buildEventIcs, buildCalendarIcs } from '../lib/ics.js';
@@ -129,6 +130,7 @@ async function renderVillagePage(village, env, url, email) {
   }
 
   const home = url.hostname.endsWith('.localhost') ? `${url.protocol}//localhost${url.port ? ':' + url.port : ''}/` : `https://${villageDomain(env)}/`;
+  const content = JSON.parse(village.content_json || '{}');
   const facebook = isFacebookUrl(village.facebook_url) ? village.facebook_url : null;
   const body = `
     <a class="skip-link" href="#main">Skip to content</a>
@@ -142,6 +144,8 @@ async function renderVillagePage(village, env, url, email) {
     <main id="main">
     <section class="village-banner"><div class="wrap">
       <div><h1>${escapeHtml(village.name)}</h1>
+        ${content.description ? `<p>${escapeHtml(content.description)}</p>` : ''}
+        <a class="directory-jump" href="#directory">Browse businesses and groups ↓</a>
         <nav aria-label="Village"><a class="btn btn-honey" href="/submit">Suggest a listing</a>
         ${facebook ? `<a href="${escapeHtml(facebook)}" rel="noopener"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M14 22v-9h3l.5-3H14V8c0-1 .3-2 2-2h2V2.5C17.4 2.3 16 2 14.5 2 11.6 2 10 4 10 7v3H7v3h3v9z"/></svg> ${facebook.includes('/groups/') ? 'Village Facebook group' : 'Find us on Facebook'} ↗</a>` : ''}
         ${isInstagramUrl(village.instagram_url) ? `<a href="${escapeHtml(village.instagram_url)}" rel="noopener">Instagram ↗</a>` : ''}
@@ -154,6 +158,7 @@ async function renderVillagePage(village, env, url, email) {
     <div class="wrap village-grid">
     ${calendar}
     <div class="village-content">
+    ${villageWelcome(content)}
 
     ${groups.length ? `
     <section class="card">
@@ -208,7 +213,7 @@ async function renderVillagePage(village, env, url, email) {
   // into social/messaging apps unfurl with the village name and description; RSS discovery link in
   // <head> (layout() renders it) so feed readers can find /feed automatically.
   const origin = `${url.protocol}//${url.host}`;
-  const description = `Community hub for ${village.name}: local events, listings and news.`;
+  const description = content.description || `Community hub for ${village.name}: local events, listings and news.`;
   const headMeta = [
     `<link rel="canonical" href="${escapeHtml(origin)}/">`,
     `<meta property="og:type" content="website">`,

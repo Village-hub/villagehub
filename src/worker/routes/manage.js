@@ -10,6 +10,7 @@
 import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } from '../lib/auth.js';
 import { getFirst, getAll, villagesWithoutOwners, registryRows, listingQueues, myPendingClaims } from '../lib/db.js';
 import { isSiteOwner, isListingOwner } from '../lib/roles.js';
+import { villageContentForm } from '../lib/village-content.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { loginQuery } from './auth.js';
 import { registry } from './registry.js';
@@ -32,7 +33,7 @@ export async function handleManage(request, env) {
   // Phase 4: list the villages this user belongs to (membership rows join via users.email).
   const memberships = await getAll(
     env,
-    `SELECT v.slug, v.name, v.moderation_level, v.facebook_url, v.instagram_url, vm.role
+    `SELECT v.slug, v.name, v.moderation_level, v.facebook_url, v.instagram_url, v.content_json, vm.role
        FROM village_members vm
        JOIN users u ON u.id = vm.user_id
        JOIN villages v ON v.id = vm.village_id
@@ -460,6 +461,7 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
       ${groupList}
       ${newGroupForm}
       ${grantForm}
+      ${villageContentForm(v)}
       <h3>Moderation level</h3>
       <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/settings">
         <fieldset>

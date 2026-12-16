@@ -14,7 +14,8 @@
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
 import { registryAction } from './registry.js';
 import { listingAction } from './listings.js';
-import { getFirst, getAll, run, batch, assignFirstOwner, eraseClaimData, registryVillage, saveVillageSettings } from '../lib/db.js';
+import { parseVillageContent } from '../lib/village-content.js';
+import { getFirst, getAll, run, batch, assignFirstOwner, eraseClaimData, registryVillage, saveVillageSettings, saveVillageContent } from '../lib/db.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
 import { EMAIL_RE, SLUG_RE, isVillageSlug, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { GOVERNANCE_ACTIONS as GA, governanceEvent, recordGovernanceEvent } from '../lib/governance.js';
@@ -381,12 +382,18 @@ export async function handleAdminAction(request, env) {
   }
 
   // POST /api/manage/villages/:slug/settings — Village Owner moderation-level setting.
-  if (segs[0] === 'villages' && segs.length === 3 && segs[2] === 'settings') {
+  if (segs[0] === 'villages' && segs.length === 3 && ['settings', 'content'].includes(segs[2])) {
     const slug = String(segs[1] || '').trim().toLowerCase();
     const village = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
     if (!village) return fail(`No village with the slug "${slug}".`);
     if (!(await isVillageOwner(env, email, village.id)) && !(await isSiteOwner(env, email))) {
       return fail('Only an owner of that village (or a Site Owner) can change its settings.');
+    }
+    if (segs[2] === 'content') {
+      const { content, error } = parseVillageContent(form);
+      if (error) return fail(error);
+      await saveVillageContent(env, village.id, content);
+      return redirect('/manage?ok=' + encodeURIComponent(`Updated public details for ${slug}.`));
     }
     const level = String(form.get('moderation_level') || '');
     if (!['auto', 'approve_featured_only', 'approve_all'].includes(level)) return fail('Unknown moderation level.');
