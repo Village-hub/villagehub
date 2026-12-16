@@ -32,14 +32,16 @@ async function action(path, cookie, fields = {}, allowed = true) {
   const location = res.headers.get('location');
   assert.ok(location.startsWith(allowed ? '/manage?ok=' : '/manage?err='), path + ' ' + location);
 }
-function home() {
+function home(path = '/', cookie = '', fields = null, status = 200) {
   return new Promise((resolve, reject) => {
-    request({ hostname: '127.0.0.1', port: base.port, headers: { host: 'smokeorg.localhost:' + base.port } }, res => {
+    const req = request({ path, method: fields ? 'POST' : 'GET', hostname: '127.0.0.1', port: base.port, headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', host: 'smokeorg.localhost:' + base.port } }, res => {
+      if (res.statusCode !== status) reject(Error(path + ' ' + res.statusCode + ' ' + res.headers.location));
       let body = '';
       res.setEncoding('utf8');
       res.on('data', chunk => { body += chunk; });
       res.on('end', () => resolve(body));
-    }).on('error', reject).end();
+    }).on('error', reject);
+    req.end(fields ? new URLSearchParams(fields).toString() : '');
   });
 }
 function log() {
@@ -69,10 +71,17 @@ const editor = await signIn('editor');
 const panel = '/manage?listings=smokeorg';
 const form = await get(panel + '&edit=new', admin);
 const category = form.match(/value="(\d+)">Societies/)[1];
-const details = { title: 'Hill & Dale', kind: 'group', category_id: category,
+const hours = { start_0: '09:00', end_0: '12:30', mode_1: 'closed', mode_2: 'arrange' };
+const details = { ...hours, label_0: 'Map & directions', link_0: 'https://example.org/map',
+  label_1: 'Join', link_1: 'https://example.org/join', title: 'Hill & Dale', kind: 'group', category_id: category,
   description: '<Club>', url: 'https://example.org/club', contact_email: email('match').toUpperCase() };
 await action('create', '', details, false);
 await action('create', editor, details, false);
+for (const bad of [{ start_0: '', end_0: '', mode_2: '' }, { end_0: '08:30' }, { link_0: 'javascript:void(0)' }, { label_1: '' }]) {
+  const retry = await post(prefix + 'create', admin, { ...details, ...bad });
+  assert.equal(retry.status, 200);
+  assert.ok((await retry.text()).includes('value="Hill &amp; Dale"'));
+}
 for (const bad of [{ kind: 'x' }, { url: 'javascript:void(0)' }, { category_id: '-1' }, { contact_email: 'invalid' }]) {
   await action('create', admin, { ...details, ...bad }, false);
 }
@@ -80,6 +89,8 @@ await action('create', admin, details);
 const first = await home();
 assert.ok(first.includes('Hill &amp; Dale') && first.includes('&lt;Club&gt;') && first.includes('Societies'));
 assert.ok(!first.includes(email('match')));
+assert.ok(first.includes('Meeting times') && first.includes('Monday · 09:00–12:30'));
+assert.ok(first.includes('Map &amp; directions') && first.includes('https://example.org/join'));
 const id = first.match(/manage\?claim=(\d+)/)[1];
 const claim = '?claim=' + id;
 assert.ok((await get('/manage' + claim)).includes('/api/auth/request-link' + claim));
@@ -95,7 +106,7 @@ assert.ok(!(await home()).includes('Claim this listing'));
 assert.ok(!(await get(panel, admin)).includes(email('other')));
 assert.ok((await get('/manage', match)).includes('No village memberships yet'));
 await action(id + '/request-claim', other, {}, false);
-const edit = { title: 'New name', kind: 'business' };
+const edit = { ...hours, title: 'New name', kind: 'business' };
 await action(id + '/edit', other, edit, false);
 await action(id + '/edit', match, details, false);
 await action(id + '/edit', match, edit);
@@ -103,15 +114,31 @@ assert.ok(!(await home()).includes('New name'));
 assert.ok((await get('/manage', admin)).includes('New name'));
 await action(id + '/approve', admin);
 assert.ok((await home()).includes('New name'));
+assert.ok((await home()).includes('Opening hours') && !(await home()).includes('https://example.org/join'));
+const event = { title: 'Hosted fair', starts_at: '2090-06-01T00:30', listing_id: id };
+const eventPath = '/events/manage';
+assert.ok((await home(eventPath, admin)).includes('name="listing_id"'));
+await home(eventPath, admin, { ...event, listing_id: 999999 }, 302);
+await home(eventPath, admin, event, 302);
+await home(eventPath, editor, { title: 'Other fair', starts_at: '2090-06-02T10:00' }, 302);
+const calendar = '/events?month=2090-06&listing_id=' + id;
+const filtered = await home(calendar);
+assert.ok(filtered.includes('Hosted by New name') && !filtered.includes('Other fair'));
+assert.ok(filtered.includes('2090-07&amp;listing_id=' + id));
+const eventId = filtered.match(/href="\/events\/(\d+)"/)[1];
+assert.ok((await home('/events/' + eventId)).includes('Hosted by New name'));
+assert.ok((await home('/events.ics')).includes('Hosted by New name'));
+assert.ok((await home(eventPath + '/' + eventId, admin)).includes('value="' + id + '" selected'));
 await action(id + '/archive', editor, {}, false);
 await action(id + '/archive', match);
 assert.ok(!(await home()).includes('New name'));
+assert.ok(!(await home('/events/' + eventId)).includes('New name'));
 assert.ok((await get('/?q=smokeorg')).includes('0 published listings'));
 await action(id + '/edit', match, edit, false);
 await action(id + '/restore', match);
 assert.ok((await home()).includes('New name'));
 
-await action('create', admin, { title: 'Café', kind: 'business' });
+await action('create', admin, { ...hours, title: 'Café', kind: 'business' });
 const second = (await home()).match(/manage\?claim=(\d+)/)[1];
 await action(second + '/request-claim', other);
 assert.ok((await get('/manage', other)).includes('Claims awaiting review'));
@@ -134,7 +161,7 @@ const records = d1('--command', `SELECT l.id, l.contact_email, u.email, count(o.
 assert.deepEqual(records.map(r => [r.email, r.owners, r.contact_email]), [[email('match'), 1, ''], [email('other'), 1, '']]);
 
 // Archiving clears unanswered claims. Restoration cannot revive a stale approval.
-await action('create', admin, { title: 'Valley Works', kind: 'business', contact_email: email('editor') });
+await action('create', admin, { ...hours, title: 'Valley Works', kind: 'business', contact_email: email('editor') });
 const third = (await home()).match(/manage\?claim=(\d+)/)[1];
 await action(third + '/request-claim', match);
 const stale = { decision: 'approve', claim_id: await requestId() };
@@ -155,3 +182,32 @@ for (const action of ['listing_edited', 'listing_archived', 'listing_restored', 
   assert.ok(audit.some(row => row.action === action), action);
 }
 console.log('Organisation management, moderation, claims, erasure and audit checks passed.');
+
+const site = await signIn('site');
+const registry = '/api/manage/registry/smokeorg';
+const change = async (cookie, fields, allowed) => {
+  const res = await post(registry, cookie, fields);
+  assert.equal(res.status, 302);
+  assert.ok(res.headers.get('location').startsWith(allowed ? '/manage?ok=' : '/manage?err='));
+};
+assert.ok(!(await get('/manage', admin)).includes('Village registry'));
+const dashboard = await get('/manage', site);
+assert.ok(dashboard.includes('Village registry') && dashboard.includes('2 events'));
+await change(admin, { action: 'suspend' }, false);
+await change(site, { action: 'moderation', level: 'unknown' }, false);
+await change(site, { action: 'moderation', level: 'auto' }, true);
+assert.ok((await get('/manage', admin)).includes('value="auto" checked'));
+await change(site, { action: 'suspend' }, true);
+assert.ok(!(await get('/?q=smokeorg')).includes('Smoke Organisations'));
+assert.ok(!(await get('/sitemap.xml')).includes('smokeorg.'));
+assert.ok((await home('/', '', null, 403)).includes('temporarily unavailable'));
+await home('/events.ics', '', null, 403);
+await home(eventPath, admin, event, 403);
+await home('/submit', '', { ...hours, title: 'Blocked' }, 403);
+await action(id + '/archive', admin, {}, false);
+await action(third + '/request-claim', match, {}, false);
+await change(site, { action: 'resume' }, true);
+assert.ok((await home()).includes('New name'));
+assert.ok((await get('/sitemap.xml')).includes('smokeorg.'));
+assert.equal(d1('--command', "SELECT count(*) AS n FROM governance_events WHERE village_slug='smokeorg' AND action='village_registry_changed'")[0].n, 3);
+console.log('Profiles, event attribution, calendar filtering and village suspension checks passed.');

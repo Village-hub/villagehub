@@ -19,6 +19,7 @@ export const GOVERNANCE_ACTIONS = Object.freeze({
   siteOwnerAdded: 'site_owner_added',
   siteOwnerRemoved: 'site_owner_removed',
   villageRoleGranted: 'village_role_granted',
+  registryChanged: 'village_registry_changed',
   listingCreated: 'listing_created',
   listingEdited: 'listing_edited',
   listingArchived: 'listing_archived',

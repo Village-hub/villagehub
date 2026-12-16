@@ -6,6 +6,16 @@ import { monthGrid, ukLocalToUtc, utcToUkNaive } from '../src/worker/lib/dates.j
 import { EMAIL_RE, isVillageSlug } from '../src/worker/lib/validate.js';
 import { slugFromHostname } from '../src/worker/lib/village.js';
 
+import { publicProfile } from '../src/worker/lib/profile.js';
+
+const shop = { kind: 'business', profile_json: JSON.stringify({
+  hours: { 0: { start: '09:00', end: '10:00' } }, links: [],
+}) };
+for (const [date, expected] of [
+  ['2026-07-06T08:00Z', true], ['2026-07-06T09:00Z', false],
+  ['2026-12-07T08:59Z', false], ['2026-12-07T09:00Z', true], ['2026-12-08T09:00Z', false],
+]) assert.equal(publicProfile(shop, Date.parse(date)).includes('Open now'), expected, date);
+
 const title = 'a'.repeat(66) + '🎵 Café 東京'.repeat(20) + ', hall;\nnext';
 const event = { title, uid: 'test', startsAtUtc: '2026-07-01 19:00:00' };
 for (const text of [buildEventIcs(event), buildCalendarIcs({ events: [event], calendarName: title })]) {

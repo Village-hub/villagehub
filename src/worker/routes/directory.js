@@ -40,10 +40,10 @@ export async function handleDirectory(request, env) {
 
   // Directory query: every live village + its published-listing count. The WHERE fragment is a
   // fixed template — user input only ever arrives as bound parameters (no SQL injection surface).
-  let where = '';
+  let where = "WHERE v.status = 'active'";
   const params = [];
   if (q) {
-    where = `WHERE (v.name LIKE ? ESCAPE '\\' OR v.slug LIKE ? ESCAPE '\\')`;
+    where += ` AND (v.name LIKE ? ESCAPE '\\' OR v.slug LIKE ? ESCAPE '\\')`;
     params.push(likePattern(q), likePattern(q));
   }
   const villages = await getAll(

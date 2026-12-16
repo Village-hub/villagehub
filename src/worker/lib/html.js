@@ -45,6 +45,19 @@ ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHt
 :focus-visible { outline: 3px solid #ffd76b; box-shadow: 0 0 0 6px #1f3d2b; }
 header.site a:focus-visible, .skip-link:focus-visible { outline-color: #ffd76b; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.profile, .schedule { margin: 1rem 0; }
+.profile, .profile fieldset, .slots > * { min-width: 0; }
+.profile legend, .profile summary { font-weight: 650; color: var(--green); }
+.profile fieldset { margin-top: .85rem; border-top: 1px solid #e3ddcf; }
+.slots { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: .65rem; }
+.slots label { font-size: .9rem; margin-top: .3rem; }
+.slots :is(input,select), .organiser, .registry select { display:block; width:100%; min-width:0; font:inherit; padding:.6rem; background:white; border:1px solid #85917d; border-radius:6px; }
+summary { cursor:pointer; }
+.schedule strong { color:var(--green); }
+@media(max-width: 560px) {
+  .slots { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .slots > :first-child, details .slots > * { grid-column:1/-1; }
+}
 fieldset { border: 0; padding: 0; margin: 0; }
 button.reject { background: #8f3a2e; }
 button.reject:hover { background: #7c2f24; }

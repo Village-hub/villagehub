@@ -320,7 +320,7 @@ let editorCookie;
 {
   // A second listing owned by the plain user — seeded via /submit on the auto village, which
   // stamps owner_user_id AND (new invariant) a matching listing_owners row.
-  const submit = await vpost('/submit', plainCookie, { title: 'P5 succession target', description: '', url: '' });
+  const submit = await vpost('/submit', plainCookie, { mode_0: 'arrange', title: 'P5 succession target', description: '', url: '' });
   check('plain user can submit a listing on the auto village', (await submit.text()).includes('is live'));
   const rows = d1(`SELECT id FROM listings WHERE village_id = ${VID} AND title = 'P5 succession target'`);
   check('submitted listing is visible in D1', rows.length === 1);

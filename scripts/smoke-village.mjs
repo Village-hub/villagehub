@@ -207,7 +207,7 @@ async function freshTokens(sinceLen) {
 
 // --- 6. /submit respects moderation_level (Tideswell is 'auto') ----------------
 {
-  const form = new URLSearchParams({ title: `Smoke test listing ${Date.now()}`, description: 'Added by smoke-village.mjs', url: '' });
+  const form = new URLSearchParams({ mode_0: 'arrange', title: `Smoke test listing ${Date.now()}`, description: 'Added by smoke-village.mjs', url: '' });
   const res = await vfetch('/submit', { method: 'POST', body: form.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
   const html = await res.text();
   check('POST /submit shows thank-you banner', res.status === 200 && html.includes('Thank you'));

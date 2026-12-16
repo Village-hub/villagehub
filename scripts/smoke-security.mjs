@@ -162,16 +162,16 @@ try {
     const ts = Date.now();
     let firstBlocked = null;
     for (let i = 0; i < 12; i++) {
-      const form = new URLSearchParams({ title: `Smoke security probe ${ts}-${i}`, description: 'smoke-security.mjs flood', url: '' });
+      const form = new URLSearchParams({ mode_0: 'arrange', title: `Smoke security probe ${ts}-${i}`, description: 'smoke-security.mjs flood', url: '' });
       const res = await vfetch('/submit', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-forwarded-for': '10.0.0.7' }, body: form.toString() });
       if (res.status === 429 && firstBlocked === null) firstBlocked = i + 1; // 1-based call number
     }
     check('flood from one IP is capped at exactly 10 accepted posts', firstBlocked === 11);
     // Per-IP limits only enforce when the client IP is KNOWN — no XFF → not limited (local dev stays usable).
-    const anon = await vfetch('/submit', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ title: `Smoke security probe ${ts}-anon`, description: '', url: '' }).toString() });
+    const anon = await vfetch('/submit', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ mode_0: 'arrange', title: `Smoke security probe ${ts}-anon`, description: '', url: '' }).toString() });
     check('POST without any IP header is not rate-limited (local dev stays usable)', anon.status === 200);
     // A different spoofed IP gets its own fresh budget — buckets are per-IP, not global.
-    const other = await vfetch('/submit', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-forwarded-for': '10.0.0.8' }, body: new URLSearchParams({ title: `Smoke security probe ${ts}-other`, description: '', url: '' }).toString() });
+    const other = await vfetch('/submit', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-forwarded-for': '10.0.0.8' }, body: new URLSearchParams({ mode_0: 'arrange', title: `Smoke security probe ${ts}-other`, description: '', url: '' }).toString() });
     check('a different IP gets its own fresh budget', other.status === 200);
   }
 
