@@ -14,9 +14,9 @@
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
 import { registryAction } from './registry.js';
 import { listingAction } from './listings.js';
-import { getFirst, getAll, run, batch, assignFirstOwner, eraseClaimData, registryVillage } from '../lib/db.js';
+import { getFirst, getAll, run, batch, assignFirstOwner, eraseClaimData, registryVillage, saveVillageSettings } from '../lib/db.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
-import { EMAIL_RE, SLUG_RE, isVillageSlug, isFacebookUrl } from '../lib/validate.js';
+import { EMAIL_RE, SLUG_RE, isVillageSlug, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { GOVERNANCE_ACTIONS as GA, governanceEvent, recordGovernanceEvent } from '../lib/governance.js';
 import { cookieDomainFor } from '../lib/village.js';
 import { layout } from '../lib/html.js';
@@ -396,7 +396,9 @@ export async function handleAdminAction(request, env) {
     if (fbRaw && !isFacebookUrl(fbRaw)) {
       return fail('The Facebook page URL must be an http(s) link on facebook.com or fb.com.');
     }
-    await run(env, `UPDATE villages SET moderation_level = ?, facebook_url = ? WHERE id = ?`, [level, fbRaw, village.id]);
+    const instagram = form.has('instagram_url') ? String(form.get('instagram_url')).trim() : null;
+    if (instagram && !isInstagramUrl(instagram)) return fail('Use an Instagram profile URL like https://www.instagram.com/yourvillage/');
+    await saveVillageSettings(env, village.id, level, fbRaw, instagram);
     const okMsg = fbRaw
       ? `${slug} now uses "${level}" moderation and links its Facebook page.`
       : `${slug} now uses "${level}" moderation.`;

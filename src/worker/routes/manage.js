@@ -32,7 +32,7 @@ export async function handleManage(request, env) {
   // Phase 4: list the villages this user belongs to (membership rows join via users.email).
   const memberships = await getAll(
     env,
-    `SELECT v.slug, v.name, v.moderation_level, v.facebook_url, vm.role
+    `SELECT v.slug, v.name, v.moderation_level, v.facebook_url, v.instagram_url, vm.role
        FROM village_members vm
        JOIN users u ON u.id = vm.user_id
        JOIN villages v ON v.id = vm.village_id
@@ -460,6 +460,9 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
           <input id="facebook-url-${escapeHtml(v.slug)}" name="facebook_url" type="url" value="${escapeHtml(String(v.facebook_url || ''))}" placeholder="https://www.facebook.com/yourvillagepage" pattern="https?://(www\.)?(facebook\.com|fb\.com)/.*" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
           <span class="muted">Optional — shown on the village page and directory card when set.</span>
         </p>
+        <label>Instagram profile URL (optional)
+          <input type="url" name="instagram_url" maxlength="500" value="${escapeHtml(v.instagram_url || '')}" placeholder="https://www.instagram.com/yourvillage/">
+        </label>
         <button type="submit" style="margin-top:.75rem">Save settings</button>
       </form>
     </div>`;

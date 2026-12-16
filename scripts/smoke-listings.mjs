@@ -220,7 +220,11 @@ if (!ownerCookie) process.exit(1);
   check("D1 confirms the level switched to approve_all", level.length === 1 && level[0].moderation_level === 'approve_all');
 
   // Decision 6 (migration 0010): the same settings form carries the village's Facebook page URL.
-  const fb = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', facebook_url: 'https://www.facebook.com/smokemodpage' });
+  const instagram_url = 'https://www.instagram.com/smokemod/';
+  const fb = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', facebook_url: 'https://www.facebook.com/smokemodpage', instagram_url });
+  const badIg = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', instagram_url: 'https://instagram.com.example.org/fake' });
+  check('reject lookalike Instagram hosts', badIg.location.includes('Instagram'));
+  check('village keeps its Instagram profile after a rejected change', (await (await vfetch('/')).text()).includes('href="' + instagram_url + '"'));
   check('settings POST accepts a facebook.com page URL', fb.status === 302 && fb.location.startsWith('/manage?ok='));
   const stored = d1(`SELECT facebook_url FROM villages WHERE slug = 'smokemod'`);
   check("D1 confirms the Facebook URL was stored", String(stored[0]?.facebook_url) === 'https://www.facebook.com/smokemodpage');
@@ -230,7 +234,8 @@ if (!ownerCookie) process.exit(1);
   check('non-facebook URL refused with an err banner', badFb.status === 302 && badFb.location.includes('facebook.com or fb.com'));
 
   // Clearing it (empty value) is allowed — the link simply disappears from render points.
-  const cleared = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', facebook_url: '' });
+  const cleared = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', facebook_url: '', instagram_url: '' });
+  check('clearing Instagram removes the village link', !(await (await vfetch('/')).text()).includes(instagram_url));
   check('settings POST can clear the Facebook URL', cleared.status === 302 && cleared.location.startsWith('/manage?ok='));
   const afterClear = d1(`SELECT facebook_url FROM villages WHERE slug = 'smokemod'`);
   check("D1 confirms the Facebook URL was cleared", String(afterClear[0]?.facebook_url) === '');
