@@ -67,8 +67,8 @@ A club that spans multiple villages appears in each of them as **one listing row
 | 4 — Public village pages (categories, events calendar, feed summary) | 🟡 In progress | 2026-12-08 |
 | 5 — Self-serve management (feeds, templates, images) | 🟡 In progress | 2026-12-10 |
 | 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | 🟡 In progress | 2026-12-15 |
-| 7 — Polish & launch | v0.3.0 tagged. v0.4.0 hardening candidate pending integrated UAT and sign-off. Public launch remains open. | 2026-12-15 |
-| 8 — Growth: clubs, businesses & governance *(backlog only)* | ⬜ Not started | 2026-12-11 |
+| 7 — Polish & launch | v0.4.0 tagged after UAT sign-off. Public launch remains open. | 2026-12-16 |
+| 8 — Growth | v0.5.0 listing management and claims in development | 2026-12-16 |
 
 Status legend: ⬜ not started · 🟡 in progress · ✅ done
 
@@ -122,7 +122,7 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 
 ## Phase 5 — Self-serve management *(cost: $0)*
 
-- [ ] Business/group signup → claim or create listing (flow diverges by `listings.kind`) — owner-mediated claim endpoint shipped (`POST /api/manage/villages/:slug/listings/claim`, Village Owner/Site Owner only, Decision Log 2026-12-10); signed-in `/submit` submitters are stamped as `owner_user_id`; the kind-divergent signup flow itself is still open — Phase 8 scopes it fully (type chooser + self-serve claim via contact-email match)
+- [ ] Dedicated business/group onboarding remains open. The village page supports claiming an existing listing and choosing the type when suggesting a new one.
 - [x] Business feed posting UI — chronological, text-first v1 (no comments/likes/reactions by design); `/post` on each village subdomain is owner/editor-gated (`npm run smoke:phase5`)
 - [x] Group template editor (structured optional fields) — create/edit/delete forms on the /manage dashboard with public `/groups/<slug>` rendering; the "link to existing website" alternative rides the existing `/submit` listing flow (`listings.url`) rather than a dedicated UI
 - [ ] Image upload with client-side Canvas resize → R2 via `storage.js` adapter; server validates dimensions/size
@@ -137,7 +137,7 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 ## Phase 6 — Onboarding & growth *(cost: $0)*
 
 - [x] Public new-village request form (creates `village_requests` rows; approved via the Site Owner admin block built in Phase 5 — see Roles & permissions) — shipped as `/request-village` + `POST /api/village-requests`; smoke:onboarding covers anonymous/signed-in submission, slug validation, pending-dedupe and post-rejection cooldown
-- [x] "What best describes you?" onboarding block on `/manage` after first sign-in: resident / would like to start a village (→ village request) / runs a business or group (→ claim-or-create listing flow); updatable later from the same page — see Roles & permissions. Intent persisted as `users.role_intent` (migration 0005); the business/group branch currently points at the existing `/submit` flow rather than a dedicated claim-or-create UI
+- [x] "What best describes you?" onboarding block on `/manage` after first sign-in: resident / would like to start a village (→ village request) / runs a business or group (→ claim-or-create listing flow); updatable later from the same page — see Roles & permissions. Intent persisted as `users.role_intent` (migration 0005); the business/group branch explains how to claim or suggest a listing.
 - [ ] Optional evolution if per-village duplication of business details becomes a problem: normalised `entities` + `entity_villages` tables giving one source of truth across villages (see Roles & permissions) — Phase 8's structured profiles (hours, links, kind) make cross-village duplication costlier; the revisit trigger is defined in the Phase 8 cross-cutting notes
 - [x] SEO/OG meta per village, sitemap — shipped 2026-12-15 (PR-4): canonical + Open Graph/Twitter meta on village pages; `/sitemap.xml` built from D1 at request time (`src/worker/routes/site.js`, host-agnostic — no CF-specific APIs per EXIT_PLAN rule 2) so newly approved villages appear without a deploy; plus `/robots.txt`. Site-level OG image + PNG favicon landed with the brand graphics — see docs/brand-assets.md
 - [x] RSS/Atom feed per village + events `.ics` subscription link — shipped as RSS 2.0 (`lib/rss.js`, `/feed` on each village subdomain, linked from the village footer) plus an aggregate upcoming-events calendar at `/events.ics`; per-event `.ics` downloads pre-date Phase 6; smoke-tested (`npm run smoke:events`). Atom rejected in favour of RSS for widest reader support (Decision Log 2026-12-12)
@@ -176,12 +176,13 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 
 ## Phase 8 — Growth: clubs, businesses & governance *(scoped 2026-12-11; cost: $0)*
 
-Growth feature set for when the site scales: village owners creating unclaimed club/business listings that organisations claim later, a Site Owner registry to see and manage every village, structured opening/meeting times, event attribution aggregating into the village calendar, Facebook links per village, multiple URLs per organisation, and GitHub contributor badges. Constraints carried forward: additive-only migrations (next is `0007`), portable plain SQL behind the existing adapters (EXIT_PLAN rules 1–2), privileged grants always approved by the right authority, no new runtime dependencies.
+Growth feature set for when the site scales: village owners creating unclaimed club/business listings that organisations claim later, a Site Owner registry to see and manage every village, structured opening/meeting times, event attribution aggregating into the village calendar, Facebook links per village, multiple URLs per organisation, and GitHub contributor badges. Constraints carried forward: additive-only migrations, portable plain SQL behind the existing adapters (EXIT_PLAN rules 1–2), privileged grants always approved by the right authority, no new runtime dependencies.
 
 ### Organisations & claiming
-- [ ] Organisation migration (next free number at review is `0011`) (additive only): `listings.contact_email` — listings currently carry **no contact identity at all**, and this is the missing piece for self-serve claims; `listing_hours` (listing_id FK CASCADE, day_of_week 0–6, opens_at/closes_at TEXT 'HH:MM', UNIQUE(listing_id, day_of_week)); `listing_links` (listing_id FK CASCADE, label, url, sort_order) for multiple labelled URLs. No new type column needed — `listings.kind` ('business'|'group') already distinguishes clubs from businesses
-- [ ] Village Owner "create on behalf of" form — a card in the /manage village-management block to create unclaimed club/business listings (title, kind, category, description, contact email, hours/links); publishes without an owner set and shows an "Unclaimed — run this business/group? Claim it" banner
-- [ ] Self-serve claim flow — public "Claim this listing" → magic-link sign-in; verified email matching `listings.contact_email` auto-grants ownership (maintaining the listing_owners set + primary-pointer invariant, Decision Log 2026-12-10); non-matching emails create a claim request queued for Village Owner approval. The owner-mediated endpoint stays as fallback/governance override
+- [x] Migration `0011` adds a private claim email, archive timestamp and pending requests. Existing listings stay active.
+- [x] Village and Site Owners can publish unclaimed businesses and groups. They and listing owners can edit, archive and restore. Moderated villages review organisation edits before republication.
+- [x] Public claims return to the listing after sign-in. Matching verified addresses can claim immediately. Other requests and all display-mode claims require Village or Site Owner review. Ownership grants no village role.
+- [ ] Add `listing_hours` and `listing_links` alongside their respective editors.
 - [ ] Onboarding type chooser — `role_intent = 'business_group'` branch asks club vs business (→ `listings.kind`) and routes to the create/claim flow; closes the Phase 5 open item "kind-divergent signup flow is still open"
 - [ ] Opening hours & meeting times UI — businesses get a weekly schedule editor (per-day open/close, closed/by-arrangement); groups get structured meeting slots alongside free-text `group_pages.meets`; require at least one hours/meeting entry before an organisation profile can publish; public profiles render both plus a server-computed "Open now" indicator (Europe/London)
 - [ ] Multiple labelled URLs per organisation — listing_links CRUD in /manage; http(s)-only validation reuses the shared lib/validate.js from the Phase 7 unification item
@@ -200,7 +201,8 @@ Growth feature set for when the site scales: village owners creating unclaimed c
 - [ ] Claim & grant notifications *(nice-to-have)* — email village owners when a listing is claimed and log badge grants; depends on Brevo production mail (Phase 7 launch)
 
 ### Cross-cutting notes
-- [ ] Privacy/ICO coverage for `listings.contact_email` + badge data (personal data: fold into the Phase 6 privacy-page item); smoke coverage for claim-by-email-match, hours rendering, suspend behaviour and badge grant follows the established snapshot→mutate→restore pattern
+- [x] Privacy notice covers claim contacts and requests. `npm run smoke:organisations` checks matching and reviewed claims.
+- [ ] Review badge privacy and ICO requirements. Add tests for hours, suspension and badge grants as those features land.
 - [ ] Revisit `entities` normalisation trigger — structured profiles (hours, links, kind) now duplicate per village row for cross-village organisations; define the concrete trigger (e.g. an organisation active in 3+ villages, or hours edited across N rows) and decide before that scale is reached (Phase 6 optional item, Decision Log 2026-12-08)
 
 ---

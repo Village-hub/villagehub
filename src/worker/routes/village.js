@@ -81,10 +81,10 @@ async function renderVillagePage(village, env, url, email) {
   );
   const listings = await getAll(
     env,
-    `SELECT l.*, c.name AS category_name, c.slug AS category_slug
+    `SELECT l.id, l.title, l.description, l.url, l.featured, l.owner_user_id, c.name AS category_name, c.slug AS category_slug
        FROM listings l
        LEFT JOIN categories c ON c.id = l.category_id
-      WHERE l.village_id = ? AND l.status = 'published'
+      WHERE l.village_id = ? AND l.status = 'published' AND l.archived_at IS NULL
       ORDER BY c.sort_order ASC, c.name ASC, l.featured DESC, l.title ASC`,
     [village.id],
   );
@@ -162,6 +162,7 @@ async function renderVillagePage(village, env, url, email) {
           <h3 style="margin:0 0 .25rem;font-size:1.05rem">${escapeHtml(l.title)}${l.featured ? ' <span aria-hidden="true">⭐</span><span class="sr-only">(featured)</span>' : ''}</h3>
           ${l.description ? `<p style="margin:.25rem 0;color:#6b7261">${escapeHtml(l.description)}</p>` : ''}
           ${isHttpUrl(l.url) ? `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener">Visit website</a>` : ''}
+          ${!l.owner_user_id ? `<p class="muted">Unclaimed · <a href="/manage?claim=${l.id}">Claim this listing</a></p>` : ''}
         </article>`).join('\n        ')}
       </div>
     </section>`).join('\n    ') || '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>'}
@@ -473,14 +474,16 @@ async function handleListingSubmission(request, env, village, url) {
   // lib/validate.js; the village-page render re-checks stored rows as defence in depth.
   if (urlField && !isHttpUrl(urlField)) return renderSubmitForm(village, url, 'Website link must start with http:// or https://.');
 
+  const kind = formData.get('kind') || 'business';
+  if (!['business', 'group'].includes(kind)) return renderSubmitForm(village, url, 'Choose a business or group.');
   const instant = village.moderation_level === 'auto';
   const email = await getSessionEmail(request, env);
   const ownerId = email ? await upsertUser(env, email) : null;
   const listingId = await insertAndGetId(
     env,
     `INSERT INTO listings (village_id, category_id, title, description, url, status, featured, kind, owner_user_id)
-     VALUES (?, NULL, ?, ?, ?, ?, 0, 'business', ?)`,
-    [village.id, title, description, urlField, instant ? 'published' : 'pending', ownerId],
+     VALUES (?, NULL, ?, ?, ?, ?, 0, ?, ?)`,
+    [village.id, title, description, urlField, instant ? 'published' : 'pending', kind, ownerId],
   );
   // Migration 0006 invariant: the primary pointer always has a matching listing_owners row.
   if (ownerId && Number.isInteger(listingId)) {
@@ -502,6 +505,7 @@ function renderSubmitForm(village, url, error) {
     ${error ? `<div class="banner err">${escapeHtml(error)}</div>` : ''}
     <div class="card">
       <form method="post" action="/submit">
+        <label for="kind">Type</label><select id="kind" name="kind"><option value="business">Business</option><option value="group">Club or group</option></select>
         <label for="title">Title *</label>
         <input id="title" name="title" type="text" required maxlength="200" autocomplete="off" placeholder="e.g. Village Walkers Group">
         <label for="description">Description</label>

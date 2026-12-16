@@ -56,3 +56,125 @@ export function villagesWithoutOwners(env) {
     WHERE NOT EXISTS (SELECT 1 FROM village_members m WHERE m.village_id = v.id AND m.role = 'owner')
     ORDER BY v.name, v.slug`);
 }
+
+/* Listing management. Keep private contact data out of public queries. */
+export function listingVillage(env, slug) {
+  return getFirst(env, 'SELECT id, name, slug, moderation_level FROM villages WHERE slug = ?', [slug]);
+}
+
+export function managedListing(env, villageId, id) {
+  return getFirst(env, 'SELECT * FROM listings WHERE village_id = ? AND id = ?', [villageId, id]);
+}
+
+export function listingCategories(env, villageId) {
+  return getAll(env, 'SELECT id, name FROM categories WHERE village_id = ? ORDER BY sort_order, name', [villageId]);
+}
+
+export function villageListings(env, villageId) {
+  return getAll(env, `SELECT id, title, kind, status, archived_at, owner_user_id
+    FROM listings WHERE village_id = ? ORDER BY archived_at IS NOT NULL, title COLLATE NOCASE`, [villageId]);
+}
+
+export function listingClaims(env, villageId) {
+  return getAll(env, `SELECT c.id, c.listing_id, u.email, l.title
+    FROM listing_claims c JOIN listings l ON l.id = c.listing_id JOIN users u ON u.id = c.user_id
+    WHERE l.village_id = ? AND l.archived_at IS NULL AND l.owner_user_id IS NULL AND l.status = 'published'
+    ORDER BY c.id`, [villageId]);
+}
+
+export function claimableListing(env, id, email) {
+  return getFirst(env, `SELECT l.id, l.title, v.slug, v.name,
+      EXISTS (SELECT 1 FROM listing_claims c JOIN users u ON u.id = c.user_id
+              WHERE c.listing_id = l.id AND u.email = ?) AS requested
+    FROM listings l JOIN villages v ON v.id = l.village_id
+    WHERE l.id = ? AND l.owner_user_id IS NULL AND l.archived_at IS NULL AND l.status = 'published'`,
+    [email, id]);
+}
+
+export function createUnownedListing(env, villageId, data) {
+  return insertAndGetId(env, `INSERT INTO listings
+    (village_id, title, description, url, kind, category_id, contact_email, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'published')`,
+    [villageId, data.title, data.description, data.url, data.kind, data.categoryId, data.contact]);
+}
+
+export function updateListing(env, listing, data, moderator) {
+  // Recheck ownership at write time. A concurrent successful claim must leave contact_email empty.
+  return run(env, `UPDATE listings SET title = ?, description = ?, url = ?, kind = ?, category_id = ?,
+    contact_email = CASE WHEN owner_user_id IS NULL THEN ? ELSE '' END,
+    status = CASE WHEN ? THEN status WHEN status = 'published' AND
+      (SELECT moderation_level FROM villages WHERE id = village_id) = 'auto' THEN 'published' ELSE 'pending' END,
+    updated_at = datetime('now')
+    WHERE village_id = ? AND id = ? AND archived_at IS NULL AND (? OR EXISTS (
+      SELECT 1 FROM listing_owners o JOIN users u ON u.id = o.user_id WHERE o.listing_id = listings.id AND u.email = ?
+    ))`, [data.title, data.description, data.url, data.kind, data.categoryId, data.contact,
+    Number(moderator), listing.village_id, listing.id, Number(moderator), data.actor]);
+}
+
+export function setListingArchive(env, listing, archive, actor, moderator) {
+  return batch(env, [
+    { sql: `UPDATE listings SET archived_at = CASE WHEN ? THEN datetime('now') ELSE NULL END,
+      updated_at = datetime('now') WHERE id = ? AND village_id = ? AND (archived_at IS NULL) = ?
+      AND (? OR EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON u.id = o.user_id
+        WHERE o.listing_id = listings.id AND u.email = ?))`,
+      params: [Number(archive), listing.id, listing.village_id, Number(archive), Number(moderator), actor] },
+    { sql: `DELETE FROM listing_claims WHERE listing_id = ? AND EXISTS
+      (SELECT 1 FROM listings WHERE id = ? AND archived_at IS NOT NULL)`, params: [listing.id, listing.id] },
+  ]);
+}
+
+export function queueListingClaim(env, listing, email) {
+  return run(env, `INSERT INTO listing_claims (listing_id, user_id)
+    SELECT l.id, u.id FROM listings l CROSS JOIN users u WHERE l.id = ? AND l.village_id = ?
+      AND u.email = ? AND l.owner_user_id IS NULL AND l.archived_at IS NULL AND l.status = 'published'
+    ON CONFLICT(listing_id, user_id) DO NOTHING`, [listing.id, listing.village_id, email]);
+}
+
+export function declineListingClaim(env, listing, claimId) {
+  return run(env, 'DELETE FROM listing_claims WHERE id = ? AND listing_id = ?', [claimId, listing.id]);
+}
+
+// Atomic first-owner assignment. A competing claim cannot add a second owner.
+// The legacy governance override can also assign an unpublished listing.
+export async function assignFirstOwner(env, listing, { claimId = null, email = null, overrideId = null }) {
+  const [result] = await batch(env, [
+    { sql: `UPDATE listings AS l SET owner_user_id = u.id, contact_email = '', updated_at = datetime('now')
+      FROM users AS u
+      WHERE l.id = ? AND l.village_id = ? AND l.archived_at IS NULL AND l.owner_user_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM listing_owners WHERE listing_id = l.id)
+        AND (u.id = ? OR (l.status = 'published' AND (
+          (u.email = ? AND l.contact_email = u.email AND l.contact_email <> '')
+          OR EXISTS (SELECT 1 FROM listing_claims c WHERE c.id = ? AND c.listing_id = l.id AND c.user_id = u.id)
+        )))`,
+      params: [listing.id, listing.village_id, overrideId, email, claimId] },
+    { sql: `INSERT OR IGNORE INTO listing_owners (listing_id, user_id)
+      SELECT id, owner_user_id FROM listings WHERE id = ? AND owner_user_id IS NOT NULL`, params: [listing.id] },
+    { sql: `DELETE FROM listing_claims WHERE listing_id = ? AND EXISTS
+      (SELECT 1 FROM listings WHERE id = ? AND owner_user_id IS NOT NULL)`, params: [listing.id, listing.id] },
+  ]);
+  return result.meta.changes === 1;
+}
+
+export function eraseClaimData(userId, email) {
+  return [
+    { sql: 'DELETE FROM listing_claims WHERE user_id = ?', params: [userId] },
+    { sql: "UPDATE listings SET contact_email = '' WHERE contact_email = ?", params: [email] },
+  ];
+}
+
+export function myPendingClaims(env, email) {
+  return getAll(env, `SELECT l.id, l.title, v.name FROM listing_claims c
+    JOIN users u ON u.id = c.user_id JOIN listings l ON l.id = c.listing_id
+    JOIN villages v ON v.id = l.village_id
+    WHERE u.email = ? AND l.status = 'published' AND l.owner_user_id IS NULL AND l.archived_at IS NULL
+    ORDER BY c.id DESC`, [email]);
+}
+
+export function listingQueues(env, email, siteOwner) {
+  return getAll(env, `SELECT v.name, v.slug, COUNT(c.id) AS requests FROM villages v
+    LEFT JOIN listings l ON l.village_id = v.id AND l.archived_at IS NULL AND l.status = 'published' AND l.owner_user_id IS NULL
+    LEFT JOIN listing_claims c ON c.listing_id = l.id
+    WHERE ? OR EXISTS (SELECT 1 FROM village_members m JOIN users u ON u.id = m.user_id
+      WHERE m.village_id = v.id AND m.role = 'owner' AND u.email = ?)
+    GROUP BY v.id ORDER BY v.name`, [Number(siteOwner), email]);
+}

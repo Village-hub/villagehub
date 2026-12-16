@@ -1,0 +1,194 @@
+import * as db from '../lib/db.js';
+import { escapeHtml as esc, layout } from '../lib/html.js';
+import { EMAIL_RE, isHttpUrl } from '../lib/validate.js';
+import { isListingOwner, isVillageOwner, isSiteOwner } from '../lib/roles.js';
+import { GOVERNANCE_ACTIONS as GA, recordGovernanceEvent } from '../lib/governance.js';
+
+const panel = slug => '/manage?listings=' + encodeURIComponent(slug);
+const endpoint = slug => '/api/manage/villages/' + encodeURIComponent(slug) + '/listings';
+const redirect = location => new Response(null, { status: 302, headers: { Location: location } });
+const fail = message => redirect('/manage?err=' + encodeURIComponent(message));
+const ok = message => redirect('/manage?ok=' + encodeURIComponent(message));
+const governs = async (env, email, village) =>
+  (await isVillageOwner(env, email, village.id)) || (await isSiteOwner(env, email));
+
+function page(title, content) {
+  const body = `<p><a href="/manage">← Manage</a></p><h1>${esc(title)}</h1>${content}`;
+  const extraHead = `
+    .listing-form :is(input,textarea,select) { width:100%; font:inherit; padding:.6rem; border:1px solid #85917d; border-radius:6px }
+    .listing-actions { display:flex; flex-wrap:wrap; align-items:baseline; gap:.75rem }
+    .listing-row { padding:.9rem 0; border-top:1px solid #e3ddcf }
+    .listing-row h3 { margin:0 }
+    .card { overflow-wrap:anywhere }
+  `;
+  return new Response(layout({ title, body, extraHead }), {
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+}
+
+async function claimPage(env, email, id) {
+  const l = await db.claimableListing(env, id, email);
+  if (!l) return fail('This listing is no longer available to claim.');
+  return page('Claim a listing', `<section class="card">
+    <h2>${esc(l.title)}</h2><p>${esc(l.name)}</p>
+    ${l.requested ? '<p>Your request is awaiting review.</p>' : `
+    <p>Signed in as <strong>${esc(email)}</strong>. Only claim a listing if you represent this organisation.</p>
+    <p>${env.DISPLAY_MAGIC_LINKS ? 'All claims need approval in this test environment.' :
+      'If your verified email matches the private contact, you’ll get access immediately.'}
+      A village or site owner can see your email when reviewing a request. <a href="/privacy">Privacy notice</a></p>
+    <form method="post" action="${endpoint(l.slug)}/${l.id}/request-claim">
+      <button>Claim this listing</button>
+    </form>`}
+  </section>`);
+}
+
+function reviewRow(c, slug) {
+  return `<div class="listing-row"><h3>${esc(c.title)}</h3>
+    <p>Requested by ${esc(c.email)}</p>
+    <form class="listing-actions" method="post" action="${endpoint(slug)}/${c.listing_id}/review-claim">
+      <input type="hidden" name="claim_id" value="${c.id}">
+      <button name="decision" value="approve">Approve claim</button>
+      <button class="reject" name="decision" value="reject">Decline claim</button>
+    </form></div>`;
+}
+
+async function overview(env, village) {
+  const [rows, claims] = await Promise.all([
+    db.villageListings(env, village.id), db.listingClaims(env, village.id),
+  ]);
+  return page('Listings in ' + village.name, `
+    <p><a href="${panel(village.slug)}&amp;edit=new">Add a business or group</a></p>
+    ${claims.length ? `<section class="card"><h2>Ownership requests</h2>
+      <p>Confirm that each person represents the organisation before granting access.</p>
+      ${claims.map(c => reviewRow(c, village.slug)).join('')}</section>` : ''}
+    <section class="card"><h2>Village listings</h2>
+    ${rows.map(l => `<div class="listing-row">
+      <h3><a href="${panel(village.slug)}&amp;edit=${l.id}">${esc(l.title)}</a></h3>
+      <span class="muted">${l.kind === 'group' ? 'Group' : 'Business'} · ${l.archived_at ? 'Archived' : esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</span>
+    </div>`).join('') || '<p>No listings yet.</p>'}</section>`);
+}
+
+function editor(village, l, categories, moderator) {
+  const base = endpoint(village.slug);
+  const back = moderator ? `<p><a href="${panel(village.slug)}">All village listings</a></p>` : '';
+  const title = l.id ? l.title : 'Add a business or group';
+  const action = l.id ? base + '/' + l.id + '/edit' : base + '/create';
+  const review = !moderator && (village.moderation_level !== 'auto' || l.status !== 'published');
+  const archive = l.id ? `<section class="card"><h2>${l.archived_at ? 'Restore listing' : 'Archive listing'}</h2>
+    <p>${l.archived_at ? 'Restoring returns this listing to its previous review status.' :
+      'Hide the listing and close outstanding claims. You can restore it later.'}</p>
+    <form method="post" action="${base}/${l.id}/${l.archived_at ? 'restore' : 'archive'}">
+      <button class="${l.archived_at ? '' : 'reject'}">${l.archived_at ? 'Restore' : 'Archive'} listing</button>
+    </form></section>` : '';
+  if (l.archived_at) return page(title, back + archive);
+  return page(title, `${back}<section class="card"><h2>${esc(village.name)}</h2>
+    ${l.id ? `<p class="muted">Current status · ${esc(l.status)}</p>` : ''}
+    ${!l.id ? '<p>Publish an unclaimed listing on behalf of a local organisation.</p>' : ''}
+    <form class="listing-form" method="post" action="${action}">
+      <label for="title">Name</label><input id="title" name="title" required maxlength="200" value="${esc(l.title || '')}">
+      <label for="kind">Type</label><select id="kind" name="kind">
+        <option value="business">Business</option>
+        <option value="group"${l.kind === 'group' ? ' selected' : ''}>Club or group</option>
+      </select>
+      <label for="category">Category</label><select id="category" name="category_id">
+        <option value="">Other</option>
+        ${categories.map(c => `<option value="${c.id}"${l.category_id === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
+      </select>
+      <label for="description">Description</label><textarea id="description" name="description" rows="4" maxlength="2000">${esc(l.description || '')}</textarea>
+      <label for="url">Website or social link</label><input type="url" id="url" name="url" maxlength="500" value="${esc(l.url || '')}">
+      ${moderator && !l.owner_user_id ? `<label for="contact">Private claim email (optional)</label>
+        <input type="email" id="contact" name="contact_email" autocomplete="off" maxlength="254" value="${esc(l.contact_email || '')}">
+        <p class="muted">Use a trusted organisation address. A verified match grants ownership. Leave blank to review every request.</p>` : ''}
+      ${review ? '<p>Saving sends the listing for review. It will be hidden until approved.</p>' : ''}
+      <button>${!l.id ? 'Publish listing' : review ? 'Send for review' : 'Save changes'}</button>
+    </form></section>${archive}`);
+}
+
+export async function listingPage(env, email, params) {
+  if (params.has('claim')) {
+    const id = Number(params.get('claim'));
+    return Number.isSafeInteger(id) && id > 0 ? claimPage(env, email, id) : fail('Invalid claim.');
+  }
+  const village = await db.listingVillage(env, params.get('listings'));
+  if (!village) return fail('Village not found.');
+  const moderator = await governs(env, email, village);
+  const edit = params.get('edit');
+  if (!edit && moderator) return overview(env, village);
+  if (edit !== 'new' && !/^[1-9][0-9]{0,15}$/.test(edit)) return fail('Invalid listing.');
+  const l = edit === 'new' ? (moderator ? {} : null) : await db.managedListing(env, village.id, Number(edit));
+  if (!l || (!moderator && !await isListingOwner(env, email, l.id))) return fail('Listing unavailable.');
+  return editor(village, l, await db.listingCategories(env, village.id), moderator);
+}
+
+async function fields(env, village, form, actor) {
+  const read = key => String(form.get(key) || '').trim();
+  const data = { actor, title: read('title'), description: read('description'), url: read('url'),
+    kind: read('kind'), categoryId: read('category_id') ? Number(read('category_id')) : null,
+    contact: read('contact_email').toLowerCase() };
+  if (!data.title || data.title.length > 200 || data.description.length > 2000) return null;
+  if (!['business', 'group'].includes(data.kind) || (data.url && !isHttpUrl(data.url))) return null;
+  if (data.contact && (data.contact.length > 254 || !EMAIL_RE.test(data.contact))) return null;
+  if (data.categoryId !== null && !(await db.listingCategories(env, village.id)).some(c => c.id === data.categoryId)) return null;
+  return data;
+}
+
+export async function listingAction(env, email, form, slug, id, action) {
+  const village = await db.listingVillage(env, slug);
+  if (!village) return fail('Village not found.');
+  const audit = (event, target, detail = '') => recordGovernanceEvent(env, email, event,
+    { targetType: 'listing', targetId: target, villageSlug: slug, detail });
+  const moderator = await governs(env, email, village);
+  const invalid = () => fail('Check the name, type, category, description, email and website. Use an http or https website.');
+  if (action === 'create') {
+    if (!moderator) return fail('Only a village or site owner can publish on behalf of others.');
+    const data = await fields(env, village, form, email);
+    if (!data) return invalid();
+    const created = await db.createUnownedListing(env, village.id, data);
+    await audit(GA.listingCreated, created);
+    return ok('Listing published. The organisation can now claim it.');
+  }
+
+  if (!Number.isSafeInteger(id) || id < 1) return fail('Invalid listing.');
+  const l = await db.managedListing(env, village.id, id);
+  if (!l) return fail('Listing unavailable.');
+  if (action === 'request-claim' || action === 'review-claim') {
+    if (l.archived_at || l.owner_user_id || l.status !== 'published') return fail('Listing unavailable to claim.');
+    const stale = () => fail('This request is no longer available.');
+    if (action === 'request-claim') {
+      if (env.DISPLAY_MAGIC_LINKS || l.contact_email !== email) {
+        const queued = await db.queueListingClaim(env, l, email);
+        return queued.meta.changes ? ok('Claim sent for review.') : fail('Already requested or no longer available.');
+      }
+      if (!await db.assignFirstOwner(env, l, { email })) return stale();
+      await audit(GA.listingClaimed, id);
+      return ok('You now own this listing.');
+    }
+    if (!moderator) return fail('Only a village or site owner can review claims.');
+    const claimId = Number(form.get('claim_id'));
+    const decision = form.get('decision');
+    if (!Number.isSafeInteger(claimId) || claimId < 1) return stale();
+    if (decision === 'reject') {
+      if (!(await db.declineListingClaim(env, l, claimId)).meta.changes) return stale();
+      await audit(GA.claimDeclined, id, 'Request ' + claimId);
+      return ok('Claim declined.');
+    }
+    if (decision !== 'approve' || !await db.assignFirstOwner(env, l, { claimId })) return stale();
+    await audit(GA.claimApproved, id, 'Request ' + claimId);
+    return ok('Claim approved. Other requests for this listing have been closed.');
+  }
+
+  if (!moderator && !await isListingOwner(env, email, id)) return fail('Listing unavailable.');
+  if (action === 'archive' || action === 'restore') {
+    const [result] = await db.setListingArchive(env, l, action === 'archive', email, moderator);
+    if (!result.meta.changes) return fail('The listing has already changed.');
+    await audit(action === 'archive' ? GA.listingArchived : GA.listingRestored, id);
+    return ok(action === 'archive' ? 'Listing archived.' : 'Listing restored.');
+  }
+  if (action !== 'edit' || l.archived_at) return fail('Listing unavailable.');
+  const data = await fields(env, village, form, email);
+  if (!data || (data.contact && (!moderator || l.owner_user_id))) return invalid();
+  if (!(await db.updateListing(env, l, data, moderator)).meta.changes) return fail('The listing has changed.');
+  await audit(GA.listingEdited, id);
+  return ok(!moderator && (village.moderation_level !== 'auto' || l.status !== 'published')
+    ? 'Listing sent for review.' : 'Listing updated.');
+}

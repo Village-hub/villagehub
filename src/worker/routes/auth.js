@@ -31,6 +31,12 @@ import { EMAIL_RE } from '../lib/validate.js';
 
 const COOLDOWN_SECONDS = 60; // app-level rate limiting — EXIT_PLAN.md rule 2 (portable, no CF rules)
 
+// Carry only a listing ID through the sign-in interstitial. Never follow arbitrary return URLs.
+function claimQuery(url, separator = '?') {
+  const id = url.searchParams.get('claim');
+  return /^[1-9][0-9]{0,15}$/.test(id) ? separator + 'claim=' + id : '';
+}
+
 export async function handleRequestLink(request, env) {
   let email = '';
   const contentType = request.headers.get('content-type') || '';
@@ -80,7 +86,7 @@ export async function handleRequestLink(request, env) {
   await purgeExpiredMagicLinks(env);
   await pruneStaleWindows(env);
   const origin = new URL(request.url).origin;
-  const link = `${origin}/api/auth/verify?token=${encodeURIComponent(token)}`;
+  const link = `${origin}/api/auth/verify?token=${encodeURIComponent(token)}${claimQuery(new URL(request.url), '&')}`;
   const message = {
     to: email,
     subject: 'Your Village Hub sign-in link',
@@ -150,7 +156,7 @@ export async function handleVerify(request, env) {
   const domain = cookieDomainFor(url.hostname, env);
   return new Response(null, {
     status: 302,
-    headers: { Location: '/manage', 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure, domain }) },
+    headers: { Location: '/manage' + claimQuery(url), 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure, domain }) },
   });
 }
 
@@ -171,7 +177,7 @@ function renderConfirmInterstitial(url, email) {
     <h1>Confirm sign-in</h1>
     <p>You're about to sign in to Village Hub as <strong>${escapeHtml(email)}</strong>.</p>
     <div class="card">
-      <form method="post" action="/api/auth/verify">
+      <form method="post" action="/api/auth/verify${claimQuery(url)}">
         <input type="hidden" name="token" value="${escapeHtml(url.searchParams.get('token') || '')}">
         <button type="submit">Sign in as ${escapeHtml(email)}</button>
       </form>

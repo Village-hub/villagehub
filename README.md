@@ -48,6 +48,7 @@ scripts/
   smoke-roles.mjs          Site Owner bootstrap, approval queue, co-owner grants (Phase 5)
   smoke-listings.mjs        listing moderation lifecycle: level-aware /submit, owner approve/reject queue, settings guards (Phase 5)
   smoke-onboarding.mjs      public village-request form, role-intent capture, approval-queue visibility (Phase 6)
+  smoke-organisations.mjs  npm run smoke:organisations (local listing administration, claims and archive)
   smoke-phase5.mjs          feed posting, group pages, pinning, claims, ownership succession (Phase 5)
   smoke-account-delete.mjs   self-service account erasure: typed-email confirmation, governance guards, listing-ownership succession (v0.2.0)
   smoke-events.mjs          event CRUD UI on village subdomains, UK wall-time → UTC conversion, RSS/ICS subscription feeds (Phase 6)

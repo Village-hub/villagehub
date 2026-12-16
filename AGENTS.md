@@ -15,10 +15,10 @@
 - Promote uat to main by PR only after UAT sign-off. Production deployment requires explicit approval.
 - Keep UAT and production Cloudflare accounts, D1 databases and secrets separate. Verify the target account and database before remote changes.
 
-## Handover · 15 December 2026
+## Handover · 16 December 2026
 
 - Village Hub is an AGPL community directory. Tideswell is the first village. Prioritise a safe public launch before expanding Phase 8.
-- PR #41 promoted `uat` (b963afc) to `main` (c5944f9, tagged `v0.3.0`). Both trees matched at review. The tag records a code release. Live deployment, remote migrations and launch sign-off need separate verification. Reserve `v1.0.0` for public launch.
+- PR #50 promoted `uat` (9107372) to `main` (1292be3, tagged `v0.4.0`). Keep `uat` permanent and protected against deletion, including after promotion. Reserve `v1.0.0` for public launch.
 - Read the relevant phase and latest decisions in `project.md`, Tracks B/C in `docs/PREPROD_PLAN.md` and the matching section of `docs/DEPLOYMENT.md`. Some checkboxes, migration numbers and suite counts predate #41. Check current code, tags, migrations and CI before planning. Update the dashboard when completing a phase item.
 - Already implemented through migration `0010` are directory search, village pages, listings and moderation, onboarding, roles, account deletion, group pages, posts, events, RSS/ICS, abuse controls, governance audit, privacy and discovery routes. Facebook settings and host validation already shipped.
 
@@ -27,21 +27,22 @@
 1. **Prepare real content and ownership.** Keep `seed.sql` for local and isolated UAT fixtures. The production baseline in `seed-production.sql` uses `approve_all` and adds no sample content or owner. Review existing roles and settings separately. Visits grant no roles. A Site Owner can assign a signed-in account from the vacancies section of `/manage`. Confirm the intended owner before opening access.
 2. **Confirm launch prerequisites.** Check the production account, D1 binding, apex and wildcard routing, verified Brevo sender and DNS, ICO fee decision, monitoring and backup arrangements. The public enquiry address is `villagehub@proton.me`. Verify the inbox and confirm controller details, lawful basis, retention and provider arrangements before launch.
 3. **Rehearse the release.** Verify the exact commit on UAT and applied migrations. `workers.dev` covers path routes only. Exercise village hosts locally and verify real email, shared sign-in/logout across hosts, content, moderation, feeds, sitemap, robots, 404 and rate limits on the configured domain. `/api/health` reports Worker version only. Check a DB-backed page too.
-4. **After launch**, revisit image uploads (client resize, server validation, storage adapter). Phase 8 proposes unclaimed organisations, verified contact claims and approval fallback, hours, links, event organisers, village suspension and badges. Include privacy and permission tests as each lands. Keep cross-village normalisation deferred until duplication warrants it.
+4. **After launch**, revisit image uploads (client resize, server validation, storage adapter). Remaining Phase 8 work includes hours, links, event organisers, village suspension and badges. Include privacy and permission tests as each lands. Keep cross-village normalisation deferred until duplication warrants it.
 
 ## Code map and invariants
 
 - `src/worker/index.js` handles shared routes, origin checks, headers and errors before hostname dispatch. Keep `wrangler.jsonc` running the Worker first for `/`. `routes/directory.js` uses `public/styles.css` for the apex. App pages use `lib/html.js`. Preserve accessible HTML without JS, escape dynamic values and put optional behaviour in `public/app.js` under the script CSP.
+- v0.5.0 requires migration `0011_listing_management.sql` before deploying the Worker. See `routes/listings.js`. Keep claim contacts private. Displayed magic links cannot prove inbox access, so always queue those claims for review. Listing ownership grants no village role. Preserve the primary owner and co-owner set together.
 - Under `src/worker/`, pair `routes/manage.js` (forms) with `routes/admin.js` (POST and redirect). Check permissions server-side via `lib/roles.js` and scope writes by village. Editors manage content. Village or Site Owners govern claims. Keep `lib/governance.js` audit events consistent with mutations.
 - Maintain `listings.owner_user_id` as a member of `listing_owners` or NULL only for an empty set. Preserve last-owner guards and explicit atomic account erasure. Keep magic-link GET preview and POST consumption separate, and validate signed sessions against the live user ID.
 - Use `lib/validate.js` for HTTP(S) and Facebook URLs at write and render time. Reuse the shared email and village slug checks there. Keep hostname and cookie rules in `lib/village.js`, UTC storage and Europe/London display in `lib/dates.js`. Keep both ICS outputs within 75 UTF-8 bytes per line.
-- Use bound parameters through `lib/db.js`. Existing routes also contain SQL strings. Keep new SQL in the adapter. Use additive, numbered SQLite migrations (next available at review was `0011`). `schema.sql` is a summary. Follow `EXIT_PLAN.md` for portability, including `lib/mail.js`, and record any Cloudflare lock-in there and in the Decision Log.
+- Use bound parameters through `lib/db.js`. Existing routes also contain SQL strings. Keep new SQL in the adapter. Use additive, numbered SQLite migrations (next after `0011` is `0012`). `schema.sql` is a summary. Follow `EXIT_PLAN.md` for portability, including `lib/mail.js`, and record any Cloudflare lock-in there and in the Decision Log.
 
 ## Local verification
 
 - Use Node 24 and `npm ci` for a fresh checkout. Create `.dev.vars` from the example only if absent. Set a local `SESSION_SECRET` and use the smoke identities in `.github/workflows/ci.yml` for `SITE_OWNER_EMAILS`. Leave `DISPLAY_MAGIC_LINKS`, `BREVO_API_KEY` and `RESEND_API_KEY` unset for console mail.
 - Use disposable local state. Suites can reset rows and edit local settings. Run `npm run db:migrate:local`, then `npm run db:seed`. Start `npm run dev > dev-server.log 2>&1` on port 8787. Check `http://localhost:8787/` and `http://tideswell.localhost:8787/`. Auth tests read tokens from that log. Keep logs, secrets and dumps private.
-- In another terminal run `npm run smoke:<name>` sequentially. Choose `directory`, `village`, `events`, `listings`, `phase5` (posts, groups, succession), `auth`, `roles`, `onboarding`, `account-delete` or `security`. CI discovers `scripts/smoke-*.mjs` on Linux for PRs into `uat`. Run `node scripts/smoke-helpers.mjs`, `node scripts/smoke-production-config.mjs` and `node scripts/smoke-production-seed.mjs` without a server. For Windows D1 contention, rerun the affected suite alone and check CI.
+- In another terminal run `npm run smoke:<name>` sequentially. Choose `directory`, `village`, `events`, `listings`, `phase5` (posts, groups, succession), `auth`, `roles`, `organisations` (listing management and claims), `onboarding`, `account-delete` or `security`. CI discovers `scripts/smoke-*.mjs` on Linux for PRs into `uat`. Run `node scripts/smoke-helpers.mjs`, `node scripts/smoke-production-config.mjs` and `node scripts/smoke-production-seed.mjs` without a server. For Windows D1 contention, rerun the affected suite alone and check CI.
 - For schema work test fresh and upgraded databases, then run `npm run db:export` and `npm run exit:dry-run` on local data. Never point smoke tests at `dev:remote`. It uses real remote state while resets target local D1.
 
 ## Release checks
