@@ -19,7 +19,7 @@
 
 - Village Hub is an AGPL community directory. Tideswell is the first village. Prioritise a safe public launch before expanding Phase 8.
 - PR #52 promoted `uat` (95d0370) to `main` (fed0345, tagged `v0.5.0`). Keep `uat` permanent and protected against deletion, including after promotion. Reserve `v1.0.0` for public launch.
-- Read the relevant phase and latest decisions in `project.md`, Tracks B/C in `docs/PREPROD_PLAN.md` and the matching section of `docs/DEPLOYMENT.md`. Some checkboxes, migration numbers and suite counts predate #41. Check current code, tags, migrations and CI before planning. Update the dashboard when completing a phase item.
+- Read the dashboard in `project.md`, relevant phase in `docs/PHASES.md` and latest decisions in `docs/DECISIONS.md`, Tracks B/C in `docs/PREPROD_PLAN.md` and the matching section of `docs/DEPLOYMENT.md`. Some checkboxes, migration numbers and suite counts predate #41. Check current code, tags, migrations and CI before planning. Update the dashboard when completing a phase item.
 - Already implemented through migration `0010` are directory search, village pages, listings and moderation, onboarding, roles, account deletion, group pages, posts, events, RSS/ICS, abuse controls, governance audit, privacy and discovery routes. Facebook settings and host validation already shipped.
 
 ## Next steps for Tideswell

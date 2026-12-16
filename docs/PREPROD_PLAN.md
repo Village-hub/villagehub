@@ -2,7 +2,7 @@
 
 Formed 2026-12-13 on branch `docs/preprod-plan`. Anchor: the maintainer expects a new Cloudflare account + the `villagehub.uk` domain around mid-to-late December → production release target shortly after. Everything below is sequenced so **nothing in Tracks A/B depends on the domain**; only Track C's release-day steps do.
 
-Companion docs: [DEPLOYMENT.md](./DEPLOYMENT.md) (runbook), [project.md](../project.md) (backlog + Decision Log), EXIT_PLAN.md (portability rules).
+Companion docs: [DEPLOYMENT.md](./DEPLOYMENT.md) (runbook), [backlog](PHASES.md), [Decision Log](DECISIONS.md), EXIT_PLAN.md (portability rules).
 
 ## Track A — UAT PR sequence (code)
 

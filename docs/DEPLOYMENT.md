@@ -1,7 +1,7 @@
 # Deployment & Release Runbook
 
 How code travels from idea to production, and the exact commands for each deploy.
-Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [project.md](../project.md) (Decision Log).
+Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
 ## Branching model
 

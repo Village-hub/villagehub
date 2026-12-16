@@ -11,11 +11,11 @@ Thanks for helping build a free, community-owned platform for villages. 🏡
 
 ## How to pick work
 
-The roadmap lives in [project.md](./project.md). Every phase is a list of checkboxes:
+Start with the [release checklist](docs/ROADMAP.md) and [phase backlog](docs/PHASES.md).
 
 1. Browse the phases and find something that interests you.
 2. Open an issue saying which checkbox you'd like to tackle (so two people don't build the same thing).
-3. Work on a branch, open a PR referencing the issue, and tick the box in your PR — the maintainer merges it into `project.md` along with the code.
+3. Work on a branch, open a PR referencing the issue, and tick the box in your PR — include evidence from the [testing guide](docs/TESTING.md).
 
 ## Local development
 
@@ -24,7 +24,7 @@ npm ci
 # Create .dev.vars if missing and set a random local SESSION_SECRET.
 npm run db:migrate:local
 npm run db:seed   # disposable local fixtures only
-npm run dev      # wrangler dev — local Worker at http://localhost:8787
+npm run dev > dev-server.log 2>&1  # wrangler dev — local Worker at http://localhost:8787
 ```
 
 - Secrets for local dev go in `.dev.vars` (gitignored) — copy `.dev.vars.example` to start. Never commit secrets.
