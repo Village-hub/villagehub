@@ -45,6 +45,41 @@ ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHt
 :focus-visible { outline: 3px solid #ffd76b; box-shadow: 0 0 0 6px #1f3d2b; }
 header.site a:focus-visible, .skip-link:focus-visible { outline-color: #ffd76b; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.profile, .schedule { margin: 1rem 0; }
+.profile, .profile fieldset, .slots > * { min-width: 0; }
+.profile legend, .profile summary { font-weight: 650; color: var(--green); }
+.profile fieldset { margin-top: .85rem; border-top: 1px solid #e3ddcf; }
+.slots { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: .65rem; }
+.slots label { font-size: .9rem; margin-top: .3rem; }
+.slots :is(input,select), .organiser, .registry select { display:block; width:100%; min-width:0; font:inherit; padding:.6rem; background:white; border:1px solid #85917d; border-radius:6px; }
+summary { cursor:pointer; }
+.suggestion > :is(input,select), input[type=datetime-local] {
+  width:100%; padding:.6rem; border:1px solid #85917d; border-radius:6px; background:white; font:inherit;
+}
+.month-nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; margin:1rem 0; }
+.agenda { display:none; }
+@media(max-width: 640px) {
+  .agenda { display:block; }
+  .agenda h2 { font-size:1.15rem; margin:.35rem 0; }
+  .agenda p { margin:.35rem 0 0; }
+  .calendar-grid { display:none; }
+  .month-nav strong { order:-1; width:100%; text-align:center; }
+  .month-nav a { text-align:center; flex:1; }
+}
+.table-scroll { overflow:auto; overflow-wrap:anywhere; }
+header.site, main { overflow-wrap:anywhere; }
+form, fieldset, input, select, textarea { min-width:0; max-width:100%; }
+@media(max-width:560px) {
+  main { padding:1.25rem .85rem 3rem; }
+  .card { padding:1rem; }
+  input:not([type=radio]):not([type=checkbox]), select, textarea { font-size:1rem !important; }
+  .table-scroll button, .table-scroll a { display:inline-block; min-height: 2rem; }
+}
+.schedule strong { color:var(--green); }
+@media(max-width: 560px) {
+  .slots { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .slots > :first-child, details .slots > * { grid-column:1/-1; }
+}
 fieldset { border: 0; padding: 0; margin: 0; }
 button.reject { background: #8f3a2e; }
 button.reject:hover { background: #7c2f24; }

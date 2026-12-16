@@ -1,4 +1,5 @@
 // Run against disposable SQLite only. Never open a deployed database.
+import worker from '../src/worker/index.js';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -18,6 +19,37 @@ assert.equal(moderation.get().moderation_level, 'approve_all');
 for (const table of ['users', 'village_members', 'posts', 'events', 'listings', 'group_pages']) {
   assert.equal(count(table), 0, table);
 }
+
+// Read-only Worker rehearsal with production host checks and no external services.
+const env = {
+  DEPLOYMENT_ENV: 'production', MAIL_FROM: 'test@example.org', BREVO_API_KEY: 'dummy',
+  SITE_OWNER_EMAILS: 'owner@example.org', SESSION_SECRET: 'fixture-only',
+  DB: {
+    prepare(sql) {
+      const statement = db.prepare(sql);
+      return { bind: (...args) => ({
+        first: () => statement.get(...args),
+        all: () => ({ results: statement.all(...args) }),
+      }) };
+    },
+  },
+};
+for (const [host, path, status] of [
+  ['', '/', 200], ['', '/sitemap.xml', 200], ['', '/missing', 404],
+  ['tideswell.', '/', 200], ['tideswell.', '/events', 200], ['tideswell.', '/submit', 200],
+  ['tideswell.', '/feed', 200], ['tideswell.', '/events.ics', 200],
+  ['missing.', '/', 404], ['tideswell.', '/events/999', 404],
+  ['tideswell.', '/events/999/ics.ics', 404], ['tideswell.', '/groups/unknown', 404],
+]) {
+  const url = 'https://' + host + 'villagehub.uk' + path;
+  const response = await worker.fetch(new Request(url), env);
+  assert.equal(response.status, status, url);
+  const body = await response.text();
+  assert.ok(!body.includes('[demo]'), url);
+  if (host === 'missing.') assert.ok(body.includes('href="https://villagehub.uk/"'));
+  if (path === '/sitemap.xml') assert.ok(body.includes('https://tideswell.villagehub.uk'));
+}
+assert.equal(count('village_members'), 0);
 
 db.exec("UPDATE villages SET moderation_level = 'approve_featured_only'");
 db.exec("UPDATE categories SET name = 'Local clubs' WHERE slug = 'clubs'");

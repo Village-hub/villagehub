@@ -133,19 +133,26 @@ npm run db:export:remote   # → exports/remote-dump.sql (schema + data, plain S
 
 **Sign-off completed 2026-12-13** — all nine smoke suites green against local dev server (auth 17, village 21, roles 27, listings 33, onboarding 38, phase5 85, account-delete 38, events 43, directory 19 — 0 failures); warm landing theme verified live on UAT (`/styles.css` + hero art + brand header). Release: **v0.2.0**. Prior sign-off 2026-12-11 (all six criteria met; release merge `uat` → `main` same day).
 
-### v0.4.0 candidate
+### v0.7.0 launch hardening candidate
 
 Record the commit, CI run, UAT deployment ID, migration state, tester and date for this candidate. Earlier sign-offs apply only to their own releases.
 
-- [ ] Run the complete CI workflow on the integrated UAT commit. Check `/api/health` for version 0.4.0 and load a database-backed directory page.
+- [ ] Run the complete CI workflow on the integrated UAT commit. Check `/api/health` for version 0.7.0 and load a database-backed directory page.
 - [ ] In isolated UAT, check sign-in, cooldown, session logout, Site Owner bootstrap, first-owner assignment and request approval. Review existing roles for unintended grants from earlier builds.
 - [ ] On local village hosts, verify repeated visits leave an ownerless village unchanged. Test listing moderation, ownership succession, editor restrictions, events, RSS, ICS and account erasure.
-- [ ] Confirm privacy and footer contact details, keyboard access, mobile layout and branded errors.
+- [ ] Confirm privacy and footer contact details, keyboard access and mobile layout. Test the monthly agenda at phone width and the grid on desktop with an organiser selected.
+- [ ] On local village hosts, check missing village, group, event, calendar download and unknown paths return 404. Check a missing village links to the directory. Confirm malformed forms return 400, disallowed methods return 405 and an invalid UK event time is rejected.
 - [ ] Check the production baseline against disposable SQLite. Rehearse restore using a separate scratch database. Keep real identities out of display-mode UAT.
 - [ ] Record explicit UAT sign-off before any promotion. Production deployment requires a separate approval.
 
 
-## Production release (future: new account + villagehub.uk domain)
+## Production account handover
+
+- Confirm the production Cloudflare account ID and zone for `villagehub.uk`. Record the intended Site Owner and Tideswell owner privately. Use the production account for the new database. Verify its name and UUID in that account.
+- Keep account tokens, recovery codes, passwords and mail keys out of chat, issues and Git. Supply the scoped deployment token in the dedicated local shell. Enter Worker secrets through the interactive prompts below.
+- Confirm the controller and privacy decisions in Track B of `PREPROD_PLAN.md`. Check the contact inbox, approved content, backups and monitoring before opening traffic.
+
+## First production release
 
 1. Buy `villagehub.uk` and add the zone to the production Cloudflare account (registrar nameservers → CF).
 2. Verify both account IDs and create `village-hub-production-db` in the production account. Use a dedicated shell with `UAT_ACCOUNT_ID`, `CLOUDFLARE_ACCOUNT_ID` (production), `PRODUCTION_DATABASE_ID` and a production-only `CLOUDFLARE_API_TOKEN`. Compare the IDs with the dashboard. Run `node scripts/production.mjs check` for a local bundle check. It cannot verify remote ownership.
@@ -157,3 +164,12 @@ Record the commit, CI run, UAT deployment ID, migration state, tester and date f
 ## Future improvement (backlog)
 
 - Smoke suites target the local dev server only; a `SMOKE_BASE_URL` mode would let them run against deployed UAT once there's a reliable remote magic-link retrieval story (UAT display mode already shows links on-page; a tail-driven helper or Brevo test inbox once email exists).
+
+### Launch verification and rollback
+
+1. Record the approved commit, Worker version ID, route configuration, migration state and backup location privately. For the first launch, plan how to take the site offline if there is no previous production version.
+2. Test DNS and TLS for the apex and Tideswell. Verify the health version and real directory content, feeds, calendar, sitemap, contact address and missing pages. Sign in by real email, check the session on both hosts and sign out across both. Keep destructive smoke fixtures off production.
+3. If verification fails, pause public traffic and capture the failure. For later releases, restore the last approved compatible production Worker with production bindings after explicit approval. Preserve D1 and repeat the checks. Rehearse any data recovery on a separate scratch database before considering a live restore.
+4. Enable monitoring for health and a database-backed page. Record a weekly backup owner and test the first export in scratch storage. Announce only after sign-off.
+
+The v0.7.0 local rehearsal switched to v0.6.0 (80913be) and back on schema 0012. No migration is needed between those versions. This exercise covers Worker compatibility only. Live routing, secrets and provider recovery still need verification.

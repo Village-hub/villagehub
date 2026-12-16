@@ -127,6 +127,9 @@ async function freshTokens(sinceLen) {
   const res = await vfetch('/');
   const html = await res.text();
   check('village subdomain / renders 200 with village name', res.status === 200 && html.includes('Tideswell'));
+  check('village visitors can sign in', html.includes('href="/manage"') && html.includes('>Sign in</a>'));
+  const landing = await fetch(BASE + '/?q=tideswell');
+  check('directory search keeps sign-in visible', (await landing.text()).includes('href="/manage">Sign in</a>'));
   check('village page links to events + submit', html.includes('/events') && html.includes('/submit'));
   // Regression: a non-standard Content-Type (e.g. application/html) makes browsers
   // DOWNLOAD the page instead of rendering it — curl/body checks alone won't catch that.
@@ -159,14 +162,26 @@ async function freshTokens(sinceLen) {
 {
   const res = await vfetch('/', { host: 'nowhere.localhost' });
   const html = await res.text();
-  check('unknown village slug shows not-found page', res.status === 200 && html.includes('Village not found'));
+  check('unknown village slug shows not-found page', res.status === 404 && html.includes('Village not found'));
 }
+
+for (const path of ['/missing', '/groups/missing', '/events/999999/ics.ics', '/events/manage/invalid', '/events/foo/1']) {
+  const res = await vfetch(path);
+  check(path + ' returns a real 404 with a village home link', res.status === 404 && (await res.text()).includes('Village home'));
+}
+for (const path of ['/post', '/submit', '/events/manage']) {
+  const res = await vfetch(path, { method: 'OPTIONS' });
+  check(path + ' refuses non-form methods', res.status === 405 && res.headers.allow.includes('POST'));
+}
+const malformed = await vfetch('/submit', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'bad' });
+check('unreadable submission gives a friendly 400', malformed.status === 400 && (await malformed.text()).includes('Invalid form'));
 
 // --- 4. events calendar + month navigation ----------------------------------
 {
   const res = await vfetch('/events');
   const html = await res.text();
   check('/events renders calendar table', res.status === 200 && html.includes('<table'));
+  check('mobile event list accompanies the calendar grid', html.includes('class="agenda"') && html.includes('Choose month'));
   // seeded events are upcoming; at least one should appear somewhere in the next months
   let foundEvent = false;
   for (const delta of [0, 1, 2]) {
@@ -201,13 +216,13 @@ async function freshTokens(sinceLen) {
     check('ICS download is a valid VCALENDAR', ics.status === 200 && icsText.includes('BEGIN:VCALENDAR') && icsText.includes('END:VCALENDAR'));
 
     const missing = await vfetch('/events/999999');
-    check('missing event id → not-found page', missing.status === 200 && (await missing.text()).includes('Village not found'));
+    check('missing event id → not-found page', missing.status === 404 && (await missing.text()).includes('Event not found'));
   }
 }
 
 // --- 6. /submit respects moderation_level (Tideswell is 'auto') ----------------
 {
-  const form = new URLSearchParams({ title: `Smoke test listing ${Date.now()}`, description: 'Added by smoke-village.mjs', url: '' });
+  const form = new URLSearchParams({ mode_0: 'arrange', title: `Smoke test listing ${Date.now()}`, description: 'Added by smoke-village.mjs', url: '' });
   const res = await vfetch('/submit', { method: 'POST', body: form.toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
   const html = await res.text();
   check('POST /submit shows thank-you banner', res.status === 200 && html.includes('Thank you'));
@@ -255,6 +270,10 @@ async function freshTokens(sinceLen) {
   // ...and the village page should greet the signed-in user
   const villageHome = await vfetch('/', { headers: { cookie: session } });
   const vh = await villageHome.text();
+  const directory = await fetch(BASE + '/', { headers: { cookie: session } });
+  check('signed-in directory shows Manage', (await directory.text()).includes('href="/manage">Manage</a>'));
+  check('directory account navigation is private', directory.headers.get('cache-control')?.includes('no-store'));
+  check('signed-in village shows Manage', vh.includes('>Manage</a>') && !vh.includes('>Sign in</a>'));
   check('village page shows signed-in state', villageHome.status === 200 && vh.includes('Signed in as'));
 
   await vfetch('/', { headers: { cookie: session } });

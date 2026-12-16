@@ -74,9 +74,8 @@ export async function handlePrivacy(request, env) {
 export async function handleSitemap(request, env) {
   const origin = siteOrigin(request);
   // Village slugs come from D1 at request time — a newly approved village appears in the
-  // sitemap immediately, no deploy needed. Only published villages are listed (the app has
-  // no draft/published flag yet; every row in `villages` is live).
-  const villages = await getAll(env, `SELECT slug FROM villages ORDER BY slug ASC`, []);
+  // sitemap immediately, no deploy needed. Suspension also removes a village from discovery.
+  const villages = await getAll(env, `SELECT slug FROM villages WHERE status = 'active' ORDER BY slug ASC`, []);
 
   const urls = [
     { loc: `${origin}/`, priority: '1.0' },

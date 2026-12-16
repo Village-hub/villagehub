@@ -53,13 +53,13 @@ export function saveVillageRole(env, villageId, userId, role) {
 
 export function villagesWithoutOwners(env) {
   return getAll(env, `SELECT v.slug, v.name FROM villages v
-    WHERE NOT EXISTS (SELECT 1 FROM village_members m WHERE m.village_id = v.id AND m.role = 'owner')
+    WHERE v.status = 'active' AND NOT EXISTS (SELECT 1 FROM village_members m WHERE m.village_id = v.id AND m.role = 'owner')
     ORDER BY v.name, v.slug`);
 }
 
 /* Listing management. Keep private contact data out of public queries. */
 export function listingVillage(env, slug) {
-  return getFirst(env, 'SELECT id, name, slug, moderation_level FROM villages WHERE slug = ?', [slug]);
+  return getFirst(env, "SELECT id, name, slug, moderation_level FROM villages WHERE slug = ? AND status = 'active'", [slug]);
 }
 
 export function managedListing(env, villageId, id) {
@@ -87,27 +87,27 @@ export function claimableListing(env, id, email) {
       EXISTS (SELECT 1 FROM listing_claims c JOIN users u ON u.id = c.user_id
               WHERE c.listing_id = l.id AND u.email = ?) AS requested
     FROM listings l JOIN villages v ON v.id = l.village_id
-    WHERE l.id = ? AND l.owner_user_id IS NULL AND l.archived_at IS NULL AND l.status = 'published'`,
+    WHERE v.status = 'active' AND l.id = ? AND l.owner_user_id IS NULL AND l.archived_at IS NULL AND l.status = 'published'`,
     [email, id]);
 }
 
 export function createUnownedListing(env, villageId, data) {
   return insertAndGetId(env, `INSERT INTO listings
-    (village_id, title, description, url, kind, category_id, contact_email, status)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'published')`,
-    [villageId, data.title, data.description, data.url, data.kind, data.categoryId, data.contact]);
+    (village_id, title, description, url, kind, category_id, contact_email, profile_json, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published')`,
+    [villageId, data.title, data.description, data.url, data.kind, data.categoryId, data.contact, data.profile]);
 }
 
 export function updateListing(env, listing, data, moderator) {
   // Recheck ownership at write time. A concurrent successful claim must leave contact_email empty.
-  return run(env, `UPDATE listings SET title = ?, description = ?, url = ?, kind = ?, category_id = ?,
+  return run(env, `UPDATE listings SET title = ?, description = ?, url = ?, kind = ?, category_id = ?, profile_json = ?,
     contact_email = CASE WHEN owner_user_id IS NULL THEN ? ELSE '' END,
     status = CASE WHEN ? THEN status WHEN status = 'published' AND
       (SELECT moderation_level FROM villages WHERE id = village_id) = 'auto' THEN 'published' ELSE 'pending' END,
     updated_at = datetime('now')
     WHERE village_id = ? AND id = ? AND archived_at IS NULL AND (? OR EXISTS (
       SELECT 1 FROM listing_owners o JOIN users u ON u.id = o.user_id WHERE o.listing_id = listings.id AND u.email = ?
-    ))`, [data.title, data.description, data.url, data.kind, data.categoryId, data.contact,
+    ))`, [data.title, data.description, data.url, data.kind, data.categoryId, data.profile, data.contact,
     Number(moderator), listing.village_id, listing.id, Number(moderator), data.actor]);
 }
 
@@ -166,7 +166,7 @@ export function myPendingClaims(env, email) {
   return getAll(env, `SELECT l.id, l.title, v.name FROM listing_claims c
     JOIN users u ON u.id = c.user_id JOIN listings l ON l.id = c.listing_id
     JOIN villages v ON v.id = l.village_id
-    WHERE u.email = ? AND l.status = 'published' AND l.owner_user_id IS NULL AND l.archived_at IS NULL
+    WHERE v.status = 'active' AND u.email = ? AND l.status = 'published' AND l.owner_user_id IS NULL AND l.archived_at IS NULL
     ORDER BY c.id DESC`, [email]);
 }
 
@@ -174,7 +174,72 @@ export function listingQueues(env, email, siteOwner) {
   return getAll(env, `SELECT v.name, v.slug, COUNT(c.id) AS requests FROM villages v
     LEFT JOIN listings l ON l.village_id = v.id AND l.archived_at IS NULL AND l.status = 'published' AND l.owner_user_id IS NULL
     LEFT JOIN listing_claims c ON c.listing_id = l.id
-    WHERE ? OR EXISTS (SELECT 1 FROM village_members m JOIN users u ON u.id = m.user_id
-      WHERE m.village_id = v.id AND m.role = 'owner' AND u.email = ?)
+    WHERE v.status = 'active' AND (? OR EXISTS (SELECT 1 FROM village_members m JOIN users u ON u.id = m.user_id
+      WHERE m.village_id = v.id AND m.role = 'owner' AND u.email = ?))
     GROUP BY v.id ORDER BY v.name`, [Number(siteOwner), email]);
+}
+
+export function suggestListing(env, villageId, data) {
+  return insertAndGetId(env, `INSERT INTO listings
+    (village_id, title, description, url, status, kind, owner_user_id, profile_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [villageId, data.title, data.description, data.url, data.status, data.kind, data.ownerId, data.profile]);
+}
+
+const eventQuery = `SELECT e.*, l.title AS organiser FROM events e
+  LEFT JOIN listings l ON l.id = e.listing_id AND l.village_id = e.village_id
+    AND l.archived_at IS NULL AND l.status = 'published'
+  WHERE e.village_id = ?`;
+
+export function publicEvent(env, villageId, id) {
+  return getFirst(env, eventQuery + ' AND e.id = ?', [villageId, id]);
+}
+
+export function upcoming(env, villageId, limit) {
+  return getAll(env, eventQuery + " AND e.starts_at >= datetime('now') ORDER BY e.starts_at LIMIT ?", [villageId, limit]);
+}
+
+export function calendarEvents(env, villageId, organiser, from, until) {
+  return getAll(env, eventQuery + ` AND (? IS NULL OR l.id = ?)
+    AND e.starts_at >= ? AND e.starts_at < ? ORDER BY e.starts_at`, [villageId, organiser, organiser, from, until]);
+}
+
+export function eventOrganisers(env, villageId) {
+  return getAll(env, `SELECT id, title FROM listings WHERE village_id = ?
+    AND status = 'published' AND archived_at IS NULL ORDER BY title COLLATE NOCASE`, [villageId]);
+}
+
+export function saveEvent(env, villageId, id, event, email) {
+  const values = [event.title, event.description, event.location, event.start, event.end, event.organiser];
+  if (id) return run(env, `UPDATE events SET title = ?, description = ?, location = ?, starts_at = ?,
+    ends_at = ?, listing_id = ? WHERE id = ? AND village_id = ?`, [...values, id, villageId]);
+  return run(env, `INSERT INTO events (title, description, location, starts_at, ends_at, listing_id, village_id, created_by_email)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [...values, villageId, email]);
+}
+
+export function registryVillage(env, slug) {
+  return getFirst(env, 'SELECT id, status, moderation_level FROM villages WHERE slug = ?', [slug]);
+}
+
+export function registryRows(env) {
+  return getAll(env, `SELECT v.id, v.name, v.slug, v.status, v.moderation_level, v.created_at,
+    (SELECT count(*) FROM village_members WHERE village_id = v.id) AS members,
+    (SELECT count(*) FROM listings WHERE village_id = v.id) AS listings,
+    (SELECT count(*) FROM posts WHERE village_id = v.id) AS posts,
+    (SELECT count(*) FROM events WHERE village_id = v.id) AS events,
+    max(v.created_at,
+      coalesce((SELECT max(created_at) FROM village_members WHERE village_id = v.id), ''),
+      coalesce((SELECT max(updated_at) FROM listings WHERE village_id = v.id), ''),
+      coalesce((SELECT max(created_at) FROM posts WHERE village_id = v.id), ''),
+      coalesce((SELECT max(created_at) FROM events WHERE village_id = v.id), ''),
+      coalesce((SELECT max(created_at) FROM governance_events WHERE village_slug = v.slug), '')
+    ) AS last_activity
+    FROM villages v ORDER BY v.name COLLATE NOCASE, v.slug`);
+}
+
+export function applyRegistryChange(env, village, change, audit) {
+  const update = change.status
+    ? { sql: 'UPDATE villages SET status = ? WHERE id = ?', params: [change.status, village.id] }
+    : { sql: 'UPDATE villages SET moderation_level = ? WHERE id = ?', params: [change.level, village.id] };
+  return batch(env, [update, audit]);
 }

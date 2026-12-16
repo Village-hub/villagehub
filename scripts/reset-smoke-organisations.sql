@@ -1,4 +1,8 @@
 -- Disposable local fixtures only. Clear child rows explicitly for hosts without FK enforcement.
+DELETE FROM events WHERE village_id IN (SELECT id FROM villages WHERE slug = 'smokeorg');
+UPDATE villages SET status = 'active', moderation_level = 'approve_all' WHERE slug = 'smokeorg';
+INSERT OR IGNORE INTO users (email) VALUES ('smoke-org-site@example.org');
+UPDATE users SET is_site_owner = 1 WHERE email = 'smoke-org-site@example.org';
 DELETE FROM listing_claims WHERE listing_id IN (SELECT id FROM listings WHERE village_id IN (SELECT id FROM villages WHERE slug = 'smokeorg'));
 DELETE FROM listing_owners WHERE listing_id IN (SELECT id FROM listings WHERE village_id IN (SELECT id FROM villages WHERE slug = 'smokeorg'));
 DELETE FROM listings WHERE village_id IN (SELECT id FROM villages WHERE slug = 'smokeorg');

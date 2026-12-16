@@ -98,7 +98,9 @@ export function ukLocalToUtc(naive) {
   let epoch = wallAsUtc - off1;
   const off2 = ukOffsetMs(epoch);
   if (off2 !== off1) epoch = wallAsUtc - off2;
-  return toUtcString(epoch);
+  // Invalid dates and the skipped hour in March cannot round-trip to UK wall time.
+  const stored = toUtcString(epoch);
+  return utcToUkNaive(stored) === s.slice(0, 16) ? stored : '';
 }
 
 /**

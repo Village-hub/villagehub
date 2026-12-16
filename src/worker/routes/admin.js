@@ -12,8 +12,9 @@
  * no reliance on FK cascades (`PRAGMA foreign_keys = ON` is never issued in this codebase).
  */
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
+import { registryAction } from './registry.js';
 import { listingAction } from './listings.js';
-import { getFirst, getAll, run, batch, assignFirstOwner, eraseClaimData } from '../lib/db.js';
+import { getFirst, getAll, run, batch, assignFirstOwner, eraseClaimData, registryVillage } from '../lib/db.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
 import { EMAIL_RE, SLUG_RE, isVillageSlug, isFacebookUrl } from '../lib/validate.js';
 import { GOVERNANCE_ACTIONS as GA, governanceEvent, recordGovernanceEvent } from '../lib/governance.js';
@@ -49,6 +50,11 @@ export async function handleAdminAction(request, env) {
   }
 
   const segs = url.pathname.replace(/^\/api\/manage\//, '').split('/').filter(Boolean);
+  if (segs[0] === 'registry' && segs.length === 2) return registryAction(env, email, segs[1], form);
+  if (segs[0] === 'villages' && segs[1]) {
+    const target = await registryVillage(env, segs[1].trim().toLowerCase());
+    if (target?.status === 'suspended') return fail('This village is temporarily suspended.');
+  }
 
   // POST /api/manage/village-requests/:id/approve|reject — Site Owner approval queue.
   if (segs[0] === 'village-requests' && segs.length === 3) {

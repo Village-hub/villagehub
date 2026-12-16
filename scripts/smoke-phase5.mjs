@@ -320,7 +320,7 @@ let editorCookie;
 {
   // A second listing owned by the plain user — seeded via /submit on the auto village, which
   // stamps owner_user_id AND (new invariant) a matching listing_owners row.
-  const submit = await vpost('/submit', plainCookie, { title: 'P5 succession target', description: '', url: '' });
+  const submit = await vpost('/submit', plainCookie, { mode_0: 'arrange', title: 'P5 succession target', description: '', url: '' });
   check('plain user can submit a listing on the auto village', (await submit.text()).includes('is live'));
   const rows = d1(`SELECT id FROM listings WHERE village_id = ${VID} AND title = 'P5 succession target'`);
   check('submitted listing is visible in D1', rows.length === 1);
@@ -476,8 +476,8 @@ let editorCookie;
   const del = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/groups/${gid}`, ownerCookie, { _action: 'delete' });
   check('owner can delete a group page', del.status === 302 && del.location.includes('Deleted'));
   check('group_pages row is gone from D1', d1(`SELECT id FROM group_pages WHERE village_id = ${VID}`).length === 0);
-  const pub404 = await (await vfetch('/groups/smoke-walkers')).text();
-  check('deleted group page route falls back to the village not-found page', pub404.includes('Village not found'));
+  const pub404 = await vfetch('/groups/smoke-walkers');
+  check('deleted group shows a group-specific 404', pub404.status === 404 && (await pub404.text()).includes('Group not found'));
 }
 
 // --- 7. method guard regression ---------------------------------------------------------
