@@ -16,7 +16,7 @@
 4. **Sessions are stateless HMAC cookies** signed with an env secret; magic-link tokens stored *hashed* in D1, single-use. Works on any host with Web Crypto (Node ≥ 18 has it globally).
 5. **Images resized client-side** (Canvas API) before upload; server validates dimensions/size only. Avoids dependence on CF Images (paid) or CPU-heavy server resizing.
 6. **Email behind `mail.js`** — dev: console provider; prod: any provider (Resend free / SMTP relay). Swapping providers is a one-file change.
-7. **Every CF-only feature needs an entry here** justifying the lock-in *before* it ships, plus a Decision Log row in project.md.
+7. **Every CF-only feature needs an entry here** justifying the lock-in *before* it ships, plus a [Decision Log](docs/DECISIONS.md) row.
 
 ## Migration path if we ever leave
 

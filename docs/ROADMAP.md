@@ -2,11 +2,13 @@
 
 [Project dashboard](../project.md) · [Contributing](../CONTRIBUTING.md) · [Release runbook](DEPLOYMENT.md)
 
-Use one focused PR per task. Link the PR and record test evidence when ticking an item. Use disposable data for reproductions. The reports below describe what was observed on v0.8.0. Their causes still need investigation.
+Use one focused PR per task. Link the PR and record test evidence when ticking an item. Use disposable data for reproductions. The reports below describe what was observed on v0.8.0. PR #65 improved validation feedback. The exact cause of the original failed edit remains unconfirmed.
 
 ## v0.9.0 — Reliable listings and easier browsing
 
 ### Fix the Tideswell reports first
+
+Merged into UAT at `29b633b`: #64 community files, #65 listing feedback and optional unclaimed suggestions, #66 sign-in returns and #67 homepage discovery. The combined local run passed directory, village, auth and organisation tests. Keep remaining browser and UAT checks open until verified.
 
 - [ ] **Opening hours.** Reproduce The Lounge edit as both a village manager and a listing owner. Trace submitted values through validation, storage, moderation and rendering. Reload the editor and signed-out profile. Confirm approved changes persist, pending edits are explained and the open-now indicator follows UK time.
 - [ ] **Website links.** Compare The Lounge (business) with Library of Things (group). Test adding, editing and clearing a website on both types. Check the saved URL and the public link destination after reload. Explain rejected URLs and preserve other form fields.
