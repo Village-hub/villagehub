@@ -26,6 +26,8 @@ Track delivery in the [v0.9.0 and v0.10.0 checklist](./docs/ROADMAP.md). Both re
 | v0.10.0 | Complete the documentation audit, domain email switch, monitoring, CI reporting, automated deployments and launch rehearsal. |
 | v1.0.0 | Obtain final sign-off, announce Tideswell and invite more villages. |
 
+- **Contributor workflow (v0.9.0)** — use the [PR checklist](.github/pull_request_template.md), [community standards](CODE_OF_CONDUCT.md) and [private security reporting guide](SECURITY.md). Choose a bug or feature template for public issues.
+
 - **First contribution** — add a village listing filter in `src/worker/routes/village.js` with bound queries in `src/worker/lib/db.js`. Test signed-out access and village isolation. The directory uses `public/styles.css` and villages also use `public/village.css`.
 - **Owner workflows** — `/manage` → Manage listings → select village → Add a business or group publishes an unclaimed listing. A signed-in suggestion through `/submit` assigns the submitter ownership. The village settings accept a Facebook group or page URL. Keep contact emails private.
 - **Before formal launch** — verify shared sign-in and logout across both live hosts, review real content, confirm privacy and ICO decisions, and record monitoring and backup ownership. Follow [the release runbook](./docs/DEPLOYMENT.md) and [preproduction plan](./docs/PREPROD_PLAN.md). Never seed production with local fixtures.

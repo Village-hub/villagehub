@@ -20,7 +20,10 @@ The roadmap lives in [project.md](./project.md). Every phase is a list of checkb
 ## Local development
 
 ```bash
-npm install
+npm ci
+# Create .dev.vars if missing and set a random local SESSION_SECRET.
+npm run db:migrate:local
+npm run db:seed   # disposable local fixtures only
 npm run dev      # wrangler dev — local Worker at http://localhost:8787
 ```
 
@@ -29,9 +32,9 @@ npm run dev      # wrangler dev — local Worker at http://localhost:8787
 
 ## Branching & releases
 
-- **`uat` is the integration branch.** Cut every feature/fix branch from `uat` and open PRs against it. It deploys to the existing Cloudflare account as a `*.workers.dev` UAT build for extensive testing.
-- **`main` stays production-ready.** The only way code reaches `main` is a merge from `uat`, after the UAT sign-off criteria are met — see [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) for the full runbook (UAT deploy with on-page magic links, and the future production account/domain steps).
-- Never open PRs directly against `main` and never branch feature work from it.
+1. Start from the latest UAT branch. Run `git fetch origin`, then `git switch -c feature/my-change origin/uat`. If you use a fork, fetch the upstream repository and use `upstream/uat` instead.
+2. Develop, test and commit on your own branch. Push that branch and open a PR with **base `uat`** and **compare your branch**.
+3. Only maintainers promote the repository’s permanent **`uat` → `main`** by PR after UAT sign-off. Never delete `uat` or push directly to either protected branch. See the [release runbook](./docs/DEPLOYMENT.md).
 
 ## Pull requests
 
