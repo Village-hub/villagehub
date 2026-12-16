@@ -28,6 +28,7 @@
     "exit:dry-run": "node scripts/exit-dry-run.mjs"
   },
   "devDependencies": {
+    "sharp": "0.35.5",
     "wrangler": "^4.0.0"
   }
 }
