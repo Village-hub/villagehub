@@ -8,9 +8,10 @@
  * governance endpoints stay owner-only.
  */
 import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } from '../lib/auth.js';
-import { getFirst, getAll, villagesWithoutOwners } from '../lib/db.js';
+import { getFirst, getAll, villagesWithoutOwners, listingQueues, myPendingClaims } from '../lib/db.js';
 import { isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
+import { listingPage } from './listings.js';
 import { villageDomain } from '../lib/village.js';
 
 export async function handleManage(request, env) {
@@ -23,6 +24,7 @@ export async function handleManage(request, env) {
     console.error('[manage] session verification failed:', err.message);
   }
   if (!email) return renderLogin(url, env);
+  if (url.searchParams.has('listings') || url.searchParams.has('claim')) return listingPage(env, email, url.searchParams);
 
   // Phase 4: list the villages this user belongs to (membership rows join via users.email).
   const memberships = await getAll(
@@ -53,6 +55,8 @@ export async function handleManage(request, env) {
 
   // Phase 5: pending listing queue for every village this user owns.
   const owned = memberships.filter((m) => m.role === 'owner');
+  const claims = await myPendingClaims(env, email);
+  const queues = admin || owned.length ? await listingQueues(env, email, Boolean(admin)) : [];
   let pendingListings = [];
   if (owned.length) {
     pendingListings = await getAll(
@@ -62,7 +66,7 @@ export async function handleManage(request, env) {
          JOIN villages v ON v.id = l.village_id
          JOIN village_members vm ON vm.village_id = v.id
          JOIN users u ON u.id = vm.user_id
-        WHERE u.email = ? AND vm.role = 'owner' AND l.status = 'pending'
+        WHERE u.email = ? AND vm.role = 'owner' AND l.status = 'pending' AND l.archived_at IS NULL
         ORDER BY l.created_at ASC`,
       [email],
     );
@@ -75,7 +79,7 @@ export async function handleManage(request, env) {
   {
     const rows = await getAll(
       env,
-      `SELECT v.slug AS village_slug, l.id, l.title, l.status, l.owner_user_id, pu.email AS primary_email
+      `SELECT v.slug AS village_slug, l.id, l.title, l.status, l.archived_at, l.owner_user_id, pu.email AS primary_email
          FROM listing_owners lo
          JOIN listings l ON l.id = lo.listing_id
          JOIN villages v ON v.id = l.village_id
@@ -158,7 +162,7 @@ export async function handleManage(request, env) {
   // the dashboard (a failed guard bounces back here with an err banner via failDelete()).
   if (url.searchParams.get('confirm-delete') === '1') return renderConfirmDelete(email, notice);
 
-  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent, recentPosts, groupPages, myListings);
+  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent, recentPosts, groupPages, myListings, queues, claims);
 }
 
 function htmlPage(title, body) {
@@ -167,6 +171,8 @@ function htmlPage(title, body) {
 }
 
 function renderLogin(url, env = {}) {
+  const claim = url.searchParams.get('claim');
+  const claiming = /^[1-9][0-9]{0,15}$/.test(claim);
   const sent = url.searchParams.has('sent');
   const error = url.searchParams.get('error');
   // UAT display mode (DISPLAY_MAGIC_LINKS): no verifiable email sender exists on workers.dev yet —
@@ -177,18 +183,19 @@ function renderLogin(url, env = {}) {
     ${sent ? `<div class="banner ok">Check your inbox — we've emailed you a sign-in link. It works once and expires after ${MAGIC_LINK_TTL_MINUTES} minutes.</div>` : ''}
     ${error ? `<div class="banner err">${escapeHtml(error)}</div>` : ''}
     <div class="card">
-      <form method="post" action="/api/auth/request-link">
+      ${claiming ? '<p>Sign in with your organisation email to continue your claim.</p>' : ''}
+      <form method="post" action="/api/auth/request-link${claiming ? '?claim=' + claim : ''}">
         <label for="email">Your email</label>
         <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.org">
         <button type="submit">${displayMode ? 'Show me my sign-in link' : 'Email me a sign-in link'}</button>
       </form>
       ${displayMode ? '<p class="muted">UAT build: email sending is off — your single-use sign-in link is shown on the page after you submit.</p>' : ''}
-      <p class="muted">No passwords, nothing to remember — magic links only. Your email is used solely for sign-in.</p>
+      <p class="muted">No passwords, nothing to remember — magic links only. See our <a href="/privacy">privacy notice</a>.</p>
     </div>`;
   return htmlPage('Sign in', body);
 }
 
-function renderDashboard(email, memberships, env, admin = null, notice = null, owned = [], pendingListings = [], roleIntent = '', recentPosts = [], groupPages = [], myListings = []) {
+function renderDashboard(email, memberships, env, admin = null, notice = null, owned = [], pendingListings = [], roleIntent = '', recentPosts = [], groupPages = [], myListings = [], queues = [], claims = []) {
   const domain = villageDomain(env); // 'villagehub.uk' by default; overridable via VILLAGE_DOMAIN
   const villageLinks = memberships.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
@@ -196,6 +203,14 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
       </ul>`
     : `<p class="muted">No village memberships yet. Ask a Village Owner or Site Owner to grant you a role.</p>`;
 
+  const pendingClaims = claims.length ? `<section class="card"><h2>Claims awaiting review</h2>
+    <ul>${claims.map(l => `<li><a href="/manage?claim=${l.id}">${escapeHtml(l.title)}</a> · ${escapeHtml(l.name)}</li>`).join('')}</ul>
+    <p class="muted">Approved claims appear under Your listings. Closed requests disappear from this list.</p>
+  </section>` : '';
+  const listingAdmin = queues.length ? `<section class="card"><h2>Manage listings</h2>
+    <p>Add a business or group, update listings and review ownership requests.</p>
+    ${queues.map(v => `<p><a href="/manage?listings=${encodeURIComponent(v.slug)}">${escapeHtml(v.name)}</a> · ${v.requests} awaiting review</p>`).join('')}
+  </section>` : '';
   const adminCard = admin ? renderAdminCard(admin, notice) : '';
   const ownerCards = owned
     .map((v) => renderOwnerCard(v, pendingListings.filter((p) => p.village_slug === v.slug), recentPosts.filter((p) => p.village_slug === v.slug), groupPages.filter((g) => g.village_slug === v.slug)))
@@ -210,7 +225,7 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     <div class="card">
       <h2 style="margin-top:0">Your villages</h2>
       ${villageLinks}
-    </div>${renderOnboardingCard(roleIntent)}${ownerCards}${listingCards}${adminCard}${dangerCard}`;
+    </div>${pendingClaims}${listingCards}${listingAdmin}${renderOnboardingCard(roleIntent)}${ownerCards}${adminCard}${dangerCard}`;
   return htmlPage('Manage', body);
 }
 
@@ -257,7 +272,8 @@ function renderMyListingsCard(listings) {
   const items = listings
     .map((l) => {
       const owners = l.owner_emails.join(', ');
-      return `<li><strong>${escapeHtml(l.title)}</strong> <span class="muted">(${escapeHtml(l.village_slug)} · ${escapeHtml(l.status)})</span>
+      return `<li><strong>${escapeHtml(l.title)}</strong> <span class="muted">(${escapeHtml(l.village_slug)} · ${l.archived_at ? 'archived' : escapeHtml(l.status)})</span>
+        <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}">${l.archived_at ? 'Restore listing' : 'Edit or archive'}</a>
         <p class="muted" style="margin:.25rem 0">Owners: ${escapeHtml(owners)}${l.is_primary ? ' — you are the primary owner' : ''}</p>
         <form method="post" action="/api/manage/villages/${encodeURIComponent(l.village_slug)}/listings/owners" style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.25rem 0">
           <input type="hidden" name="listing_id" value="${l.id}">
@@ -290,6 +306,7 @@ function renderOnboardingCard(roleIntent) {
     <div class="card">
       <h2 style="margin-top:0">What best describes you?</h2>
       ${current}
+      ${roleIntent === 'business_group' ? '<p>Find your organisation on your village page and choose “Claim this listing”. If it is missing, choose “Suggest a listing” and select Business or Group.</p>' : ''}
       <form method="post" action="/api/manage/onboarding" style="display:inline-block;margin-right:.5rem">
         <input type="hidden" name="intent" value="resident">
         <button type="submit">I'm a resident</button>

@@ -50,7 +50,7 @@ export async function handleDirectory(request, env) {
     env,
     `SELECT v.slug, v.name, COUNT(l.id) AS listing_count, MAX(v.facebook_url) AS facebook_url
        FROM villages v
-       LEFT JOIN listings l ON l.village_id = v.id AND l.status = 'published'
+       LEFT JOIN listings l ON l.village_id = v.id AND l.status = 'published' AND l.archived_at IS NULL
        ${where}
       GROUP BY v.id, v.slug, v.name
       ORDER BY v.name ASC`,
@@ -175,7 +175,7 @@ export async function handleDirectory(request, env) {
         </div>
         <div class="strip">
           <h3>Running a business or group?</h3>
-          <p>Businesses and groups can sign up to manage their own listings — claim an existing entry or add a new one. Sign-ups open alongside the first villages.</p>
+          <p>Find your village and choose “Claim this listing” on an unclaimed entry. If your organisation is missing, sign in and suggest a listing.</p>
         </div>
       </div>
     </section>
