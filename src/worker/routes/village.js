@@ -572,7 +572,7 @@ async function handleListingSubmission(request, env, village, url) {
   if (profile.error) return renderSubmitForm(village, url, formData, profile.error);
   const instant = village.moderation_level === 'auto';
   const email = await getSessionEmail(request, env);
-  const ownerId = email ? await upsertUser(env, email) : null;
+  const ownerId = email && formData.get('unclaimed') !== 'yes' ? await upsertUser(env, email) : null;
   const listingId = await suggestListing(env, village.id, {
     title, description, url: urlField, status: instant ? 'published' : 'pending', kind, ownerId, profile: profile.json,
   });
@@ -605,6 +605,8 @@ function renderSubmitForm(village, url, formData, error) {
         <label for="url">Website or social link</label>
         <input id="url" name="url" type="url" maxlength="500" autocomplete="off" value="${value('url')}" placeholder="https://…">
         ${profileFields(null, formData)}
+        <p>Signed-in suggestions are linked to your account. If you are adding a place for someone else, leave it open for them to claim. Signed-out suggestions are always unclaimed.</p>
+        <label><input type="checkbox" name="unclaimed" value="yes"${formData?.get('unclaimed') === 'yes' ? ' checked' : ''}> Leave this listing unclaimed</label>
         <button type="submit">Submit suggestion</button>
       </form>
       <p class="muted">${village.moderation_level === 'auto' ? 'This village publishes listings instantly.' : 'Listings are reviewed by the village owners before appearing on the village page.'}</p>

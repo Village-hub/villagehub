@@ -83,7 +83,7 @@ for (const bad of [{ start_0: '', end_0: '', mode_2: '' }, { end_0: '08:30' }, {
   assert.equal(retry.status, 200);
   assert.ok((await retry.text()).includes('value="Hill &amp; Dale"'));
 }
-for (const bad of [{ kind: 'x' }, { url: 'javascript:void(0)' }, { category_id: '-1' }, { contact_email: 'invalid' }]) {
+for (const bad of [{ kind: 'x' }, { category_id: '-1' }, { contact_email: 'invalid' }]) {
   await action('create', admin, { ...details, ...bad }, false);
 }
 await action('create', admin, details);
@@ -94,6 +94,18 @@ assert.ok(first.includes('Meeting times') && first.includes('Monday · 09:00–1
 assert.ok(first.includes('Map &amp; directions') && first.includes('https://example.org/join'));
 const id = first.match(/manage\?claim=(\d+)/)[1];
 const publicPath = '/listings/' + id;
+const cafe = { ...details, kind: 'business', start_0: '08:00', end_0: '16:00', url: 'https://example.org/cafe' };
+const badWebsite = await post(prefix + id + '/edit', admin, { ...cafe, url: 'javascript:void(0)' });
+const retryHtml = await badWebsite.text();
+assert.ok(retryHtml.includes('Changes were not saved') && retryHtml.includes('value="16:00"'));
+assert.ok((await home(publicPath)).includes('https://example.org/club'));
+await action(id + '/edit', admin, cafe);
+const saved = await get(panel + '&edit=' + id, admin);
+assert.ok(saved.includes('value="16:00"') && saved.includes('value="https://example.org/cafe"'));
+for (const view of [await home(), await home(publicPath)]) {
+  assert.ok(view.includes('Monday · 08:00–16:00') && view.includes('href="https://example.org/cafe"'));
+}
+await action(id + '/edit', admin, details);
 assert.ok(first.includes('href="' + publicPath + '"'));
 const groupPage = await home(publicPath);
 await home(publicPath, '', null, 404, 'tideswell');
@@ -224,6 +236,11 @@ await home('/submit', '', { ...hours, title: 'Blocked' }, 403);
 await action(id + '/archive', admin, {}, false);
 await action(third + '/request-claim', match, {}, false);
 await change(site, { action: 'resume' }, true);
+const suggestion = { ...hours, kind: 'group', title: 'Shared library', unclaimed: 'yes' };
+assert.ok((await home('/submit', admin, { ...suggestion, end_0: '' })).includes('value="yes" checked'));
+await home('/submit', admin, suggestion);
+assert.match(await home(), /Shared library[\s\S]*?Unclaimed · <a href="\/manage\?claim=/);
+assert.equal(d1('--command', "SELECT count(*) AS n FROM listings l JOIN villages v ON l.village_id=v.id WHERE v.slug='smokeorg' AND l.title='Shared library' AND l.owner_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM listing_owners o WHERE o.listing_id=l.id)")[0].n, 1);
 assert.ok((await home()).includes('New name'));
 assert.ok((await get('/sitemap.xml')).includes('smokeorg.'));
 assert.equal(d1('--command', "SELECT count(*) AS n FROM governance_events WHERE village_slug='smokeorg' AND action='village_registry_changed'")[0].n, 3);
