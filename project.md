@@ -16,12 +16,20 @@
 4. In another terminal run `npm run smoke:directory`, `npm run smoke:village` and `npm run smoke:organisations` sequentially for these features. Suites reset fixtures. Never run them against remote state. GitHub Actions runs the full suite on PRs to UAT.
 5. [Cloudflare UAT](https://village-hub.askewholdings.workers.dev/) supports path routes only. Use local village hosts for subdomain checks. UAT displays sign-in links to anyone, so use synthetic data only. No production credentials are needed to contribute.
 
-### Where to work next
+### Next releases
+
+Track delivery in the [v0.9.0 and v0.10.0 checklist](./docs/ROADMAP.md). Both releases are planned. The phase dashboard below records shipped work and longer-term ideas.
+
+| Milestone | Priorities |
+|---|---|
+| v0.9.0 | Fix listing edits and claim status first. Improve sign-in, browsing, profiles, social links and homepage performance. Shorten contributor docs and add community files. |
+| v0.10.0 | Complete the documentation audit, domain email switch, monitoring, CI reporting, automated deployments and launch rehearsal. |
+| v1.0.0 | Obtain final sign-off, announce Tideswell and invite more villages. |
 
 - **First contribution** — add a village listing filter in `src/worker/routes/village.js` with bound queries in `src/worker/lib/db.js`. Test signed-out access and village isolation. The directory uses `public/styles.css` and villages also use `public/village.css`.
 - **Owner workflows** — `/manage` → Manage listings → select village → Add a business or group publishes an unclaimed listing. A signed-in suggestion through `/submit` assigns the submitter ownership. The village settings accept a Facebook group or page URL. Keep contact emails private.
 - **Before formal launch** — verify shared sign-in and logout across both live hosts, review real content, confirm privacy and ICO decisions, and record monitoring and backup ownership. Follow [the release runbook](./docs/DEPLOYMENT.md) and [preproduction plan](./docs/PREPROD_PLAN.md). Never seed production with local fixtures.
-- Update this handover, affected checkboxes and the Decision Log in the same PR as each milestone. Keep UAT-only work distinct from released features.
+- Update this handover, release checklist, affected phase checkboxes and Decision Log with each milestone. Keep UAT-only work distinct from released features.
 
 ---
 

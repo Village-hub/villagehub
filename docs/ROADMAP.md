@@ -1,0 +1,45 @@
+# Village Hub release checklist
+
+[Project dashboard](../project.md) · [Contributing](../CONTRIBUTING.md) · [Release runbook](DEPLOYMENT.md)
+
+Use one focused PR per task. Link the PR and record test evidence when ticking an item. Use disposable data for reproductions. The reports below describe what was observed on v0.8.0. Their causes still need investigation.
+
+## v0.9.0 — Reliable listings and easier browsing
+
+### Fix the Tideswell reports first
+
+- [ ] **Opening hours.** Reproduce The Lounge edit as both a village manager and a listing owner. Trace submitted values through validation, storage, moderation and rendering. Reload the editor and signed-out profile. Confirm approved changes persist, pending edits are explained and the open-now indicator follows UK time.
+- [ ] **Website links.** Compare The Lounge (business) with Library of Things (group). Test adding, editing and clearing a website on both types. Check the saved URL and the public link destination after reload. Explain rejected URLs and preserve other form fields.
+- [ ] **Unclaimed listings.** Investigate why Library of Things lacks the expected unclaimed label. Compare owner-created listings with signed-in suggestions. Check the primary owner and co-owner records before proposing a correction. Show the label and claim action when no owner exists. Preserve last-owner protections and keep claim contacts private.
+- [ ] **Return after sign-in.** A visitor signing in from the directory returns to the homepage. Someone signing in from a village returns to that village. Preserve explicit claim and management journeys. Test emailed links, shared sessions, logout and safe fallback for invalid or external destinations.
+
+### Make the village directory useful at scale
+
+- [ ] **Compact directory.** Group listings by category and provide search and business/group filters. Show only name, category, short summary and relevant status on cards. Link to full details. Check uncategorised entries, empty results and a busy village on mobile. Exclude pending, archived and other villages’ records.
+- [ ] **Business and group pages.** Match the village design. Put full descriptions, hours or meeting times, public contact links, website, events and claim actions on detail pages. Check both listing types and standalone group pages without signing in.
+- [ ] **Social links.** Add a Facebook icon with accessible text to the village group link. Let owners save, change and remove Instagram links for villages, businesses and groups. Validate hosts on input and display. Omit empty links and avoid third-party embeds.
+- [ ] **Homepage discovery.** On a small monitor, make the village directory or a clear jump link visible before scrolling. Submit search by keyboard or button and land on the results or empty state below the sticky header. Check without JavaScript.
+- [ ] **Hero image.** Compress the 1,278,222-byte village illustration. Compare transferred bytes and visual quality on phone and desktop. Check both homepage and village banner for cropping and layout shifts.
+- [ ] **Management and customisation.** Separate personal settings from village administration. Make adding an unclaimed business easy to find. Add village descriptions, welcome text and local resources. Check navigation, keyboard access and touch layouts across public pages and management.
+- [ ] **Images.** Assess storage cost and privacy before enabling logos, village photos or event uploads. Prototype resizing and server-side validation behind a storage adapter. Keep the £0 monthly target.
+
+### Make contributing easier
+
+- [ ] **Shorten the entry points.** Keep setup and first steps in the README. Replace duplicated role and smoke-test prose with links to a single role table and testing guide. Keep the project dashboard brief, move the Decision Log to a separate file and repair inbound links.
+- [ ] **Community files.** Add SECURITY.md with a working private reporting route, a code of conduct with a reporting contact, bug and feature issue templates, and a PR template covering tests, privacy, migrations and documentation. Check the forms from a contributor’s perspective.
+
+## v0.10.0 — Operations and launch readiness
+
+### Deployment and diagnostics
+
+- [ ] **Report all test failures before deployment automation.** Remove the first-failure break in the CI smoke loop. Continue independent cases within suites, preserve sequential fixture isolation and identify dependent checks skipped after setup failures. Summarise every failure and exit unsuccessfully if any failed. Demonstrate two failures and a later passing test. Redact tokens and personal data from diagnostics.
+- [ ] **Cloudflare observability.** Enable and verify Worker logs and metrics separately in UAT and production. Track errors, latency, database and mail failures. Test alert delivery and document triage, retention and cost limits. Exclude magic links, cookies, personal addresses and request bodies.
+- [ ] **GitHub to UAT.** Run tests on PRs targeting the permanent `uat` branch. After merge, automatically deploy the tested revision to the UAT Worker and check health and a database-backed page. Keep deployment secrets away from untrusted PR code.
+- [ ] **GitHub to production.** Test promotion PRs into `main`. After UAT sign-off, merge and explicit production approval, automatically deploy the approved main commit using protected production credentials. Verify account, D1, backup, migrations, both hosts and public listings. Record the revision, tag and release notes. Rehearse rollback and prove failed checks block deployment.
+
+### Support and launch checks
+
+- [ ] **Domain contact.** The domain exists. Choose a monitored `@villagehub.uk` mailbox or forwarding address and verify inbound delivery and replies before replacing `villagehub@proton.me` in contact settings, fallbacks, privacy notice, footer, tests and docs. Keep the transactional sender separate.
+- [ ] **Ownership and notifications.** Improve invitations, handover and claim decisions. Notify the right owners of submissions, approvals and claims. Test duplicate delivery, failure handling and contact privacy.
+- [ ] **Documentation audit.** Review every tracked guide, including README, project plan, CONTRIBUTING, community files, examples, deployment, preproduction and exit plans. Reconcile commands, permissions, branch rules and automation with current code. Have a new contributor follow the instructions from a clean checkout and check links.
+- [ ] **Launch rehearsal.** Check SEO and social previews, accessibility, performance, security, feed author email exposure, privacy and ICO decisions. Restore a backup in scratch storage. Verify real sign-in, logout across hosts, moderation and recovery. Record remaining risks and operator ownership before v1.0.0 sign-off.
