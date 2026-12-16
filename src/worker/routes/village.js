@@ -9,7 +9,7 @@
  * lib/village.js.
  */
 import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
-import { getFirst, getAll, run, suggestListing, publicListing, publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent } from '../lib/db.js';
+import { getFirst, getAll, run, suggestListing, publicListing, publicPosts, publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, upsertUser } from '../lib/auth.js';
 import { canModerateVillage } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
@@ -102,11 +102,7 @@ async function renderVillagePage(village, env, url, email) {
     [village.id],
   );
   const calendar = await villageCalendar(env, village.id, url.searchParams.get('month'));
-  const recentPosts = await getAll(
-    env,
-    `SELECT * FROM posts WHERE village_id = ? ORDER BY featured DESC, created_at DESC LIMIT 20`,
-    [village.id],
-  );
+  const recentPosts = await publicPosts(env, village.id, 20);
   // Phase 5: group pages for this village (public /groups/<slug> routes) + viewer's moderation rights.
   const groups = await getAll(
     env,
@@ -173,7 +169,7 @@ async function renderVillagePage(village, env, url, email) {
       <h2>Village feed</h2>
       ${recentPosts.map(p => `
       <article style="border-bottom:1px solid #e3ddcf;padding:.75rem 0">
-        <div class="muted">${p.featured ? '📌 ' : ''}${escapeHtml(p.author_email || 'Anonymous')} · ${formatEventWhen(p.created_at)}</div>
+        <div class="muted">${p.featured ? '📌 Pinned · ' : ''}${formatEventWhen(p.created_at)}</div>
         <p style="margin:.25rem 0;white-space:pre-wrap">${escapeHtml(p.body)}</p>
       </article>`).join('\n      ')}
     </section>` : ''}
@@ -519,11 +515,7 @@ async function getManagedEvent(env, villageId, id) {
 
 /** GET /feed — RSS 2.0 of recent feed posts for this village (reader subscription). */
 async function handleFeedRss(env, village, url) {
-  const posts = await getAll(
-    env,
-    `SELECT * FROM posts WHERE village_id = ? ORDER BY featured DESC, created_at DESC LIMIT 30`,
-    [village.id],
-  );
+  const posts = await publicPosts(env, village.id, 30);
   const base = `${url.protocol}//${url.host}`; // absolute self-referencing URLs — feeds are read cross-origin
   const items = posts.map((p) => ({
     title: p.featured ? '📌 Village post (pinned)' : 'Village post',
@@ -710,6 +702,7 @@ async function handleFeedPost(request, env, village, url) {
 function renderPostForm(village, url, error) {
   const body = `
     <h1>Post to the ${escapeHtml(village.name)} feed</h1>
+    <p>Anyone can read this post on the village page and in RSS. Only include contact details you have permission to share.</p>
     ${error ? `<div class="banner err" role="alert">${escapeHtml(error)}</div>` : ''}
     <div class="card">
       <form method="post" action="/post">

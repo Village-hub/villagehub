@@ -516,7 +516,7 @@ export async function handleAdminAction(request, env) {
     // village.js's "Posted!"/"Thank you!" pages. The cleared-cookie header still rides along.
     const body = `
       <h1>Account deleted</h1>
-      <div class="banner ok">Your account has been permanently erased — your identity, memberships and listing ownership are gone. Content you created stays visible under your email as an attribution record.</div>
+      <div class="banner ok">Your account has been permanently erased — your identity, memberships and listing ownership are gone. Published content remains public. Internal attribution and moderation records can retain your email.</div>
       <p><a href="/">← Back to the start page</a></p>`;
     return new Response(layout({ title: 'Account deleted', body }), {
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Set-Cookie': clearedSessionCookie(SESSION_COOKIE, secure, domain) },
