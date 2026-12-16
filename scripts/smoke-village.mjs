@@ -131,6 +131,10 @@ async function freshTokens(sinceLen) {
   const landing = await fetch(BASE + '/?q=tideswell');
   check('directory search keeps sign-in visible', (await landing.text()).includes('href="/manage">Sign in</a>'));
   check('village page links to events + submit', html.includes('/events') && html.includes('/submit'));
+  check('public village calendar shows today', html.includes('id="calendar"') && html.includes('aria-current="date"'));
+  const december = await (await vfetch('/?month=2026-12')).text();
+  check('village calendar navigates across years', december.includes('?month=2027-01#calendar') && december.includes('/events?month=2026-12'));
+  check('invalid month falls back to today', (await (await vfetch('/?month=oops')).text()).includes('aria-current="date"'));
   // Regression: a non-standard Content-Type (e.g. application/html) makes browsers
   // DOWNLOAD the page instead of rendering it — curl/body checks alone won't catch that.
   check('HTML pages served as text/html (browsers render, not download)', (res.headers['content-type'] || '').startsWith('text/html'));
@@ -190,7 +194,12 @@ check('unreadable submission gives a friendly 400', malformed.status === 400 && 
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const m = await vfetch(`/events?month=${key}`);
     const mh = await m.text();
-    if (mh.includes('Litter pick') || mh.includes('Coffee morning')) { foundEvent = true; break; }
+    if (mh.includes('Litter pick') || mh.includes('Coffee morning')) {
+      const inline = await (await vfetch('/?month=' + key)).text();
+      check('village calendar links event dates to the agenda', /href="#day-\d+"/.test(inline) && /href="\/events\/\d+"/.test(inline));
+      foundEvent = true;
+      break;
+    }
   }
   check('seeded events appear in the calendar', foundEvent);
 

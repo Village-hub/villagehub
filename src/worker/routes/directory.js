@@ -24,9 +24,9 @@ function likePattern(term) {
 }
 
 /** Absolute URL for a village's subdomain, honouring the local-dev *.localhost convention. */
-function villageHref(slug, hostname, env) {
+function villageHref(slug, { hostname, port, protocol }, env) {
   if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost')) {
-    return `http://${slug}.localhost`; // browsers resolve every *.localhost to loopback natively
+    return `${protocol}//${slug}.localhost${port ? ':' + port : ''}`;
   }
   return `https://${slug}.${villageDomain(env)}`;
 }
@@ -65,7 +65,7 @@ export async function handleDirectory(request, env) {
   // count line stays close after each href (smoke-directory scans a 300-char window).
   const cards = villages.map((v) => `
           <article class="card village-card">
-            <h3><a href="${villageHref(v.slug, url.hostname, env)}">${escapeHtml(v.name)}</a></h3>
+            <h3><a href="${villageHref(v.slug, url, env)}">${escapeHtml(v.name)}</a></h3>
             <p class="slug">${escapeHtml(v.slug)}.${escapeHtml(domain)}</p>
             <p>${Number(v.listing_count)} published ${Number(v.listing_count) === 1 ? 'listing' : 'listings'}${v.facebook_url && isFacebookUrl(v.facebook_url) ? ` · <a href="${escapeHtml(v.facebook_url)}" rel="noopener">Find us on Facebook</a>` : ''}</p>
           </article>`).join('');
@@ -73,7 +73,7 @@ export async function handleDirectory(request, env) {
   const ctaCard = `
           <article class="card village-card cta-card">
             <h3>Your village here</h3>
-            <p>Every village that signs up gets its own subdomain — <span class="slug">yourvillage.${escapeHtml(domain)}</span> — with a self-serve management section for listings.</p>
+            <p>Give your community a home for local listings and events.</p>
             <a class="btn btn-green" href="/request-village">Request your village</a>
           </article>`;
 

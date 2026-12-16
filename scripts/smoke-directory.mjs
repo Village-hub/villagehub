@@ -121,10 +121,10 @@ function vfetch(pathname, { host = 'smokedir.localhost' } = {}) {
 }
 
 /** Count directory cards linking to a village's local-dev subdomain (one per card). */
-const countCards = (html, slug) => (html.match(new RegExp(`href="http://${slug}\\.localhost"`, 'g')) || []).length;
+const countCards = (html, slug) => (html.match(new RegExp(`href="http://${slug}\\.localhost:${PORT}"`, 'g')) || []).length;
 /** Extract the published-listing count from one village's own card (scoped by its href). */
 const countFor = (html, slug) => {
-  const m = html.match(new RegExp(`href="http://${slug}\\.localhost"[\\s\\S]{0,300}?>(\\d+) published listing`));
+  const m = html.match(new RegExp(`href="http://${slug}\\.localhost:${PORT}"[\\s\\S]{0,300}?>(\\d+) published listing`));
   return m ? Number(m[1]) : -1;
 };
 const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)).text();
@@ -197,7 +197,7 @@ const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)
   const html = await fetch(`${BASE}/`).then((r) => r.text());
   check('village card links its Facebook page when set', html.includes('<a href="https://www.facebook.com/smoketownpage"'));
   // Negative branch: smokedir has none — no empty/placeholder link may render on its card.
-  const dirCard = (html.match(new RegExp(`href="http://smokedir\\.localhost"[\\s\\S]{0,400}?</article>`)) || [''])[0];
+  const dirCard = (html.match(new RegExp(`href="http://smokedir\\.localhost:${PORT}"[\\s\\S]{0,400}?</article>`)) || [''])[0];
   check('village card shows no Facebook link when unset', !dirCard.includes('facebook.com'));
 
   // Defence-in-depth: a bad stored value must never navigate — render points re-check with isFacebookUrl().
