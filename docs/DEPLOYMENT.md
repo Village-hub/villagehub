@@ -135,6 +135,8 @@ npm run db:export:remote   # → exports/remote-dump.sql (schema + data, plain S
 
 ### v0.7.0 launch hardening candidate
 
+For candidates with village Instagram links, apply `0013_village_instagram.sql` to the target database before deploying the Worker. Verify existing villages still load with the field blank. In UAT, save and clear a test profile URL as a village owner and check the signed-out page after each change. A Worker rollback can leave this additive column in place.
+
 Record the commit, CI run, UAT deployment ID, migration state, tester and date for this candidate. Earlier sign-offs apply only to their own releases.
 
 - [ ] Run the complete CI workflow on the integrated UAT commit. Check `/api/health` for version 0.7.0 and load a database-backed directory page.

@@ -11,6 +11,11 @@ export function getDb(env) {
   return env.DB;
 }
 
+export function saveVillageSettings(env, id, level, facebook, instagram) {
+  return run(env, `UPDATE villages SET moderation_level = ?, facebook_url = ?,
+    instagram_url = COALESCE(?, instagram_url) WHERE id = ?`, [level, facebook, instagram, id]);
+}
+
 export function publicListing(env, villageId, id) {
   return getFirst(env, `SELECT id, title, description, url, kind, profile_json
     FROM listings WHERE village_id = ? AND id = ?

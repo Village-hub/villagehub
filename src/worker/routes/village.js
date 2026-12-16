@@ -13,7 +13,7 @@ import { getFirst, getAll, run, suggestListing, publicListing, publicEvent, upco
 import { verifySession, parseCookies, SESSION_COOKIE, upsertUser } from '../lib/auth.js';
 import { canModerateVillage } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
-import { isHttpUrl, isFacebookUrl } from '../lib/validate.js';
+import { isHttpUrl, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
 import { buildEventIcs, buildCalendarIcs } from '../lib/ics.js';
 import { buildRssFeed, toRfc822 } from '../lib/rss.js';
@@ -137,7 +137,8 @@ async function renderVillagePage(village, env, url, email) {
     <section class="village-banner"><div class="wrap">
       <div><h1>${escapeHtml(village.name)}</h1>
         <nav aria-label="Village"><a class="btn btn-honey" href="/submit">Suggest a listing</a>
-        ${facebook ? `<a href="${escapeHtml(facebook)}" rel="noopener">${facebook.includes('/groups/') ? 'Village Facebook group' : 'Find us on Facebook'} ↗</a>` : ''}
+        ${facebook ? `<a href="${escapeHtml(facebook)}" rel="noopener"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M14 22v-9h3l.5-3H14V8c0-1 .3-2 2-2h2V2.5C17.4 2.3 16 2 14.5 2 11.6 2 10 4 10 7v3H7v3h3v9z"/></svg> ${facebook.includes('/groups/') ? 'Village Facebook group' : 'Find us on Facebook'} ↗</a>` : ''}
+        ${isInstagramUrl(village.instagram_url) ? `<a href="${escapeHtml(village.instagram_url)}" rel="noopener">Instagram ↗</a>` : ''}
         </nav>
       </div>
       <img src="/img/hero-village.webp" alt="" width="1493" height="640">

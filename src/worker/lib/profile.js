@@ -1,6 +1,6 @@
 import { ukParts } from './dates.js';
 import { escapeHtml as esc } from './html.js';
-import { isHttpUrl } from './validate.js';
+import { isHttpUrl, isInstagramUrl } from './validate.js';
 
 const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -37,11 +37,13 @@ export function parseProfile(form) {
     }
     links.push({ label, url });
   }
-  return { json: JSON.stringify({ hours, links }) };
+  const instagram = read('instagram_url');
+  if (instagram && !isInstagramUrl(instagram)) return { error: 'Use an Instagram profile URL like https://www.instagram.com/yourname/' };
+  return { json: JSON.stringify({ hours, links, instagram }) };
 }
 
 export function profileFields(json, form) {
-  const { hours, links } = json ? JSON.parse(json) : { hours: {}, links: [] };
+  const { hours, links, instagram } = json ? JSON.parse(json) : { hours: {}, links: [] };
   if (form) {
     const read = key => String(form.get(key) || '').slice(0, 500);
     days.forEach((_, i) => {
@@ -68,6 +70,9 @@ export function profileFields(json, form) {
       </div></fieldset>`;
     }).join('')}
     </fieldset>
+    <label>Instagram profile URL (optional)
+      <input type="url" name="instagram_url" maxlength="500" value="${esc((form ? form.get('instagram_url') : instagram) || '')}" placeholder="https://www.instagram.com/yourname/">
+    </label>
     <details class="profile"${links.length ? ' open' : ''}><summary>Additional links (${links.length}/5)</summary>
     <p>Clear both fields to remove a link.</p>
     ${linkSlots.map(i => `<div class="slots">
@@ -78,7 +83,7 @@ export function profileFields(json, form) {
 
 export function publicProfile(listing, now = Date.now()) {
   if (!listing.profile_json) return '';
-  const { hours, links } = JSON.parse(listing.profile_json);
+  const { hours, links, instagram } = JSON.parse(listing.profile_json);
   const parts = ukParts(now);
   const today = hours[days.findIndex(day => day.startsWith(parts.weekday))];
   const local = [parts.hour, parts.minute].map(n => String(n).padStart(2, '0')).join(':');
@@ -93,5 +98,6 @@ export function publicProfile(listing, now = Date.now()) {
   });
   return `<details class="schedule"><summary>${group ? 'Meeting times' : 'Opening hours'}${badge ? ' · <strong>' + badge + '</strong>' : ''}</summary>
     <ul>${rows.join('')}</ul><small>All times are UK local time.</small></details>
+    ${isInstagramUrl(instagram) ? `<p><a href="${esc(instagram)}" rel="noopener">Instagram ↗</a></p>` : ''}
     ${links.filter(l => isHttpUrl(l.url)).map(l => `<a href="${esc(l.url)}" rel="noopener">${esc(l.label)}</a>`).join(' · ')}`;
 }
