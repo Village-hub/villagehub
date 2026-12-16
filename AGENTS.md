@@ -18,7 +18,7 @@
 ## Handover · 16 December 2026
 
 - Village Hub is an AGPL community directory. Tideswell is the first village. Prioritise a safe public launch before expanding Phase 8.
-- Production is v0.8.0 (#61, schema 0012). UAT at b4e627b includes #63-71 and schema 0013. Apply 0014 before deploying the #72 welcome editor. Keep `uat` permanent and protected against deletion, including after promotion. Reserve `v1.0.0` for public launch.
+- Production v0.9.0 (#75, main db24d15) matches signed-off UAT c170426. Both use schema 0014. The image experiment remains local only. Keep `uat` permanent and protected against deletion, including after promotion. Reserve `v1.0.0` for public launch.
 - Read the dashboard in `project.md`, relevant phase in `docs/PHASES.md` and latest decisions in `docs/DECISIONS.md`, Tracks B/C in `docs/PREPROD_PLAN.md` and the matching section of `docs/DEPLOYMENT.md`. Some checkboxes, migration numbers and suite counts predate #41. Check current code, tags, migrations and CI before planning. Update the dashboard when completing a phase item.
 - Already implemented through migration `0010` are directory search, village pages, listings and moderation, onboarding, roles, account deletion, group pages, posts, events, RSS/ICS, abuse controls, governance audit, privacy and discovery routes. Facebook settings and host validation already shipped.
 
@@ -38,7 +38,7 @@
 - Under `src/worker/`, pair `routes/manage.js` (forms) with `routes/admin.js` (POST and redirect). Check permissions server-side via `lib/roles.js` and scope writes by village. Editors manage content. Village or Site Owners govern claims. Keep `lib/governance.js` audit events consistent with mutations.
 - Maintain `listings.owner_user_id` as a member of `listing_owners` or NULL only for an empty set. Preserve last-owner guards and explicit atomic account erasure. Keep magic-link GET preview and POST consumption separate, and validate signed sessions against the live user ID.
 - Use `lib/validate.js` for HTTP(S) and Facebook URLs at write and render time. Reuse the shared email and village slug checks there. Keep hostname and cookie rules in `lib/village.js`, UTC storage and Europe/London display in `lib/dates.js`. Keep both ICS outputs within 75 UTF-8 bytes per line.
-- Use bound parameters through `lib/db.js`. Existing routes also contain SQL strings. Keep new SQL in the adapter. Use additive, numbered SQLite migrations (`0014` reserved for village content, check the latest files before numbering). `schema.sql` is a summary. Follow `EXIT_PLAN.md` for portability, including `lib/mail.js`, and record any Cloudflare lock-in there and in the Decision Log.
+- Use bound parameters through `lib/db.js`. Existing routes also contain SQL strings. Keep new SQL in the adapter. Use additive, numbered SQLite migrations (check the latest files before numbering, 0014 added village content). `schema.sql` is a summary. Follow `EXIT_PLAN.md` for portability, including `lib/mail.js`, and record any Cloudflare lock-in there and in the Decision Log.
 
 ## Local verification
 

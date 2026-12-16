@@ -6,12 +6,12 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ## v0.9.0 — Reliable listings and easier browsing
 
-### UAT status
+### Release evidence
 
-- #68-71 merged at `b4e627b` and deployed to Cloudflare UAT with migration `0013` (deployment 673e1d5b-96b1-4e22-b138-d32848846586). Health and the database-backed homepage passed. Production remains on v0.8.0.
+- [v0.9.0](https://github.com/Village-hub/villagehub/releases/tag/v0.9.0) shipped through #75. [CI passed](https://github.com/Village-hub/villagehub/actions/runs/49888168812) on signed-off UAT `c170426`. Main `db24d15` has the same tree. Production backup restored to scratch SQLite before migrations 0013 and 0014. Both hosts reported 0.9.0. Search, public listings, events, sign-in page and privacy returned HTTP 200.
 - #68 local browser check with #72 at 360 and 1280 pixels used 36 extra listings, cleared filters, keyboard search and a signed-out business profile. #69 passed owner settings and profile checks. #70 validated local documentation links and test commands. #71 passed roles, organisations, onboarding and account deletion.
 - #72 adds optional village content and requires migration `0014`. Local fresh setup, upgrade, restore and public content checks passed. #73 is a local image experiment with no public upload endpoint.
-- Before sign-off, deploy the reviewed combined candidate, verify version and database reads, and exercise owner edits, mobile management and sign-in on village hosts. Record the exact tested commit. Keep unverified items open.
+- Keep unverified checks open. Live email delivery, cross-host session and logout were not repeated during this deployment.
 
 ### Fix the Tideswell reports first
 
@@ -40,6 +40,8 @@ Merged into UAT at `29b633b`: #64 community files, #65 listing feedback and opti
 ## v0.10.0 — Operations and launch readiness
 
 ### Deployment and diagnostics
+
+Draft #76 tests sequential reporting, setup skips and the promotion source check. Draft #77 removes raw exception details and remote console delivery. Review and test these before enabling telemetry. Neither change is deployed.
 
 - [ ] **Report all test failures before deployment automation.** Remove the first-failure break in the CI smoke loop. Continue independent cases within suites, preserve sequential fixture isolation and identify dependent checks skipped after setup failures. Summarise every failure and exit unsuccessfully if any failed. Demonstrate two failures and a later passing test. Redact tokens and personal data from diagnostics.
 - [ ] **Cloudflare observability.** Enable and verify Worker logs and metrics separately in UAT and production. Track errors, latency, database and mail failures. Test alert delivery and document triage, retention and cost limits. Exclude magic links, cookies, personal addresses and request bodies.
