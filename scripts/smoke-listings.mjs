@@ -348,10 +348,10 @@ let idB = null;
   // Positive control: a valid absolute https link is accepted, stored and rendered as a real href.
   const goodTitle = `Smoke good-scheme ${Date.now()}`;
   await submitListing(goodTitle, null, 'https://example.org/smoke');
-  const goodRows = d1(`SELECT l.url AS url FROM listings l JOIN villages v ON v.id=l.village_id WHERE v.slug='smokemod' AND l.title='${goodTitle}'`);
+  const goodRows = d1(`SELECT l.id, l.url AS url FROM listings l JOIN villages v ON v.id=l.village_id WHERE v.slug='smokemod' AND l.title='${goodTitle}'`);
   check('valid https listing URL is stored', goodRows.length === 1 && goodRows[0].url === 'https://example.org/smoke');
-  const homeHtml = await (await vfetch('/')).text();
-  check('valid https listing URL renders as a clickable href', homeHtml.includes('href="https://example.org/smoke"'));
+  const details = await (await vfetch('/listings/' + goodRows[0].id)).text();
+  check('valid https listing URL renders as a clickable href', details.includes('href="https://example.org/smoke"'));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

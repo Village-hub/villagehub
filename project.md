@@ -18,7 +18,7 @@
 
 ### Next releases
 
-Track delivery in the [v0.9.0 and v0.10.0 checklist](./docs/ROADMAP.md). Both releases are planned. The phase dashboard below records shipped work and longer-term ideas.
+Track delivery in the [v0.9.0 and v0.10.0 checklist](./docs/ROADMAP.md). v0.9.0 is in development. PRs #64–#67 merged into `uat` at `29b633b` with contributor templates, listing form feedback, sign-in destinations and homepage search and artwork improvements. The next directory changes move schedules and websites onto public profiles and add search and filters to village pages. Production remains on v0.8.0.
 
 | Milestone | Priorities |
 |---|---|

@@ -12,7 +12,7 @@ export function getDb(env) {
 }
 
 export function publicListing(env, villageId, id) {
-  return getFirst(env, `SELECT id, title, description, url, kind, profile_json
+  return getFirst(env, `SELECT id, title, description, url, kind, profile_json, owner_user_id
     FROM listings WHERE village_id = ? AND id = ?
       AND status = 'published' AND archived_at IS NULL`, [villageId, id]);
 }
