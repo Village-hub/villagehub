@@ -56,6 +56,11 @@ summary { cursor:pointer; }
 .suggestion > :is(input,select), input[type=datetime-local] {
   width:100%; padding:.6rem; border:1px solid #85917d; border-radius:6px; background:white; font:inherit;
 }
+.manage-nav { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; border-block:1px solid #e3ddcf; padding:.75rem 0; }
+.manage-nav button { margin:0; }
+.manage-nav a, .quick-add { display:inline-flex; align-items:center; min-height:44px; font-weight:600; text-underline-offset:.2em; }
+.quick-add { padding:.25rem .8rem; border-radius:8px; background:#fbe6bf; }
+#my-account, #village-admin, #site-admin { scroll-margin-top:1rem; }
 .month-nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; margin:1rem 0; }
 .agenda { display:none; }
 @media(max-width: 640px) {

@@ -211,8 +211,10 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     <p class="muted">Approved claims appear under Your listings. Closed requests disappear from this list.</p>
   </section>` : '';
   const listingAdmin = queues.length ? `<section class="card"><h2>Manage listings</h2>
-    <p>Select a village to add or edit listings, review suggestions and handle ownership requests.</p>
-    ${queues.map(v => `<p><a href="/manage?listings=${encodeURIComponent(v.slug)}">${escapeHtml(v.name)}</a> · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'}</p>`).join('')}
+    <p>Select a village to edit listings, review suggestions and handle ownership requests. New listings you add here are public and unclaimed.</p>
+    ${queues.map(v => `<div class="listing-row"><a href="/manage?listings=${encodeURIComponent(v.slug)}">${escapeHtml(v.name)}</a> · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'}
+      <p><a class="quick-add" href="/manage?listings=${encodeURIComponent(v.slug)}&amp;edit=new">Add an unclaimed business or group<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
+    </div>`).join('')}
   </section>` : '';
   const adminCard = admin ? renderAdminCard(admin, notice) + registry(admin.villages) : '';
   const ownerCards = owned
@@ -224,11 +226,20 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     <h1>Manage</h1>
     <p class="muted">Signed in as <strong>${escapeHtml(email)}</strong></p>
     ${notice ? `<div class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
-    <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
+    <nav class="manage-nav" aria-label="Manage sections">
+      ${listingAdmin || ownerCards ? '<a href="#village-admin">Village administration</a>' : ''}
+      ${adminCard ? '<a href="#site-admin">Site administration</a>' : ''}
+      <a href="#my-account">My account</a>
+      <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
+    </nav>
+    ${listingAdmin || ownerCards ? `<section id="village-admin" tabindex="-1" aria-label="Village administration">${listingAdmin}${ownerCards}</section>` : ''}
+    ${adminCard ? `<section id="site-admin" tabindex="-1" aria-label="Site administration">${adminCard}</section>` : ''}
+    <section id="my-account" tabindex="-1" aria-label="My account">
+    <h2>My account</h2>
     <div class="card">
       <h2 style="margin-top:0">Your villages</h2>
       ${villageLinks}
-    </div>${pendingClaims}${listingCards}${listingAdmin}${renderOnboardingCard(roleIntent)}${ownerCards}${adminCard}${dangerCard}`;
+    </div>${pendingClaims}${listingCards}${renderOnboardingCard(roleIntent)}${dangerCard}</section>`;
   return htmlPage('Manage', body);
 }
 
