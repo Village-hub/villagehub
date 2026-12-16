@@ -37,7 +37,9 @@ Merged into UAT at `29b633b`: #64 community files, #65 listing feedback and opti
 - [x] **Shorten the entry points.** Keep setup and first steps in the README. Replace duplicated role and smoke-test prose with links to a single role table and testing guide. Keep the project dashboard brief, move the Decision Log to a separate file and repair inbound links.
 - [ ] **Community files.** Add SECURITY.md with a working private reporting route, a code of conduct with a reporting contact, bug and feature issue templates, and a PR template covering tests, privacy, migrations and documentation. Check the forms from a contributor’s perspective.
 
-## v0.10.0 — Operations and launch readiness
+## v0.10.0 — Operations and beta readiness
+
+Use the [Tideswell beta guide](BETA.md) after v0.10.0 ships. This release prepares for feedback. The formal launch remains deferred.
 
 ### Deployment and diagnostics
 
@@ -48,9 +50,23 @@ Draft #76 tests sequential reporting, setup skips and the promotion source check
 - [ ] **GitHub to UAT.** Run tests on PRs targeting the permanent `uat` branch. After merge, automatically deploy the tested revision to the UAT Worker and check health and a database-backed page. Keep deployment secrets away from untrusted PR code.
 - [ ] **GitHub to production.** Test promotion PRs into `main`. After UAT sign-off, merge and explicit production approval, automatically deploy the approved main commit using protected production credentials. Verify account, D1, backup, migrations, both hosts and public listings. Record the revision, tag and release notes. Rehearse rollback and prove failed checks block deployment.
 
-### Support and launch checks
+### Support and beta checks
 
 - [ ] **Domain contact.** The domain exists. Choose a monitored `@villagehub.uk` mailbox or forwarding address and verify inbound delivery and replies before replacing `villagehub@proton.me` in contact settings, fallbacks, privacy notice, footer, tests and docs. Keep the transactional sender separate.
 - [ ] **Ownership and notifications.** Improve invitations, handover and claim decisions. Notify the right owners of submissions, approvals and claims. Test duplicate delivery, failure handling and contact privacy.
 - [ ] **Documentation audit.** Review every tracked guide, including README, project plan, CONTRIBUTING, community files, examples, deployment, preproduction and exit plans. Reconcile commands, permissions, branch rules and automation with current code. Have a new contributor follow the instructions from a clean checkout and check links.
-- [ ] **Launch rehearsal.** Check SEO and social previews, accessibility, performance, security, feed author email exposure, privacy and ICO decisions. Restore a backup in scratch storage. Verify real sign-in, logout across hosts, moderation and recovery. Record remaining risks and operator ownership before v1.0.0 sign-off.
+- [ ] **Beta rehearsal.** Check SEO and social previews, accessibility, performance, security, feed author email exposure, privacy and ICO decisions. Restore a backup in scratch storage. Verify real sign-in, logout across hosts, moderation and recovery. Record risks and who handles feedback.
+
+## After v0.10.0 — Tideswell beta
+
+- [ ] Add accurate, unclaimed local business listings and verify their public pages on mobile and desktop.
+- [ ] Invite friends to try discovery, sign-in and suggestions. Collect feedback privately and record anonymised issues.
+
+## v0.11.0 and later 0.x releases — Active beta
+
+- [ ] Prioritise feedback, ship improvements through UAT and ask participants to retest. Repeat as needed.
+- [ ] Review outstanding issues, listing accuracy, support and recovery with the maintainer.
+
+## v1.0.0 — Deferred until after beta
+
+- [ ] Record the beta outcome and resolve launch blockers. Obtain separate launch approval before tagging v1.0.0 or making a public announcement.

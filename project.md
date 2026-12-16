@@ -21,8 +21,10 @@ Follow the [release checklist](docs/ROADMAP.md). v0.10.0 work starts with CI rep
 | Milestone | Priorities |
 |---|---|
 | v0.9.0 | Released. Village search and filters, public profiles, welcome text and resources, social links, owner shortcuts and contributor guides. |
-| v0.10.0 | Complete the documentation audit, domain email switch, monitoring, CI reporting, automated deployments and launch rehearsal. |
-| v1.0.0 | Obtain final sign-off, announce Tideswell and invite more villages. |
+| v0.10.0 | Prepare for beta with privacy checks, CI reporting, deployment safeguards, monitoring, contact arrangements and documentation. |
+| After v0.10.0 | Start the [Tideswell beta](docs/BETA.md). Invite friends for feedback and add real local businesses to exercise the directory. |
+| v0.11.0 onward | Continue 0.x development during beta. Prioritise findings and retest changes with participants. |
+| v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
 
 - **Contributor workflow (v0.9.0)** — use the [PR checklist](.github/pull_request_template.md), [community standards](CODE_OF_CONDUCT.md) and [private security reporting guide](SECURITY.md). Choose a bug or feature template for public issues.
 
