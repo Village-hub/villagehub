@@ -15,6 +15,8 @@
 --   0009_governance_events.sql governance_events — append-only audit trail of governed actions (PR-3):
 --                    village-request review, Site Owner add/remove, Village role grants, listing approve/reject,
 --                    feed-post deletion, account erasure; written by lib/governance.js at every write point
+--   0010_village_facebook.sql villages.facebook_url
+--   0011_listing_management.sql listings.archived_at, private contact_email and pending listing_claims
 -- Apply locally: npm run db:migrate:local · remotely: npm run db:migrate:remote
 --
 -- Model overview:

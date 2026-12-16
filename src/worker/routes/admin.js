@@ -12,7 +12,8 @@
  * no reliance on FK cascades (`PRAGMA foreign_keys = ON` is never issued in this codebase).
  */
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
-import { getFirst, getAll, run, batch } from '../lib/db.js';
+import { listingAction } from './listings.js';
+import { getFirst, getAll, run, batch, assignFirstOwner, eraseClaimData } from '../lib/db.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
 import { EMAIL_RE, SLUG_RE, isVillageSlug, isFacebookUrl } from '../lib/validate.js';
 import { GOVERNANCE_ACTIONS as GA, governanceEvent, recordGovernanceEvent } from '../lib/governance.js';
@@ -231,14 +232,21 @@ export async function handleAdminAction(request, env) {
     return redirect('/manage?ok=' + encodeURIComponent(featured ? `Pinned feed post #${id} in ${slug}.` : `Unpinned feed post #${id} in ${slug}.`));
   }
 
+  if (segs[0] === 'villages' && segs[2] === 'listings') {
+    if (segs.length === 4 && segs[3] === 'create') {
+      return listingAction(env, email, form, segs[1], null, 'create');
+    }
+    if (segs.length === 5 && ['edit', 'archive', 'restore', 'request-claim', 'review-claim'].includes(segs[4])) {
+      return listingAction(env, email, form, segs[1], Number(segs[3]), segs[4]);
+    }
+  }
+
   // POST /api/manage/villages/:slug/listings/claim — owner-mediated listing claim (Phase 5).
   if (segs[0] === 'villages' && segs.length === 4 && segs[2] === 'listings' && segs[3] === 'claim') {
     const slug = String(segs[1] || '').trim().toLowerCase();
     const village = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
     if (!village) return fail(`No village with the slug "${slug}".`);
-    // Owner-only (Decision Log 2026-12-10): same guard as listing approve/reject below. An
-    // unguarded claim let any signed-in user self-elevate to Village Editor in any village;
-    // businesses/groups establish identity through /submit + an owner granting them editor.
+    // Legacy governance override. Claiming never grants a village role.
     if (!(await isVillageOwner(env, email, village.id)) && !(await isSiteOwner(env, email))) {
       return fail('Only an owner of that village (or a Site Owner) can record claims.');
     }
@@ -250,13 +258,9 @@ export async function handleAdminAction(request, env) {
       const ownerRow = await getFirst(env, `SELECT email FROM users WHERE id = ?`, [listing.owner_user_id]);
       return fail(`That listing already has an owner (${ownerRow?.email ?? 'unknown'}).`);
     }
-    // The caller is already an owner or Site Owner, so this is a no-op for owners (NOT EXISTS
-    // guard) and merely gives a non-member Site Owner an editor membership row.
-    const userId = await grantVillageRole(env, email, village.id, 'editor');
-    if (!userId) return fail('Could not record your claim — please sign in again.');
-    await run(env, `UPDATE listings SET owner_user_id = ?, updated_at = datetime('now') WHERE id = ?`, [userId, id]);
-    // Migration 0006 invariant: the primary pointer always has a matching listing_owners row.
-    await run(env, `INSERT OR IGNORE INTO listing_owners (listing_id, user_id) VALUES (?, ?)`, [id, userId]);
+    const user = await getFirst(env, 'SELECT id FROM users WHERE email = ?', [email]);
+    if (!user || !await assignFirstOwner(env, listing, { overrideId: user.id })) return fail('Listing unavailable.');
+    await recordGovernanceEvent(env, email, GA.listingClaimed, { targetType: 'listing', targetId: id, villageSlug: slug });
     return redirect('/manage?ok=' + encodeURIComponent(`Claim recorded for listing #${id} in ${slug} — you are now its listed owner.`));
   }
 
@@ -290,10 +294,14 @@ export async function handleAdminAction(request, env) {
     const targetRow = await getFirst(env, `SELECT id FROM users WHERE email = ?`, [target]);
     if (!targetRow) return fail(`${target} has not signed in yet — v1 can only grant roles to people with an account.`);
 
+    if (!listing.owner_user_id && (action === 'add' || action === 'transfer')) {
+      if (!await assignFirstOwner(env, listing, { overrideId: targetRow.id })) return fail('Listing unavailable.');
+      await recordGovernanceEvent(env, email, GA.listingClaimed, { targetType: 'listing', targetId: id, villageSlug: slug });
+      return redirect('/manage?ok=' + encodeURIComponent('Listing owner appointed.'));
+    }
+
     if (action === 'add') {
       await run(env, `INSERT OR IGNORE INTO listing_owners (listing_id, user_id) VALUES (?, ?)`, [id, targetRow.id]);
-      // Invariant: a listing with no primary pointer adopts its first owner.
-      await run(env, `UPDATE listings SET owner_user_id = ?, updated_at = datetime('now') WHERE id = ? AND owner_user_id IS NULL`, [targetRow.id, id]);
       return redirect('/manage?ok=' + encodeURIComponent(`${target} is now an owner of listing #${id} in ${slug}.`));
     }
 
@@ -344,6 +352,7 @@ export async function handleAdminAction(request, env) {
 
     const listing = await getFirst(env, `SELECT * FROM listings WHERE id = ? AND village_id = ?`, [id, village.id]);
     if (!listing) return fail('That listing no longer exists.');
+    if (listing.archived_at) return fail('Restore the listing before reviewing it.');
     if (listing.status !== 'pending') return fail(`That listing has already been reviewed (${listing.status}).`);
 
     if (action === 'reject') {
@@ -465,6 +474,7 @@ export async function handleAdminAction(request, env) {
     // governance audit row rides in the SAME batch — if any statement fails, none lands, so the
     // trail can never claim an erasure that didn't happen (and vice versa).
     await batch(env, [
+      ...eraseClaimData(userRow.id, email),
       { sql: `DELETE FROM listing_owners WHERE user_id = ?`, params: [userRow.id] },
       {
         sql: `UPDATE listings SET owner_user_id = (
