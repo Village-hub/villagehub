@@ -4,6 +4,25 @@
 
 **First village:** Tideswell (`tideswell.villagehub.uk`). New villages self-register and are approved by a **Site Owner** (see Roles & permissions below) before a subdomain is created.
 
+## Contributor handover · 16 December 2026
+
+[Production v0.8.0](https://github.com/Village-hub/villagehub/releases/tag/v0.8.0) is live at [Village Hub](https://villagehub.uk/) and [Tideswell](https://tideswell.villagehub.uk/). PR #61 promoted UAT `fd24d58` to main `283d9c6`. Both trees use D1 through migration `0012`. The release required no data changes.
+
+### Start here
+
+1. Read [CONTRIBUTING.md](./CONTRIBUTING.md). Fetch origin, branch from `origin/uat` and open a focused PR into `uat`. Keep the UAT branch permanent. Only promote to `main` by PR after sign-off. Production deployment needs separate explicit approval.
+2. Use Node 24 and `npm ci`. If absent, create `.dev.vars` from `.dev.vars.example`, set a random local `SESSION_SECRET` and use the smoke identities from [CI](./.github/workflows/ci.yml) for `SITE_OWNER_EMAILS`. Leave display mode and provider keys unset for console mail.
+3. In disposable local state run `npm run db:migrate:local`, then `npm run db:seed`, then `npm run dev > dev-server.log 2>&1`. Open [the local directory](http://localhost:8787/) and [local Tideswell](http://tideswell.localhost:8787/). Keep logs private because they contain sign-in links.
+4. In another terminal run `npm run smoke:directory`, `npm run smoke:village` and `npm run smoke:organisations` sequentially for these features. Suites reset fixtures. Never run them against remote state. GitHub Actions runs the full suite on PRs to UAT.
+5. [Cloudflare UAT](https://village-hub.askewholdings.workers.dev/) supports path routes only. Use local village hosts for subdomain checks. UAT displays sign-in links to anyone, so use synthetic data only. No production credentials are needed to contribute.
+
+### Where to work next
+
+- **First contribution** — add a village listing filter in `src/worker/routes/village.js` with bound queries in `src/worker/lib/db.js`. Test signed-out access and village isolation. The directory uses `public/styles.css` and villages also use `public/village.css`.
+- **Owner workflows** — `/manage` → Manage listings → select village → Add a business or group publishes an unclaimed listing. A signed-in suggestion through `/submit` assigns the submitter ownership. The village settings accept a Facebook group or page URL. Keep contact emails private.
+- **Before formal launch** — verify shared sign-in and logout across both live hosts, review real content, confirm privacy and ICO decisions, and record monitoring and backup ownership. Follow [the release runbook](./docs/DEPLOYMENT.md) and [preproduction plan](./docs/PREPROD_PLAN.md). Never seed production with local fixtures.
+- Update this handover, affected checkboxes and the Decision Log in the same PR as each milestone. Keep UAT-only work distinct from released features.
+
 ---
 
 ## Guiding Principles
@@ -13,26 +32,26 @@
 3. **Community-owned.** AGPL means no one can take the platform proprietary by hosting a modified copy without open-sourcing it. Villages own their content; the platform stays free at the point of use.
 4. **No framework bloat.** Server-rendered HTML from a single Worker keeps CPU, cost and contributor onboarding minimal.
 
-## Roles & permissions *(design settled 2026-12-08; implementation lands with Phases 5–6)*
+## Roles & permissions
 
-Five roles across two scopes. **Global** roles apply platform-wide; **per-village** roles apply to one village subdomain only. Privileged roles are always granted by an approval from the right authority, so "change role later" is safe by construction — nobody can self-elevate. The schema already half-supported this: `village_members.role` exists (`owner` | `editor`) and `village_requests` (the new-village approval queue) was created in Phase 2; its consumer — the Site Owner admin block on `/manage` — shipped with Phase 5.
+Site Owners have platform responsibilities. Village membership and listing ownership are separate grants. Choosing a preference on the dashboard never grants permissions.
 
 | Role | Scope | How granted | Can do |
 |---|---|---|---|
 | **Site Owner** | Global (platform) | Bootstrap: `SITE_OWNER_EMAILS` env allowlist checked at sign-in; afterwards existing Site Owners add more via the admin block on `/manage` | Approve/reject new-village requests (`village_requests`) — approval creates the village and makes the requester its Village Owner; manage Site Owners; implicit authority over everything else |
 | **Village Owner** | Per village | Site Owner approval of a request or explicit grant by a Site Owner or existing Village Owner | Add co-owners/editors for their village; approve/reject listing applications (`listings.status`) respecting the village's `moderation_level`; set moderation level (settings page) |
 | **Village Editor** | Per village | An existing owner of that village granting it from `/manage` — v1 only to emails that already have a `users` row | Content moderation only: post to the village feed, pin/unpin/delete posts, create and edit group pages. Governance (role grants, listing review/claims, settings) stays owner-only |
-| **Site User** | Global (default) | Any verified magic-link signer gets a `users` row — no request needed | See and interact with every village: submit listing applications, post to feeds, etc. as phases land |
-| **Business/group owner** | Emergent — not a stored role | Identity = owning listing applications across villages (`listings.owner_user_id`, via the Phase 5 claim flow) | Apply to be listed in any village; each village's owners approve independently, so a club spanning three villages appears in all three |
+| **Site User** | Global | First verified sign-in | Submit suggestions and request ownership. Feed posting requires village moderation rights. |
+| **Business/group owner** | Per listing | Signed-in suggestion, verified claim or explicit grant | Manage that listing and its co-owners. This grants no village role. |
 
-The schema's existing `village_members.role` values are `'owner'` and `'editor'`; this design maps Village Owner → `'owner'`. The `'editor'` tier ships with Phase 5 member management: owners grant it from `/manage`, editors get content moderation only (feed posting, group pages), governance stays owner-only.
+Village membership lives in `village_members`. Listing co-owners live in `listing_owners`. Keep the primary owner in that set, or null when the set is empty.
 
 ### Approval matrix
 
 | Action | Requested by | Approved by | Storage |
 |---|---|---|---|
 | New village / subdomain | Anyone (public form — Phase 6) | **Site Owner** (admin block on `/manage` — Phase 5) | `village_requests` (table exists; first consumer is the admin queue) |
-| Business/group listing in a village | Applicant (`/submit`) | **Village Owner(s)** of that village, per `moderation_level` | `listings.status` pending → published/rejected |
+| Business/group suggestion | Visitor or signed-in user via `/submit` | Automatic publication or Village Owner / Site Owner review according to village settings | `listings.status` |
 | New Village Owner for village X | Existing owner of X | Self-service grant — v1 only to emails that already have a `users` row (invitee must have signed in once) | `village_members.role = 'owner'` |
 | New Village Editor for village X | Existing owner of X | Self-service grant — same v1 rule; content moderation only, governance stays owner-only | `village_members.role = 'editor'` |
 | New Site Owner | Existing Site Owner | Self-service via the admin block | `users.is_site_owner` flag (migration `0004_roles.sql`) |
@@ -51,9 +70,9 @@ A club that spans multiple villages appears in each of them as **one listing row
 |---|---|---|---|
 | Hosting/compute | Cloudflare Workers | 100k requests/day | $0 |
 | Database | D1 (SQLite) | 5 GB storage, 5M reads/day | $0 |
-| Images | R2 + free CDN cache; resize on upload in Worker | 10 GB storage, no egress fees | $0 |
-| Email (magic links) | UAT: on-page display mode (`DISPLAY_MAGIC_LINKS` secret renders the link after requesting sign-in). Production: Brevo transactional API v3 (`BREVO_API_KEY`) once `villagehub.uk` exists — sender verification needs DNS control of the sender domain; Resend kept as fallback in `mail.js` | Free-plan daily quota — plenty at village scale | $0 |
-| Analytics | Cloudflare Web Analytics (cookieless — no consent banner) | Unlimited-ish | $0 |
+| Images | Static assets today. Uploads and R2 storage are deferred. | No upload service required | $0 |
+| Email | Local console mail, isolated UAT display links, production Brevo transactional email from `hello@villagehub.uk` | Monitor provider quota | $0 |
+| Analytics | Optional, deferred | Review before enabling | $0 |
 | Domain | `villagehub.uk` (~£10/year) | The only fixed expense | ~£10/yr |
 
 ## Progress Dashboard
@@ -61,14 +80,14 @@ A club that spans multiple villages appears in each of them as **one listing row
 | Phase | Status | Last updated |
 |---|---|---|
 | 0 — Repo & tooling foundation | ✅ Done | 2026-12-07 |
-| 1 — Domain & landing page | 🟡 In progress | 2026-12-07 |
+| 1 — Domain & landing page | ✅ Live on the apex and wildcard village hosts | 2026-12-16 |
 | 2 — Data core (D1 schema) | ✅ Done | 2026-12-07 |
-| 3 — Auth & identity (magic links, sessions) | 🟡 In progress | 2026-12-10 |
-| 4 — Public village pages (categories, events calendar, feed summary) | 🟡 In progress | 2026-12-08 |
-| 5 — Self-serve management (feeds, templates, images) | 🟡 In progress | 2026-12-10 |
+| 3 — Auth & identity | ✅ Production email and first Site Owner sign-in verified | 2026-12-16 |
+| 4 — Public village pages | Live with inline calendar and listing pages. Carousel deferred. | 2026-12-16 |
+| 5 — Self-serve management | Listing review and claims live. Uploads and dedicated onboarding remain open. | 2026-12-16 |
 | 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | 🟡 In progress | 2026-12-15 |
-| 7 — Polish & launch | v0.7.0 launch hardening in development. Production account setup and public launch pending. | 2026-12-16 |
-| 8 — Growth | v0.5.0 tagged. v0.6.0 profiles, calendar attribution and village registry on UAT at `80913be`. | 2026-12-16 |
+| 7 — Polish & launch | v0.8.0 live for Tideswell. Formal v1.0.0 launch and announcement still pending. | 2026-12-16 |
+| 8 — Growth | Profiles, hours, event organisers, registry, public listings and claim review live. Search within villages remains open. | 2026-12-16 |
 
 Status legend: ⬜ not started · 🟡 in progress · ✅ done
 
@@ -87,8 +106,8 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 
 ## Phase 1 — Domain & landing page *(cost: ~£10/yr domain)*
 
-- [ ] Buy/configure `villagehub.uk` on Cloudflare *(Track B item 1 — domain week; UAT runs on workers.dev meanwhile)*
-- [ ] Wildcard custom domain `*.villagehub.uk` attached to Worker *(dashboard route config, deliberately out of repo so UAT deploys never attach production domains — DEPLOYMENT.md "Production release" step 3; no code change needed: `VILLAGE_DOMAIN` already defaults to `villagehub.uk`)*
+- [x] Register `villagehub.uk` and configure production DNS and Brevo domain authentication.
+- [x] Proxied apex and wildcard DNS with production Worker routes. Keep these routes out of UAT configuration.
 - [x] Professional, modern landing page (hero, "find your village", signup CTA) — warm & rural theme, hand-written CSS; the static file was replaced by a Worker-rendered route on 2026-12-12 and the warm theme (`public/styles.css` + full document markup in `src/worker/routes/directory.js`) restored inside it on 2026-12-13 (see Decision Log)
 - [x] Tideswell seeded as first village — idempotent seed.sql (NOT EXISTS guards, double-run verified); launch-day copy replaces the `[demo] `-prefixed rows shipped with PR-4 (Decision Log 2026-12-15)
 
@@ -103,7 +122,7 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 - [x] Migration `0002_auth.sql`: `magic_links` (tokens stored hashed, expiry, single-use)
 - [x] Magic-link login behind a `mail.js` provider adapter (local dev: console; deployed: Brevo transactional API via `BREVO_API_KEY` — Decision Log 2026-12-11)
 - [x] Stateless HMAC signed-cookie sessions (`auth.js`, secret from env — no CF-specific session APIs) + logout
-- [x] `/manage` gated by auth: login page + signed-in dashboard skeleton
+- [x] `/manage` provides sign-in, onboarding, listing management and role-specific controls.
 - [x] New-village request approval flow (`village_requests`) — shipped with Phase 5: Site Owner admin block on `/manage` (approve → create village + grant requester Village Owner; reject), smoke-tested (`npm run smoke:onboarding`, `smoke:roles`)
 - [x] Village Owner settings page: choose moderation level per village — landed with the listing-moderation slice: per-owned-village "Village management" card on `/manage` (POST `/api/manage/villages/:slug/settings`, validated against the schema CHECK values)
 - [x] Exit path proven: `npm run db:export` + `npm run exit:dry-run` (D1 export → plain SQLite restore, see EXIT_PLAN.md) — verified 2026-12-08: 9 tables restored, tideswell queryable
@@ -113,8 +132,8 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 
 - [x] Migration `0003_village_features.sql`: `events`, `posts`, `group_pages`, `listings.kind` column
 - [x] Dynamic rendering of `<slug>.villagehub.uk` from D1 (single Worker, pure hostname → slug resolver) — verified locally via the `*.localhost` convention (`npm run smoke:village`, 21/21 incl. HTML content-type regression checks); production wildcard custom domain is Phase 1 config
-- [x] Category sections in owner-defined order (`categories.sort_order`)
-- [x] Events calendar: server-rendered month grid + upcoming list; one-off events v1 (UTC stored, UK displayed); `.ics` download per event — smoke-tested incl. invalid-month redirect and missing-event 404
+- [x] Listings follow category order. Each card links to its public listing page and shows a category or business/group label.
+- [x] Monthly calendar above content on mobile and beside it on wider screens. Event dates link to agenda entries. The full calendar supports organiser filtering and calendar downloads.
 - [x] "Latest from the village" summary block — v1 renders the chronological feed; featured-pin ordering shipped with the Phase 5 pinning UI (home orders `featured DESC`, 📌 marker on pinned posts — `npm run smoke:phase5`)
 - [x] Group template pages rendered from structured fields (about, meets, activities, contacts, how-to-join) — public `/groups/<slug>` routes on the village subdomain render straight from `group_pages`; CRUD via the /manage dashboard forms (`npm run smoke:phase5`)
 - [ ] Featured carousel (large pinned posts/images rotate) *(deferred post-v1.0.0)*
@@ -171,7 +190,8 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 - [ ] Document `/api/manage/*` status semantics — every failure is a 302 + ?err= redirect (browser PRG), inconsistent with index.js's JSON 501 contract for unknown /api/*; add content negotiation (auth.js errorResponse pattern) or document the browser-only contract in README *(fleet review 2026-12-11)*
 - [x] Branded apex 404 page — shipped 2026-12-15 (PR-4): Worker-rendered via `layout()` rather than a static `public/404.html` (one rendering path; CF routes everything through the Worker anyway); real 404 status + security headers replace the bare 'Not found' fallback *(fleet review 2026-12-11)*
 - [x] `/api/health` endpoint — shipped with PR-2 abuse hardening (responds `{ ok, version }` on any host); per-deploy markers stay backlog *(fleet review 2026-12-11)*
-- [ ] Launch Tideswell publicly after the operator checks in `docs/PREPROD_PLAN.md` and sign-off in `docs/DEPLOYMENT.md`. Reserve v1.0.0 for launch.
+- [x] Deploy production Worker with separate D1, verified sender and explicit Tideswell ownership. Verify directory, calendar and public listing access.
+- [ ] Complete the remaining operator checks in [the preproduction plan](./docs/PREPROD_PLAN.md) and obtain formal v1.0.0 launch sign-off.
 - [ ] Announce + invite first contributing villages *(post-launch)*
 
 ## Phase 8 — Growth: clubs, businesses & governance *(scoped 2026-12-11; cost: $0)*
@@ -194,7 +214,8 @@ Growth feature set for when the site scales: village owners creating unclaimed c
 ### Villages & governance
 - [x] Village Facebook links shipped in migration `0010` with host validation and directory and village rendering.
 - [x] Site Owner registry with counts, activity, moderation override and audited suspension and restoration. Suspended villages leave discovery and block village writes.
-- [ ] Organisation directory per village — browse/filter clubs vs businesses by category with search (rides the Phase 6 LIKE-search item); unclaimed entries show the claim banner
+- [x] Public business and group pages at `/listings/<id>` with village-scoped access, public fields and claim links on village cards. Site Owners and Village Owners can review suggestions separately from ownership requests.
+- [ ] Add search and category/type filters to village listings. Cover archived, pending and cross-village records in tests.
 
 ### Badges & identity
 - [ ] GitHub contributor badge — `user_badges` table (email, badge_type TEXT CHECK extensible beyond 'github_contributor', granted_by, granted_at) rather than a users column, so future badge types ride the same machinery; Site Owner admin UI grants/revokes by email; optional helper verifies the GitHub username exists via public `api.github.com/users/:login` before granting (unauthenticated rate limit noted); render next to author names in posts/feed where the user is identifiable
@@ -254,3 +275,4 @@ Growth feature set for when the site scales: village owners creating unclaimed c
 | 2026-12-15 | UAT work now lands via branch → PR → CI → merge from PR #38 (`chore/ops-tooling`) onward; direct pushes to uat retired as a flow (extends the 2026-12-14 entry) | `ci.yml` triggers only on `pull_request → uat`, so direct pushes skip Linux validation entirely — real PRs give review trail + CI evidence before anything reaches the UAT deploy branch. PR #37 (`villages.facebook_url`) and PR #38 (ops tooling: `dev:remote`/`db:export:remote` scripts + runbook sections) went in as PRs; earlier direct pushes accepted as-is per maintainer decision, no history rewrite |
 | 2026-12-15 | Version plan confirmed (PREPROD_PLAN Decision 1 resolved): package.json + `VERSION` constant already at **0.3.0** on uat — tag `v0.3.0` at the next uat→main promotion; v1.0.0 stays reserved for Tideswell-live; no retro-tag for untagged #31 (gap noted here instead) | One linear tag stream (Decision Log 2026-12-11): tagged history on main *is* the production record, so a retro-tag would imply a release that never shipped. The gap is recorded in DEPLOYMENT.md's versioning baseline note; #31's content reached main via the same merge train as later work |
 | 2026-12-15 | `villages.facebook_url` pulled forward for Tideswell (PREPROD_PLAN Decision 6 resolved): migration `0010_village_facebook.sql`, http(s)-only validation reusing `lib/validate.js`, rendered in the village header/footer and landing directory cards; loose facebook.com domain check deferred until real links exist | Trivial additive change while migration numbering is cheap; Tideswell has an active FB page at launch, so the header link ships with first content. Additive-only convention preserved (next free number: 0011) |
+| 2026-12-16 | v0.7.0 brought #53–56 to production. v0.8.0 shipped #57–61 and became GitHub Latest. | Public listing pages, separate moderation counts, responsive village calendars and directory fixes shipped on schema 0012. Reserve v1.0.0 for the formal launch. |
