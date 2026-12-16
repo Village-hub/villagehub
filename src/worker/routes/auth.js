@@ -38,6 +38,7 @@ function claimQuery(url, separator = '?') {
 }
 
 export async function handleRequestLink(request, env) {
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { Allow: 'POST' } });
   let email = '';
   const contentType = request.headers.get('content-type') || '';
   if (contentType.includes('application/json')) {

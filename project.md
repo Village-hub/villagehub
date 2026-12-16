@@ -67,8 +67,8 @@ A club that spans multiple villages appears in each of them as **one listing row
 | 4 — Public village pages (categories, events calendar, feed summary) | 🟡 In progress | 2026-12-08 |
 | 5 — Self-serve management (feeds, templates, images) | 🟡 In progress | 2026-12-10 |
 | 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | 🟡 In progress | 2026-12-15 |
-| 7 — Polish & launch | v0.4.0 tagged after UAT sign-off. Public launch remains open. | 2026-12-16 |
-| 8 — Growth | v0.5.0 tagged. v0.6.0 profiles, calendar attribution and village registry in development. | 2026-12-16 |
+| 7 — Polish & launch | v0.7.0 launch hardening in development. Production account setup and public launch pending. | 2026-12-16 |
+| 8 — Growth | v0.5.0 tagged. v0.6.0 profiles, calendar attribution and village registry on UAT at `80913be`. | 2026-12-16 |
 
 Status legend: ⬜ not started · 🟡 in progress · ✅ done
 
@@ -153,7 +153,7 @@ Roles & governance work spans Phases 5–6 rather than forming its own phase —
 ## Phase 7 — Polish & launch *(cost: $0)*
 
 - [x] Performance check — 2026-12-15: static assets served asset-first by Cloudflare with immutable caching; Worker-rendered HTML sends `Cache-Control: no-store` on session-dependent pages (`/manage`, auth errors) and CSP/nosniff/Referrer-Policy everywhere (PR-2 hardening bundle); image sizing deferred to the R2 upload item (placeholder art is small, pre-sized PNGs)
-- [ ] Security review: app-level rate limiting via D1 counters (portable), upload validation, cookie hardening
+- [x] v0.7.0 review covers request methods, origin checks, session cookies, rate limits and role boundaries. File uploads remain deferred and require validation before introduction.
 - [x] **Listing URL scheme validation** — fixed 2026-12-13: shared `lib/validate.js` (`isHttpUrl`, absolute http(s) only) gates the public `/submit` url field server-side (err banner otherwise) and the village-page render re-checks every stored `listings.url` before emitting `<a href>`, so legacy bad rows can never navigate; negative + positive smoke coverage in `npm run smoke:listings` *(fleet review 2026-12-11 — High)*
 - [x] **Session invalidation on account deletion** — fixed 2026-12-13: sessions embed the signer's `users.id`; `verifySession` requires a matching live row, so erasure kills stale cookies at the single choke point every route already passes through — no tombstone table, no session epoch, no migration (`users.id` AUTOINCREMENT → ids never reused); resurrection probe in `npm run smoke:account-delete` *(fleet review 2026-12-11 — High)*
 - [x] **Public-write abuse limits** — fixed 2026-12-14: D1 fixed-window counters (migration `0007_rate_limits.sql`, `lib/rate-limit.js`) cap `/submit` at 10/hr/IP and magic-link requests at 5/hr/IP + 200/day site-wide (env-overridable `RATE_LIMIT_*`; per-IP buckets only enforce when the client IP is known — inert under local wrangler dev, exercised via spoofed X-Forwarded-For in `npm run smoke:security`); `parseCookies` treats malformed %-escapes as absent instead of throwing URIError → unauthenticated 500s *(fleet review 2026-12-11)*

@@ -39,6 +39,13 @@ for (const slug of ['www', '-bad', 'two.parts', 'a'.repeat(64)]) {
 assert.equal(slugFromHostname('High-Peak.villagehub.uk.'), 'high-peak');
 assert.equal(slugFromHostname('a'.repeat(63) + '.localhost'), 'a'.repeat(63));
 
+assert.equal(ukLocalToUtc('2026-02-29T12:00'), '');
+assert.equal(ukLocalToUtc('2026-03-29T01:30'), '');
+assert.equal(ukLocalToUtc('2026-03-29T02:30'), '2026-03-29 01:30:00');
+const nonPost = await worker.fetch(new Request('http://localhost/api/auth/request-link', { method: 'OPTIONS' }), {});
+assert.equal(nonPost.status, 405);
+assert.equal(nonPost.headers.get('Allow'), 'POST');
+
 const version = JSON.parse(readFileSync('package.json')).version;
 const lock = JSON.parse(readFileSync('package-lock.json'));
 const health = await worker.fetch(new Request('http://localhost/api/health'), {});
