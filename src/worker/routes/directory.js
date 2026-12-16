@@ -12,6 +12,7 @@
  * Wired in index.js for path '/' on apex hosts only — village subdomains never reach here
  * (handleVillageHost answers <slug>.villagehub.uk/ first and returns a Response).
  */
+import { getSessionEmail } from '../lib/auth.js';
 import { getAll } from '../lib/db.js';
 import { contactLink, escapeHtml } from '../lib/html.js';
 import { villageDomain } from '../lib/village.js';
@@ -35,6 +36,7 @@ function villageHref(slug, hostname, env) {
  * ?q=<term> filters cards on village name/slug via a literal-escaped LIKE (ESCAPE '\').
  */
 export async function handleDirectory(request, env) {
+  const email = await getSessionEmail(request, env);
   const url = new URL(request.url);
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 100);
 
@@ -123,6 +125,7 @@ export async function handleDirectory(request, env) {
         <a href="https://github.com/Village-hub/villagehub">GitHub</a>
         <a class="btn btn-honey" href="/request-village">Add your village</a>
       </nav>
+      <a class="btn btn-green account-link" href="/manage">${email ? 'Manage' : 'Sign in'}</a>
     </div>
   </header>
 
@@ -205,6 +208,6 @@ export async function handleDirectory(request, env) {
 </html>`;
 
   return new Response(html, {
-    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' },
   });
 }

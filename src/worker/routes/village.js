@@ -132,7 +132,7 @@ async function renderVillagePage(village, env, url, email) {
       <a href="/submit" class="btn btn-honey" style="margin-left:.5rem">Suggest a listing</a>
       ${canPost ? `<a href="/post" class="btn btn-green" style="margin-left:.5rem">Post to feed</a>` : ''}
       ${canPost ? `<a href="/events/manage" class="btn btn-honey" style="margin-left:.5rem">Manage events</a>` : ''}
-      ${email ? `<a href="/manage" class="btn" style="margin-left:.5rem;background:#6b7261;color:#fff">Manage</a>` : ''}
+      <a href="/manage" class="btn" style="margin-left:.5rem;background:#2d4a22;color:#fff">${email ? 'Manage' : 'Sign in'}</a>
     </div>
 
     ${groups.length ? `

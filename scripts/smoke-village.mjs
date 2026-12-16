@@ -127,6 +127,9 @@ async function freshTokens(sinceLen) {
   const res = await vfetch('/');
   const html = await res.text();
   check('village subdomain / renders 200 with village name', res.status === 200 && html.includes('Tideswell'));
+  check('village visitors can sign in', html.includes('href="/manage"') && html.includes('>Sign in</a>'));
+  const landing = await fetch(BASE + '/?q=tideswell');
+  check('directory search keeps sign-in visible', (await landing.text()).includes('href="/manage">Sign in</a>'));
   check('village page links to events + submit', html.includes('/events') && html.includes('/submit'));
   // Regression: a non-standard Content-Type (e.g. application/html) makes browsers
   // DOWNLOAD the page instead of rendering it — curl/body checks alone won't catch that.
@@ -267,6 +270,10 @@ check('unreadable submission gives a friendly 400', malformed.status === 400 && 
   // ...and the village page should greet the signed-in user
   const villageHome = await vfetch('/', { headers: { cookie: session } });
   const vh = await villageHome.text();
+  const directory = await fetch(BASE + '/', { headers: { cookie: session } });
+  check('signed-in directory shows Manage', (await directory.text()).includes('href="/manage">Manage</a>'));
+  check('directory account navigation is private', directory.headers.get('cache-control')?.includes('no-store'));
+  check('signed-in village shows Manage', vh.includes('>Manage</a>') && !vh.includes('>Sign in</a>'));
   check('village page shows signed-in state', villageHome.status === 200 && vh.includes('Signed in as'));
 
   await vfetch('/', { headers: { cookie: session } });
