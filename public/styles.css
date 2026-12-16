@@ -97,12 +97,17 @@ h1, h2, h3 {
   background:
     radial-gradient(1200px 400px at 50% -100px, rgba(74, 124, 89, 0.18), transparent),
     var(--cream);
-  padding: 72px 0 56px;
+  padding: clamp(16px, 5vh, 56px) 0 0;
   text-align: center;
 }
 .hero h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); margin-top: 18px; }
 /* Full-bleed illustration frieze at the foot of the hero; its cream sky blends into the page */
-.hero-art { display: block; width: 100%; max-height: 420px; object-fit: cover; object-position: center 78%; }
+.hero-art { display: block; width: 100%; height: auto; max-height: min(32vh,420px); object-fit: cover; object-position: center 68%; }
+.note a, .results-summary a { color: var(--green-700); font-weight: 700; text-underline-offset: .2em; }
+.results-summary { text-align: center; margin: -1rem 0 1.5rem; overflow-wrap: anywhere; }
+@media (min-width: 561px) and (max-width: 900px) {
+  #villages { scroll-margin-top: 10rem; }
+}
 .badge {
   display: inline-block;
   background: rgba(232, 163, 61, 0.18);
@@ -120,6 +125,7 @@ h1, h2, h3 {
   max-width: 520px; margin: 0 auto;
 }
 .search input {
+  min-width: 0;
   flex: 1;
   padding: 0.7em 1.1em;
   border-radius: 999px;
