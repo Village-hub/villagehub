@@ -24,7 +24,7 @@ import {
 } from '../lib/auth.js';
 import { ensureSiteOwner } from '../lib/roles.js';
 import { cookieDomainFor } from '../lib/village.js';
-import { sendMail, consoleMail } from '../lib/mail.js';
+import { sendMail } from '../lib/mail.js';
 import { clientIp, hitRateLimit, linkPerHourIp, linkPerDayGlobal, pruneStaleWindows } from '../lib/rate-limit.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { EMAIL_RE } from '../lib/validate.js';
@@ -97,10 +97,9 @@ export async function handleRequestLink(request, env) {
 
   // UAT display mode (DISPLAY_MAGIC_LINKS): Brevo can't verify a free @proton.me sender without DNS
   // control of the domain, so during workers.dev UAT the link is rendered on the page instead of being
-  // emailed. Still console-logged ([mail:dev]) so `wrangler tail` collection keeps working. Never set
+  // emailed. Keep the link out of remote logs. Never set
   // this flag in production — it lets anyone sign in as any address (docs/DEPLOYMENT.md).
   if (env.DISPLAY_MAGIC_LINKS) {
-    consoleMail(message);
     if (contentType.includes('application/json')) return Response.json({ ok: true, magicLink: link });
     return renderDisplayLinkPage(link, email);
   }
@@ -108,9 +107,9 @@ export async function handleRequestLink(request, env) {
   // PR-2: a provider failure must not surface as an unhandled 500 — friendly error + structured log.
   // The token row created above is harmless (single-use, expires in MAGIC_LINK_TTL_MINUTES).
   try {
-    await sendMail(env, message);
+    await sendMail(env, message, new URL(request.url).hostname);
   } catch (err) {
-    console.error('[mail] send failed:', err?.message ?? err);
+    console.error('mail_delivery_failed');
     return errorResponse(request, 502, "We couldn't send your sign-in email right now — please try again in a moment.");
   }
   if (contentType.includes('application/json')) return Response.json({ ok: true });

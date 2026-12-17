@@ -25,7 +25,7 @@ export async function handleManage(request, env) {
   try {
     email = await verifySession(env, cookies[SESSION_COOKIE]);
   } catch (err) {
-    console.error('[manage] session verification failed:', err.message);
+    console.error('session_verification_failed:manage');
   }
   if (!email) return renderLogin(url, env);
   if (url.searchParams.has('listings') || url.searchParams.has('claim')) return listingPage(env, email, url.searchParams);

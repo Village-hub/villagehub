@@ -34,7 +34,7 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
 | Branch deployed from | `uat` | `main` |
 | D1 database | `village-hub-db` (UAT account) | `village-hub-production-db` (production account) |
 | Village subdomains | ❌ not routable on workers.dev — see limitations below | ✅ wildcard routing |
-| Magic-link delivery | On-page display mode (`DISPLAY_MAGIC_LINKS` secret) — link rendered after requesting sign-in; also console-logged for `wrangler tail` | Real emails via Brevo once `villagehub.uk` exists (sender verification needs DNS control of the sender's domain, so a free `@proton.me` address can't be used until then) |
+| Magic-link delivery | On-page display mode (`DISPLAY_MAGIC_LINKS` secret) — link rendered after requesting sign-in | Verified Brevo sender |
 
 The checked-in `wrangler.jsonc` and default npm commands always target local development or UAT, including on main. Use `node scripts/production.mjs` for production. It writes a temporary config with separate Worker, account and D1 identifiers, disables workers.dev and preview URLs, and removes the file after Wrangler exits.
 
@@ -42,7 +42,7 @@ The checked-in `wrangler.jsonc` and default npm commands always target local dev
 
 **Why the split:** Brevo sender verification requires DNS control of the sender's domain — a free `@proton.me` address can't be verified as a sending identity. Real magic-link emails therefore wait for `villagehub.uk` (production). Until then:
 
-- **UAT (workers.dev): on-page display mode.** Set the `DISPLAY_MAGIC_LINKS` secret on the deployed Worker (`npx wrangler secret put DISPLAY_MAGIC_LINKS`, any value). `/api/auth/request-link` then renders the single-use sign-in link directly on the page instead of emailing it — testers click straight through. The link is still console-logged as a `[mail:dev]` block, so `wrangler tail` works as a backup collection path. ⚠️ **Never enable this in production**: anyone who can reach the page could sign in as any address, including Site Owner emails.
+- **UAT (workers.dev): on-page display mode.** Set the `DISPLAY_MAGIC_LINKS` secret on the deployed Worker (`npx wrangler secret put DISPLAY_MAGIC_LINKS`, any value). `/api/auth/request-link` then renders the single-use sign-in link directly on the page instead of emailing it — testers click straight through. Treat displayed links as private. ⚠️ **Never enable this in production**: anyone who can reach the page could sign in as any address, including Site Owner emails.
 - **Production (future, with `villagehub.uk`): Brevo transactional API v3.** A plain HTTPS POST (`https://api.brevo.com/v3/smtp/email`, `api-key` header) that slots into the existing `mail.js` adapter seam with no new dependency and no Cloudflare lock-in. Once the domain is live:
   1. **Verify the sender:** add the domain (or an individual sender address on it) in the Brevo dashboard → complete DNS verification. Until this is done, API sends fail with a sender-not-verified error.
   2. **Create an API key:** Brevo → SMTP & API → API keys (v3), permission to send transactional emails; looks like `xkeysib-…`. Treat it like a password — never commit it.
@@ -83,12 +83,7 @@ Prerequisites: Node ≥ 18, `npm install`, a Cloudflare account with the Workers
    npm run deploy
    ```
    Wrangler prints the live URL: `https://village-hub.<account-subdomain>.workers.dev`.
-6. **Collect magic links while testing.** With `DISPLAY_MAGIC_LINKS` set (step 4), testers get the sign-in link **on the page** immediately after requesting it — click straight through, nothing to collect manually. The Worker also console-logs each link as a `[mail:dev]` block; tail it live if you ever need the raw URLs:
-   ```powershell
-   npx wrangler tail village-hub            # watch everything, or filter:
-   npx wrangler tail village-hub | Select-String "mail:dev" -Context 0,8
-   ```
-   Tokens are single-use and consumed by POST only (issue #13), so link-scanning prefetchers can't burn them.
+6. **Test with synthetic identities.** Open the link displayed in UAT directly. Keep links out of logs and screenshots. Tokens are single-use and consumed by POST only (issue #13), so link-scanning prefetchers can't burn them.
 
 ## What workers.dev UAT covers — and what it doesn't
 
