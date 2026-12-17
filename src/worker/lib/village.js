@@ -66,3 +66,10 @@ export function cookieDomainFor(hostname, env) {
 export function isVillageHost(hostname, env) {
   return slugFromHostname(hostname, env) !== null;
 }
+/** Absolute URL for a village's subdomain, honouring the local-dev *.localhost convention. */
+export function villageHref(slug, { hostname, port, protocol }, env) {
+  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost')) {
+    return `${protocol}//${slug}.localhost${port ? ':' + port : ''}`;
+  }
+  return `https://${slug}.${villageDomain(env)}`;
+}

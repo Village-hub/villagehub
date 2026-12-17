@@ -190,13 +190,13 @@ const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)
   check('unknown /api route still returns 501 JSON', res.status === 501);
 }
 
-// --- 5. Decision 6 (migration 0010): villages.facebook_url on directory cards --------------
+// Village cards lead to the village before offering social links.
 {
   // smoketown gets a Facebook page URL directly in D1 (the settings endpoint is covered by
   // smoke-listings/smoke-phase5); the reset SQL guarantees it starts empty each run.
   execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE villages SET facebook_url = 'https://www.facebook.com/smoketownpage' WHERE slug = 'smoketown'"`, { stdio: 'ignore' });
   const html = await fetch(`${BASE}/`).then((r) => r.text());
-  check('village card links its Facebook page when set', html.includes('<a href="https://www.facebook.com/smoketownpage"'));
+  check('configured village links only to its own page', countCards(html, 'smoketown') === 1 && !html.includes('facebook.com/smoketownpage'));
   // Negative branch: smokedir has none — no empty/placeholder link may render on its card.
   const dirCard = (html.match(new RegExp(`href="http://smokedir\\.localhost:${PORT}"[\\s\\S]{0,400}?</article>`)) || [''])[0];
   check('village card shows no Facebook link when unset', !dirCard.includes('facebook.com'));
