@@ -227,7 +227,7 @@ export function declineListingClaim(env, listing, claimId) {
 // Atomic first-owner assignment. A competing claim cannot add a second owner.
 // The legacy governance override can also assign an unpublished listing.
 export async function assignFirstOwner(env, listing, { claimId = null, email = null, overrideId = null }) {
-  const [result] = await batch(env, [
+  const [result, , closed] = await batch(env, [
     { sql: `UPDATE listings AS l SET owner_user_id = u.id, contact_email = '', updated_at = datetime('now')
       FROM users AS u
       WHERE l.id = ? AND l.village_id = ? AND l.archived_at IS NULL AND l.owner_user_id IS NULL
@@ -239,10 +239,15 @@ export async function assignFirstOwner(env, listing, { claimId = null, email = n
       params: [listing.id, listing.village_id, overrideId, email, claimId] },
     { sql: `INSERT OR IGNORE INTO listing_owners (listing_id, user_id)
       SELECT id, owner_user_id FROM listings WHERE id = ? AND owner_user_id IS NOT NULL`, params: [listing.id] },
+    // Capture only competing claimants in the same transaction that closes their requests.
+    { sql: `SELECT u.email FROM listing_claims c JOIN users u ON u.id = c.user_id
+      JOIN listings l ON l.id = c.listing_id
+      WHERE l.id = ? AND l.village_id = ? AND c.user_id <> l.owner_user_id`,
+      params: [listing.id, listing.village_id] },
     { sql: `DELETE FROM listing_claims WHERE listing_id = ? AND EXISTS
       (SELECT 1 FROM listings WHERE id = ? AND owner_user_id IS NOT NULL)`, params: [listing.id, listing.id] },
   ]);
-  return result.meta.changes === 1;
+  return result.meta.changes === 1 ? { closed: closed.results } : null;
 }
 
 export function eraseClaimData(userId, email) {

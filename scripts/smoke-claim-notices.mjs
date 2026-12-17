@@ -25,7 +25,7 @@ const env = {
       return { bind: (...args) => ({
         first: () => stmt.get(...args),
         all: () => ({ results: stmt.all(...args) }),
-        run: () => ({ meta: stmt.run(...args) }),
+        run: () => stmt.columns().length ? { results: stmt.all(...args) } : { meta: stmt.run(...args) },
       }) };
     },
     batch: statements => statements.map(stmt => stmt.run()),
@@ -118,6 +118,30 @@ try {
   assert.deepEqual(messages.map(m => m.to).sort((a,b) => a[0].email.localeCompare(b[0].email)), [
     [{ email: 'claimant@example.org' }], [{ email: 'owner@example.org' }],
   ]);
+  assert.deepEqual(errors, [['mail_delivery_failed']]);
+  // Two competing claims close in the same assignment. One failed email must
+  // neither suppress the approval nor resend notices when the reviewer retries.
+  db.exec(`
+    DELETE FROM listing_claims;
+    DELETE FROM listing_owners;
+    UPDATE listings SET owner_user_id=NULL, status='published';
+    INSERT INTO listing_claims(id,listing_id,user_id) VALUES (10,1,1),(11,1,2),(12,1,3);
+  `);
+  messages.length = 0;
+  errors.length = 0;
+  assert.match((await review(11, 'approve')).get('ok'), /could not be confirmed/);
+  assert.equal(db.prepare('SELECT count(*) n FROM listing_claims').get().n, 0);
+  assert.equal(db.prepare('SELECT owner_user_id FROM listings').get().owner_user_id, 2);
+  assert.ok((await review(11, 'approve')).has('err'));
+  assert.equal(messages.length, 3);
+  const closed = messages.filter(m => m.subject.endsWith('closed'));
+  assert.deepEqual(closed.map(m => m.to[0].email).sort(), ['other@example.org', 'owner@example.org']);
+  for (const message of closed) {
+    assert.equal(message.to.length, 1);
+    assert.doesNotMatch(message.textContent, /example\.org|token=|private@/);
+  }
+  assert.equal(messages.filter(m => m.subject.endsWith('approved') &&
+    m.to[0].email === 'claimant@example.org').length, 1);
   assert.deepEqual(errors, [['mail_delivery_failed']]);
 } finally {
   console.error = log;
