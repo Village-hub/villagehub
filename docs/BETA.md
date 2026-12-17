@@ -4,6 +4,8 @@ Village Hub is already publicly readable. After v0.10.0 ships, invite a small gr
 
 ## Before inviting friends
 
+Run `node scripts/check-beta.mjs 0.10.0` after promotion. This reads public production pages without credentials. It checks both versions, canonical and social tags, security headers, search, one listing, RSS and the sitemap. A failure returns a nonzero exit code after the other probes finish. Record the time and release alongside the manual checks below. CI uses fake responses only.
+
 - Verify the signed-off v0.10.0 build on [Village Hub](https://villagehub.uk/) and [Tideswell](https://tideswell.villagehub.uk/). Check sign-in, sign-out, privacy, public attribution and the backup and recovery procedure. Confirm who monitors feedback and handles corrections.
 - Use the live site for real businesses. Keep invented listings, destructive tests and simulated identities in isolated UAT. Never share the UAT display-link environment with beta participants.
 - In **Manage → Village administration**, choose Tideswell and **Add an unclaimed business or group**. Use accurate, publicly shareable details. Check category, website, opening hours and claim status while signed out. Keep a listing unclaimed until the business confirms who should manage it.
