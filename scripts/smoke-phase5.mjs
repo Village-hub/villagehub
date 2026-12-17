@@ -389,6 +389,7 @@ let editorCookie;
   check('two feed posts exist (owner + editor)', posts.length === 2);
   const postA = posts[0]; // owner's — older created_at
   const postB = posts[1]; // editor's
+  check('moderation keeps author identities', postA.author_email === OWNER_EMAIL && postB.author_email === EDITOR_EMAIL);
 
   const featureA = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/posts/${postA.id}/feature`, ownerCookie, {});
   check('owner can pin a feed post', featureA.status === 302 && featureA.location.includes('Pinned'));
@@ -398,6 +399,11 @@ let editorCookie;
   // Home orders the pinned post first and shows the 📌 marker.
   const homeHtml = await (await vfetch('/')).text();
   check('village home shows the pin marker on the featured post', homeHtml.includes('📌'));
+  const rss = await (await vfetch('/feed')).text();
+  for (const [surface, text] of [['village', homeHtml], ['RSS', rss]]) {
+    check(surface + ' contains both posts', posts.every(p => text.includes(p.body)));
+    check(surface + ' omits private author addresses', !text.includes(OWNER_EMAIL) && !text.includes(EDITOR_EMAIL));
+  }
   check('featured post is ordered above the unpinned one', homeHtml.indexOf(String(postA.body)) < homeHtml.indexOf(String(postB.body)));
 
   // Pinning is exclusive per village: featuring B unfeatures A.

@@ -254,7 +254,7 @@ function renderDangerZone(email) {
   return `
     <div class="card" style="border:1px solid #8f3a2e">
       <h2 style="margin-top:0;color:#8f3a2e">Danger zone</h2>
-      <p class="muted">Deleting your account removes your sign-in identity, village memberships and listing ownership. It cannot be undone — content you created (feed posts, events, listings) stays visible under your email as an attribution record.</p>
+      <p class="muted">Deleting your account permanently removes your sign-in identity, village memberships and listing ownership. Published content remains public. Internal attribution and moderation records can retain your email.</p>
       <form method="get" action="/manage"><input type="hidden" name="confirm-delete" value="1"><button type="submit" class="reject">Delete my account…</button></form>
     </div>`;
 }
@@ -266,7 +266,7 @@ function renderConfirmDelete(email, notice) {
     ${notice && !notice.ok ? `<div class="banner err">${escapeHtml(notice.msg)}</div>` : ''}
     <div class="card">
       <p>This will permanently erase your account: your sign-in identity, village memberships and listing ownership. It cannot be undone.</p>
-      <p class="muted">Content you created (feed posts, events, listings) stays visible under your email as an attribution record — deletion removes <em>you</em>, not the village's history.</p>
+      <p class="muted">Published content remains public, including any contact details in the text. Internal attribution and moderation records can retain your email.</p>
       <form method="post" action="/api/manage/account/delete">
         <label for="confirm-email">Type your email address to confirm</label>
         <input id="confirm-email" name="confirm_email" type="email" required autocomplete="off" placeholder="${escapeHtml(email)}">

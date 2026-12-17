@@ -20,6 +20,12 @@ export function saveVillageSettings(env, id, level, facebook, instagram) {
     instagram_url = COALESCE(?, instagram_url) WHERE id = ?`, [level, facebook, instagram, id]);
 }
 
+// Both public surfaces share the same projection. Attribution stays in moderation queries.
+export function publicPosts(env, villageId, limit) {
+  return getAll(env, `SELECT id, body, featured, created_at FROM posts
+    WHERE village_id = ? ORDER BY featured DESC, created_at DESC, id DESC LIMIT ?`, [villageId, limit]);
+}
+
 export function publicListing(env, villageId, id) {
   return getFirst(env, `SELECT id, title, description, url, kind, profile_json, owner_user_id
     FROM listings WHERE village_id = ? AND id = ?
