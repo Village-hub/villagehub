@@ -54,3 +54,10 @@
 ### 2026-12-17 · Live Worker diagnostics
 
 Use aggregate metrics and live diagnostics first. Stored request metadata could include sign-in tokens. Keep persistence and traces off and require a separate production opt-in after UAT inspection.
+
+
+## v0.11.0 beta decisions
+
+- Use the existing isolated UAT Worker with village paths. This keeps production sessions separate and adds no domain cost.
+- Link listings by organisation key and store a reviewed profile per village. Owners deliberately choose when to refresh public details. Preserve local owners, categories, claims, content and approval. A transfer in one village conveys no rights in another.
+- Collect feedback in person. Private correction links identify individual listings. Image uploads remain unscheduled.

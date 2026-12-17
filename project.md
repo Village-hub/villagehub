@@ -6,24 +6,24 @@
 
 ## Contributor handover · 17 December 2026
 
-[Production v0.10.0](https://github.com/Village-hub/villagehub/releases/tag/v0.10.0) is in beta. The listing feed changes require migration `0015` before deployment. Existing posts remain village announcements.
+[Production v0.10.0](https://github.com/Village-hub/villagehub/releases/tag/v0.10.0) is in beta. The v0.11.0 candidate requires 0015 (listing posts), 0016 (series) and 0017 (linked organisations).
 
 ### Start here
 
 1. Read [CONTRIBUTING.md](./CONTRIBUTING.md). Fetch origin, branch from `origin/uat` and open a focused PR into `uat`. Keep the UAT branch permanent. Only promote to `main` by PR after sign-off. Production deployment needs separate explicit approval.
 2. Follow the [local setup](README.md#local-development) and [testing guide](docs/TESTING.md).
-3. [Cloudflare UAT](https://village-hub.askewholdings.workers.dev/) supports path routes only. Use local village hosts for subdomain checks. UAT displays sign-in links to anyone, so use synthetic data only. No production credentials are needed to contribute.
+3. [Cloudflare UAT](https://village-hub.askewholdings.workers.dev/) supports [Tideswell previews](https://village-hub.askewholdings.workers.dev/tideswell) after #106. Use local village hosts for subdomain checks. UAT displays sign-in links to anyone, so use synthetic data only. No production credentials are needed to contribute.
 
 ### Next releases
 
-Follow the [release checklist](docs/ROADMAP.md). The `uat` branch includes #76–92 through `e5ae4dc`, including [read-only beta checks](docs/BETA.md), gated production delivery, review alerts, atomic handover, owner invitations and HTTPS safeguards. Automatic deployment and [monitoring](docs/DEPLOYMENT.md#worker-monitoring) still need live verification. The v0.10.0 public contact is `contact@villagehub.uk`. Personal replies come from the monitored Proton inbox.
+Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only beta checks](docs/BETA.md), gated production delivery, review alerts, atomic handover, owner invitations and HTTPS safeguards. Automatic deployment and [monitoring](docs/DEPLOYMENT.md#worker-monitoring) still need live verification. The v0.10.0 public contact is `contact@villagehub.uk`. Personal replies come from the monitored Proton inbox.
 
 | Milestone | Priorities |
 |---|---|
 | v0.9.0 | Released. Village search and filters, public profiles, welcome text and resources, social links, owner shortcuts and contributor guides. |
-| v0.10.0 | Prepare for beta with privacy checks, CI reporting, deployment safeguards, monitoring, contact arrangements and documentation. |
-| After v0.10.0 | Start the [Tideswell beta](docs/BETA.md). Invite friends for feedback and add real local businesses to exercise the directory. |
-| v0.11.0 onward | Beta work includes public contact details, club and business feeds, village aggregation and one-off or repeating events. Test the organisation finder, duplicate warnings, owner dashboard, author controls, series edits and village feed filters in UAT. Apply 0016 before testing new series. |
+| v0.10.0 | Released with privacy checks, CI reporting, deployment safeguards, monitoring, contact arrangements and documentation. |
+| After v0.10.0 | Start the [Tideswell beta](docs/BETA.md). Gather feedback in person and add real local businesses to exercise the directory. |
+| v0.11.0 onward | Beta work includes public contact details, club and business feeds, village aggregation and one-off or repeating events. Test the organisation finder, duplicate warnings, owner dashboard, author controls, series edits and village feed filters in UAT. Test public directions, special hours, event previews and discovery, sharing and linked listings. |
 | v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
 
 **Later backlog** · Add per-listing hero image uploads for clubs and businesses. Explore a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
@@ -68,9 +68,9 @@ Follow the [release checklist](docs/ROADMAP.md). The `uat` branch includes #76�
 | 2 — Data core (D1 schema) | ✅ Done | 2026-12-07 |
 | 3 — Auth & identity | ✅ Production email and first Site Owner sign-in verified | 2026-12-16 |
 | 4 — Public village pages | Live with inline calendar and listing pages. Carousel deferred. | 2026-12-16 |
-| 5 — Self-serve management | Listing review and claims live. Uploads and dedicated onboarding remain open. | 2026-12-16 |
+| 5 — Self-serve management | Listing review and claims live. Organisation finder in UAT. Uploads deferred. | 2026-12-16 |
 | 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | 🟡 In progress | 2026-12-15 |
-| 7 — Polish & launch | v0.9.0 live for Tideswell. Formal v1.0.0 launch and announcement still pending. | 2026-12-16 |
+| 7 — Polish & launch | v0.10.0 live for Tideswell. Formal v1.0.0 launch and announcement still pending. | 2026-12-16 |
 | 8 — Growth | Profiles, hours, event organisers, registry, public listings and claim review live. Village search is live. | 2026-12-16 |
 
 Status legend: ⬜ not started · 🟡 in progress · ✅ done
