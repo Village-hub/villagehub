@@ -6,7 +6,7 @@
 
 ## Contributor handover · 17 December 2026
 
-[Production v0.10.0](https://github.com/Village-hub/villagehub/releases/tag/v0.10.0) is in beta. The v0.11.0 candidate requires 0015 (listing posts), 0016 (series) and 0017 (linked organisations).
+[Production v0.11.0](https://github.com/Village-hub/villagehub/releases/tag/v0.11.0) is in beta on schema 0017. Work on v0.12.0 starts with collapsible management sections and local village pins. Apply 0018 before deploying this change. Village and site owners can pin published business or club/group pages above the feed. Existing standalone group pages remain editable.
 
 ### Start here
 

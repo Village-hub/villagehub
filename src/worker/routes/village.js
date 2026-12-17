@@ -108,7 +108,7 @@ async function getSessionEmail(request, env) {
 async function renderVillagePage(village, env, url, email) {
   const listings = await getAll(
     env,
-    `SELECT l.id, l.title, l.description, l.kind, l.featured, l.owner_user_id, c.name AS category_name
+    `SELECT l.id, l.title, l.description, l.kind, l.featured, l.pinned, l.owner_user_id, c.name AS category_name
        FROM listings l
        LEFT JOIN categories c ON c.id = l.category_id AND c.village_id = l.village_id
       WHERE l.village_id = ? AND l.status = 'published' AND l.archived_at IS NULL
@@ -116,6 +116,7 @@ async function renderVillagePage(village, env, url, email) {
     [village.id],
   );
   const calendar = await villageCalendar(env, village.id, url.searchParams.get('month'));
+  const pins = listings.filter(l => l.pinned);
   const feed = await villageFeed(env, village, url);
   // Phase 5: group pages for this village (public /groups/<slug> routes) + viewer's moderation rights.
   const groups = await getAll(
@@ -178,6 +179,10 @@ async function renderVillagePage(village, env, url, email) {
       </ul>
     </section>` : ''}
 
+    ${pins.length ? `<section class="card"><h2>Pinned by the village</h2>
+      <nav class="village-pins" aria-label="Pinned listings">${pins.map(l =>
+        `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
+    </section>` : ''}
     ${feed}
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>

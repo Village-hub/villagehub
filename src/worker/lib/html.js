@@ -53,6 +53,13 @@ header.site a:focus-visible, .skip-link:focus-visible { outline-color: #ffd76b; 
 .slots label { font-size: .9rem; margin-top: .3rem; }
 .slots :is(input,select), .organiser, .registry select { display:block; width:100%; min-width:0; font:inherit; padding:.6rem; background:white; border:1px solid #85917d; border-radius:6px; }
 summary { cursor:pointer; }
+.manage-sections { margin-block:1.5rem; }
+.manage-sections > details { background:white; border:1px solid #e3ddcf; border-radius:12px; margin-bottom:.6rem; }
+.manage-sections > details > summary { padding:1rem; color:var(--green); font-weight:700; overflow-wrap:anywhere; }
+.manage-sections > details[open] > summary { background:#edf3ea; border-radius:12px 12px 0 0; }
+.manage-sections > details > .card { margin:0; border:0; box-shadow:none; }
+.village-pins { display:flex; flex-wrap:wrap; gap:.5rem; }
+.village-pins a { background:#edf3ea; padding:.75rem 1rem; border-radius:10px; overflow-wrap:anywhere; font-weight:600; }
 .suggestion > :is(input,select), input[type=datetime-local] {
   width:100%; padding:.6rem; border:1px solid #85917d; border-radius:6px; background:white; font:inherit;
 }

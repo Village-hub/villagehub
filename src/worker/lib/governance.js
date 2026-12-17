@@ -21,6 +21,8 @@ export const GOVERNANCE_ACTIONS = Object.freeze({
   villageRoleGranted: 'village_role_granted',
   registryChanged: 'village_registry_changed',
   listingCreated: 'listing_created',
+  listingPinned: 'listing_pinned',
+  listingUnpinned: 'listing_unpinned',
   listingEdited: 'listing_edited',
   listingArchived: 'listing_archived',
   listingRestored: 'listing_restored',
