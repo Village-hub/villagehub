@@ -22,7 +22,11 @@ export function productionConfig(env) {
     name: 'village-hub-production', account_id: account,
     main: base.main, compatibility_date: base.compatibility_date, assets: base.assets,
     workers_dev: false, preview_urls: false,
-    vars: { DEPLOYMENT_ENV: 'production' },
+    vars: {
+      DEPLOYMENT_ENV: 'production',
+      CONTACT_EMAIL: env.PRODUCTION_CONTACT_VERIFIED === 'contact@villagehub.uk'
+        ? 'contact@villagehub.uk' : 'villagehub@proton.me',
+    },
     d1_databases: [{ binding: 'DB', database_name: 'village-hub-production-db',
       database_id: database, migrations_dir: './migrations' }],
   };

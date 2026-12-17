@@ -40,10 +40,16 @@ The checked-in `wrangler.jsonc` and default npm commands always target local dev
 
 ## Magic-link delivery: UAT display mode, production email (Brevo)
 
-**Why the split:** Brevo sender verification requires DNS control of the sender's domain — a free `@proton.me` address can't be verified as a sending identity. Real magic-link emails therefore wait for `villagehub.uk` (production). Until then:
+### Incoming mail and public contact
+
+Keep `villagehub@proton.me` public until Cloudflare verifies the destination, the catch-all forwards both `contact@villagehub.uk` and a fresh test alias from an independent inbox, and a reply reaches the sender with the intended From address. Check spam and preserve Brevo authentication records. Forwarding alone does not configure sending as the domain.
+
+After verification, set `PRODUCTION_CONTACT_VERIFIED=contact@villagehub.uk` for every approved production deployment. Check the directory footer and privacy pages on both hosts. Remove the setting and redeploy with approval to restore the Proton contact. Keep the transactional sender independent.
+
+### Sign-in delivery
 
 - **UAT (workers.dev): on-page display mode.** Set the `DISPLAY_MAGIC_LINKS` secret on the deployed Worker (`npx wrangler secret put DISPLAY_MAGIC_LINKS`, any value). `/api/auth/request-link` then renders the single-use sign-in link directly on the page instead of emailing it — testers click straight through. Treat displayed links as private. ⚠️ **Never enable this in production**: anyone who can reach the page could sign in as any address, including Site Owner emails.
-- **Production (future, with `villagehub.uk`): Brevo transactional API v3.** A plain HTTPS POST (`https://api.brevo.com/v3/smtp/email`, `api-key` header) that slots into the existing `mail.js` adapter seam with no new dependency and no Cloudflare lock-in. Once the domain is live:
+- **Production (`villagehub.uk`): Brevo transactional API v3.** A plain HTTPS POST (`https://api.brevo.com/v3/smtp/email`, `api-key` header) that slots into the existing `mail.js` adapter seam with no new dependency and no Cloudflare lock-in. For recovery or rotation follow these steps.
   1. **Verify the sender:** add the domain (or an individual sender address on it) in the Brevo dashboard → complete DNS verification. Until this is done, API sends fail with a sender-not-verified error.
   2. **Create an API key:** Brevo → SMTP & API → API keys (v3), permission to send transactional emails; looks like `xkeysib-…`. Treat it like a password — never commit it.
   3. Use the production secret commands below to set `BREVO_API_KEY` and the verified `MAIL_FROM`. Never set `DISPLAY_MAGIC_LINKS` in production.
