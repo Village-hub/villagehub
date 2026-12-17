@@ -78,30 +78,49 @@ export default {
     const host = url.hostname.toLowerCase().replace(/\.$/, '');
     const liveHost = host === 'villagehub.uk' || host.endsWith('.villagehub.uk');
     const production = env.DEPLOYMENT_ENV === 'production';
+    const secure = response => {
+      const result = withSecurityHeaders(response);
+      if (production && liveHost && url.protocol === 'https:') {
+        // Short initial rollout. Brevo manages TLS on separate mail hosts.
+        result.headers.set('Strict-Transport-Security', 'max-age=86400');
+      }
+      return result;
+    };
     if (liveHost !== production || (production && (
       env.DISPLAY_MAGIC_LINKS !== undefined ||
       ![env.SESSION_SECRET, env.SITE_OWNER_EMAILS, env.BREVO_API_KEY, env.MAIL_FROM]
         .every(value => typeof value === 'string' && value.trim())
     ))) {
-      return withSecurityHeaders(new Response('Service unavailable', {
+      return secure(new Response('Service unavailable', {
         status: 503, headers: { 'Cache-Control': 'no-store' },
       }));
+    }
+
+    if (production && url.protocol === 'http:') {
+      if (!['GET', 'HEAD'].includes(request.method) || url.pathname === '/api/auth/verify') {
+        return secure(new Response('HTTPS required. Request a new sign-in link if needed.', {
+          status: 403, headers: { 'Cache-Control': 'no-store' },
+        }));
+      }
+      const destination = new URL(url);
+      destination.protocol = 'https:';
+      return secure(Response.redirect(destination.href, 308));
     }
 
     // PR-2: same-origin check on state-changing methods — CSRF defence-in-depth behind the
     // SameSite=Lax session cookie (single choke point: covers apex API routes AND village-host POSTs).
     if (!SAFE_METHODS.has(request.method) && !isSameOrigin(request, url)) {
-      return withSecurityHeaders(
+      return secure(
         new Response('Forbidden: cross-origin request rejected.', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }),
       );
     }
 
     try {
-      return withSecurityHeaders(await dispatch(request, env));
+      return secure(await dispatch(request, env));
     } catch (err) {
       // PR-2 global error boundary: friendly 500 + structured log instead of Cloudflare's default page.
       console.error(err?.message?.startsWith?.('D1_ERROR:') ? 'database_error' : 'worker_error');
-      return withSecurityHeaders(errorBoundaryPage());
+      return secure(errorBoundaryPage());
     }
   },
 };
@@ -110,6 +129,12 @@ export default {
 async function dispatch(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
+
+  if (path === '/.well-known/security.txt' && ['GET', 'HEAD'].includes(request.method)) {
+    return new Response(request.method === 'HEAD' ? null :
+      'Contact: mailto:contact@villagehub.uk\nExpires: 2027-11-30T00:00:00Z\nPreferred-Languages: en\n',
+      { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+  }
 
   // PR-2: uptime probe (PREPROD_PLAN Track B item 6 — UptimeRobot etc.); version tracks package.json.
   if (path === '/api/health') return Response.json({ ok: true, version: VERSION });

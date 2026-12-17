@@ -201,6 +201,16 @@ The v0.7.0 local rehearsal switched to v0.6.0 (80913be) and back on schema 0012.
 
 ## Worker monitoring
 
+### Transport and security contact
+
+Before promotion, confirm valid certificates on the apex and village hosts. After approved deployment, check HTTP and HTTPS for both homepages and a static asset. Worker-handled production GET and HEAD requests redirect to HTTPS except for sign-in verification. The Worker refuses insecure verification requests and writes. Static assets can bypass the Worker. Review Cloudflare edge redirect coverage separately, including the effect of redirects on HTTP POST requests.
+
+The initial HSTS lifetime is one day per host. Do not extend it to subdomains or preload while separate email service hosts need TLS review. To clear the policy, serve `max-age=0` over valid HTTPS. Check `/.well-known/security.txt` against SECURITY.md and renew before 30 November 2027.
+
+Review Brevo branded image and tracking host certificates in Brevo before changing DNS proxy settings. Verify real mail links and images separately from website checks.
+
+### Diagnostics
+
 UAT enables live diagnostics with log persistence, automatic invocation logs and traces disabled. Production defaults to disabled. Set `PRODUCTION_OBSERVABILITY=live` only for an approved production deploy after the UAT privacy check. Omit it on a subsequent approved deploy to disable again.
 
 1. Select the correct account and Worker. Compare request volume, errors and duration against the previous release in Metrics. Check D1 query latency separately. Time both `/api/health` and a directory search from the same client to distinguish network delays from database problems.

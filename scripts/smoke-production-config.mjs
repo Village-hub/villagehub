@@ -31,11 +31,33 @@ const status = async (host, env) =>
   (await worker.fetch(new Request('https://' + host + '/api/health'), env)).status;
 for (const host of ['villagehub.uk', 'tideswell.villagehub.uk']) {
   assert.equal(await status(host, live), 200);
+  const http = 'http://' + host;
+  for (const method of ['GET', 'HEAD']) {
+    const redirect = await worker.fetch(new Request(http + '/?q=Tideswell', { method }), live);
+    assert.equal(redirect.status, 308);
+    assert.equal(redirect.headers.get('location'), 'https://' + host + '/?q=Tideswell');
+    assert.equal(redirect.headers.has('strict-transport-security'), false);
+  }
+  for (const request of [new Request(http + '/api/auth/verify?token=fixture'),
+    new Request(http + '/submit', { method: 'POST' })]) {
+    const blocked = await worker.fetch(request, live);
+    assert.equal(blocked.status, 403);
+    assert.equal(blocked.headers.has('location'), false);
+    assert.ok(!(await blocked.text()).includes('fixture'));
+  }
+  const policy = await worker.fetch(new Request('https://' + host + '/.well-known/security.txt'), live);
+  assert.equal(policy.status, 200);
+  assert.equal(policy.headers.get('strict-transport-security'), 'max-age=86400');
+  assert.equal(policy.headers.get('content-type'), 'text/plain; charset=utf-8');
+  const content = await policy.text();
+  assert.match(content, /^Contact: mailto:contact@villagehub\.uk$/m);
+  assert.ok(Date.parse(content.match(/^Expires: (.+)$/m)[1]) > Date.now(), 'Renew security.txt');
   assert.equal(await status(host, secrets), 503);
   assert.equal(await status(host, { ...live, DISPLAY_MAGIC_LINKS: 'false' }), 503);
   for (const key of Object.keys(secrets)) assert.equal(await status(host, { ...live, [key]: '' }), 503);
 }
 assert.equal(await status('test.workers.dev', live), 503);
+assert.equal((await worker.fetch(new Request('http://localhost/api/health'), {})).status, 200);
 for (const [setting, expected] of [
   [undefined, 'contact@villagehub.uk'],
   ['unknown', 'contact@villagehub.uk'],
