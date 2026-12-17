@@ -43,7 +43,7 @@ Use the [Tideswell beta guide](BETA.md) after v0.10.0 ships. This release prepar
 
 ### Deployment and diagnostics
 
-Draft #76 tests sequential reporting, setup skips and the promotion source check. Draft #77 removes raw exception details and remote console delivery. Review and test these before enabling telemetry. Neither change is deployed.
+UAT includes CI reporting, private diagnostics, beta guidance, feed privacy, gated UAT delivery, monitoring configuration and contact settings (#76–82). Verify deployed behaviour separately before marking operational items complete.
 
 - [ ] **Report all test failures before deployment automation.** Remove the first-failure break in the CI smoke loop. Continue independent cases within suites, preserve sequential fixture isolation and identify dependent checks skipped after setup failures. Summarise every failure and exit unsuccessfully if any failed. Demonstrate two failures and a later passing test. Redact tokens and personal data from diagnostics.
 - [ ] **Cloudflare observability.** Enable and verify Worker logs and metrics separately in UAT and production. Track errors, latency, database and mail failures. Test alert delivery and document triage, retention and cost limits. Exclude magic links, cookies, personal addresses and request bodies.
@@ -52,7 +52,7 @@ Draft #76 tests sequential reporting, setup skips and the promotion source check
 
 ### Support and beta checks
 
-- [ ] **Domain contact.** The domain exists. Choose a monitored `@villagehub.uk` mailbox or forwarding address and verify inbound delivery and replies before replacing `villagehub@proton.me` in contact settings, fallbacks, privacy notice, footer, tests and docs. Keep the transactional sender separate.
+- [ ] **Domain contact.** Inbound delivery to `contact@villagehub.uk` and a threaded Brevo reply passed. Routine replies use Proton. Check a second alias and confirm the new footer and privacy notice after promotion.
 - [ ] **Ownership and notifications.** Improve invitations, handover and claim decisions. Notify the right owners of submissions, approvals and claims. Test duplicate delivery, failure handling and contact privacy.
 - [ ] **Documentation audit.** Review every tracked guide, including README, project plan, CONTRIBUTING, community files, examples, deployment, preproduction and exit plans. Reconcile commands, permissions, branch rules and automation with current code. Have a new contributor follow the instructions from a clean checkout and check links.
 - [ ] **Beta rehearsal.** Check SEO and social previews, accessibility, performance, security, feed author email exposure, privacy and ICO decisions. Restore a backup in scratch storage. Verify real sign-in, logout across hosts, moderation and recovery. Record risks and who handles feedback.

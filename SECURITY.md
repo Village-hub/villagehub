@@ -1,6 +1,6 @@
 # Reporting a security issue
 
-Email [villagehub@proton.me](mailto:villagehub@proton.me) privately with the subject “Village Hub security report”. Keep details out of public issues and pull requests.
+Email [contact@villagehub.uk](mailto:contact@villagehub.uk) privately with the subject “Village Hub security report”. Keep details out of public issues and pull requests.
 
 Include the affected version, expected and observed behaviour, impact and minimal steps using synthetic local data. Remove credentials, sign-in links, cookies and personal information. Please avoid testing on live accounts or production data.
 

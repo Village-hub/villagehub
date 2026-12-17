@@ -47,6 +47,7 @@ for (const [host, path, status] of [
   assert.equal(response.status, status, url);
   const body = await response.text();
   assert.ok(!body.includes('[demo]'), url);
+  if (!host && path === '/') assert.ok(body.includes('href="mailto:contact@villagehub.uk"'));
   if (host === 'missing.') assert.ok(body.includes('href="https://villagehub.uk/"'));
   if (path === '/sitemap.xml') assert.ok(body.includes('https://tideswell.villagehub.uk'));
 }
