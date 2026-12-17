@@ -141,9 +141,19 @@ export function listingCategories(env, villageId) {
 }
 
 export function publishedNamesakes(env, villageId, title) {
-  return getAll(env, `SELECT id, title FROM listings WHERE village_id = ?
+  return getAll(env, `SELECT id, title, owner_user_id IS NULL AS available FROM listings WHERE village_id = ?
     AND status = 'published' AND archived_at IS NULL
-    AND trim(title) = trim(?) COLLATE NOCASE ORDER BY id`, [villageId, title]);
+    AND replace(trim(title), ' ', '') = replace(trim(?), ' ', '') COLLATE NOCASE ORDER BY id`, [villageId, title]);
+}
+
+export function onboardingVillages(env) {
+  return getAll(env, "SELECT id, slug, name FROM villages WHERE status = 'active' ORDER BY name");
+}
+
+export function findOrganisations(env, villageId, title) {
+  return getAll(env, `SELECT id,title,kind,owner_user_id IS NULL AS available FROM listings
+    WHERE village_id = ? AND status = 'published' AND archived_at IS NULL
+    AND instr(lower(title),lower(?)) > 0 ORDER BY title COLLATE NOCASE LIMIT 20`, [villageId, title]);
 }
 
 export function villageListings(env, villageId) {

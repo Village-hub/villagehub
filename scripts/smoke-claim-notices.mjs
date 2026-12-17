@@ -31,6 +31,11 @@ const env = {
     batch: statements => statements.map(stmt => stmt.run()),
   },
 };
+const duplicate = await listingAction(env, 'owner@example.org', new URLSearchParams({
+  title: ' EXAMPLE ', kind: 'business', mode_0: 'arrange',
+}), 'tideswell', null, 'create');
+assert.match(await duplicate.text(), /Edit published listing #1/);
+assert.equal(db.prepare('SELECT count(*) n FROM listings').get().n, 1);
 const messages = [];
 const original = globalThis.fetch;
 const log = console.error;
