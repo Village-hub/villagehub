@@ -147,6 +147,40 @@ export function setListingArchive(env, listing, archive, actor, moderator) {
   ]);
 }
 
+// D1 executes this batch atomically. Recheck both authority and the observed primary
+// inside the transaction, including when a queued request races a previous transfer.
+export async function changeListingOwners(env, listing, actor, targetId, action) {
+  const { id, village_id: villageId, owner_user_id: primary } = listing;
+  if (!primary || !['add', 'remove', 'transfer'].includes(action) ||
+      (action === 'transfer' && primary === targetId)) return false;
+  const scope = `SELECT l.id FROM listings l JOIN villages v ON v.id=l.village_id
+    JOIN users a ON a.email=? JOIN users t ON t.id=?
+    WHERE l.id=? AND v.id=? AND v.status='active' AND l.owner_user_id=?
+      AND (a.is_site_owner=1 OR EXISTS (SELECT 1 FROM village_members m
+        WHERE m.user_id=a.id AND m.village_id=v.id AND m.role='owner')
+        OR EXISTS (SELECT 1 FROM listing_owners o WHERE o.listing_id=l.id
+          AND o.user_id=a.id AND (? <> 'transfer' OR a.id=l.owner_user_id)))`;
+  const params = [actor, targetId, id, villageId, primary, action];
+  const add = { sql: `INSERT OR IGNORE INTO listing_owners (listing_id,user_id)
+    SELECT id, ? FROM (${scope})`, params: [targetId, ...params] };
+  if (action === 'add') return Boolean((await batch(env, [add]))[0].meta.changes);
+
+  const transfer = action === 'transfer';
+  const removed = transfer ? primary : targetId;
+  const remove = { sql: `DELETE FROM listing_owners WHERE listing_id IN (${scope})
+    AND user_id=? AND EXISTS (SELECT 1 FROM listing_owners WHERE listing_id=? AND user_id<>?)`,
+    params: [...params, removed, id, removed] };
+  // Only a successful removal of the primary can leave its pointer without a row.
+  const repoint = { sql: `UPDATE listings SET owner_user_id=(
+      SELECT user_id FROM listing_owners WHERE listing_id=?
+      ORDER BY (user_id=?) DESC, added_at, user_id LIMIT 1
+    ), updated_at=datetime('now') WHERE id=? AND village_id=? AND owner_user_id=?
+      AND NOT EXISTS (SELECT 1 FROM listing_owners WHERE listing_id=? AND user_id=?)`,
+    params: [id, transfer ? targetId : null, id, villageId, removed, id, removed] };
+  const results = await batch(env, transfer ? [add, remove, repoint] : [remove, repoint]);
+  return results.at(-2).meta.changes === 1;
+}
+
 export function queueListingClaim(env, listing, email) {
   return run(env, `INSERT INTO listing_claims (listing_id, user_id)
     SELECT l.id, u.id FROM listings l CROSS JOIN users u WHERE l.id = ? AND l.village_id = ?
