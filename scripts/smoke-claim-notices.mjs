@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { listingAction } from '../src/worker/routes/listings.js';
+import { listingAction, listingPage } from '../src/worker/routes/listings.js';
 import { notifyReviewers, notifyListingDecision } from '../src/worker/lib/review-mail.js';
 import { decideListing } from '../src/worker/lib/db.js';
 
@@ -143,6 +143,28 @@ try {
   assert.equal(messages.filter(m => m.subject.endsWith('approved') &&
     m.to[0].email === 'claimant@example.org').length, 1);
   assert.deepEqual(errors, [['mail_delivery_failed']]);
+  db.exec(`DELETE FROM village_members WHERE user_id=2;
+    INSERT INTO listings(id,village_id,title,status,owner_user_id)
+    SELECT 2,id,'Example','rejected',2 FROM villages;
+    INSERT INTO listing_owners(listing_id,user_id) VALUES(2,2);
+    INSERT INTO listings(id,village_id,title,status)
+    SELECT 3,id,'Pending group','pending' FROM villages;`);
+  const manage = async (edit, actor = 'owner@example.org') => {
+    const query = new URLSearchParams({ listings: village.slug });
+    if (edit) query.set('edit', edit);
+    return (await listingPage(env, actor, query)).text();
+  };
+  const overview = await manage();
+  const [active, history] = overview.split('<summary>Rejected and archived (1)</summary>');
+  assert.ok(active.includes('edit=1') && !active.includes('edit=2'));
+  assert.equal(active.match(/edit=3/g)?.length, 1);
+  assert.ok(history.includes('edit=2'));
+  const rejected = await manage(2);
+  assert.ok(rejected.includes('Hidden from visitors') && rejected.includes('Edit published listing #1'));
+  const ownerOnly = await manage(2, 'claimant@example.org');
+  assert.ok(ownerOnly.includes('Hidden from visitors') && !ownerOnly.includes('Edit published listing'));
+  db.exec("UPDATE listings SET archived_at=datetime('now') WHERE id=2");
+  assert.ok((await manage(2)).includes('Edit published listing #1'));
 } finally {
   console.error = log;
   globalThis.fetch = original;

@@ -285,11 +285,12 @@ function renderConfirmDelete(email, notice) {
  * must already have signed in once (same as village role grants).
  */
 function renderMyListingsCard(listings, env) {
-  const items = listings
+  const hidden = listings.filter(l => l.archived_at || l.status === 'rejected');
+  const items = rows => rows
     .map((l) => {
       const owners = l.owner_emails.join(', ');
       return `<li><strong>${escapeHtml(l.title)}</strong> <span class="muted">(${escapeHtml(l.village_slug)} · ${l.archived_at ? 'archived' : escapeHtml(l.status)})</span>
-        <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}">${l.archived_at ? 'Restore listing' : 'Edit or archive'}</a>
+        <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}">${l.archived_at ? 'Restore listing' : 'Edit or archive'} #${l.id}</a>
         <p class="muted" style="margin:.25rem 0">Owners: ${escapeHtml(owners)}${l.is_primary ? ' — you are the primary owner' : ''}</p>
         ${invitation(env, l, false)}
         <form method="post" action="/api/manage/villages/${encodeURIComponent(l.village_slug)}/listings/owners" style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.25rem 0">
@@ -306,8 +307,9 @@ function renderMyListingsCard(listings, env) {
       <h2 style="margin-top:0">Your listings (business/group identity)</h2>
       <p class="muted">Listings you own. Add or remove co-owners by email — they must have signed in at least once (v1 rule). Transferring primary ownership hands the listing to a new organiser and removes you from its owner set.</p>
       <ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${items}
+        ${items(listings.filter(l => !l.archived_at && l.status !== 'rejected'))}
       </ul>
+      ${hidden.length ? `<details><summary>Rejected and archived (${hidden.length})</summary><ul>${items(hidden)}</ul></details>` : ''}
     </div>`;
 }
 
