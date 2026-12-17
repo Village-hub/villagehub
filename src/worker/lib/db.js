@@ -24,9 +24,76 @@ export function saveVillageSettings(env, id, level, facebook, instagram) {
 }
 
 // Both public surfaces share the same projection. Attribution stays in moderation queries.
-export function publicPosts(env, villageId, limit) {
-  return getAll(env, `SELECT id, body, featured, created_at FROM posts
-    WHERE village_id = ? ORDER BY featured DESC, created_at DESC, id DESC LIMIT ?`, [villageId, limit]);
+export function publicPosts(env, villageId, limit, listingId = null, browse = null) {
+  const filter = browse?.filter || 'all';
+  // Group upcoming and recent items in threes so a long series cannot bury
+  // updates. A sparse side leaves room for the other to fill the page.
+  const timeline = browse ? `ranked AS (
+    SELECT *, CASE WHEN starts_at >= datetime('now') THEN 1 ELSE 0 END AS future
+    FROM visible
+  ), timeline AS (
+    SELECT *, (row_number() OVER (PARTITION BY future ORDER BY featured DESC,
+      CASE WHEN future THEN starts_at END ASC, coalesce(starts_at, created_at) DESC,
+      id DESC, starts_at IS NULL DESC) - 1) / 3 AS block FROM ranked
+  ) SELECT * FROM timeline ORDER BY featured DESC, block, future DESC,` :
+  `next_events AS (
+    SELECT * FROM visible WHERE starts_at >= datetime('now') ORDER BY starts_at, id LIMIT 5
+  ), timeline AS (
+    SELECT * FROM next_events UNION ALL
+    SELECT * FROM visible WHERE starts_at IS NULL OR starts_at < datetime('now')
+  ) SELECT * FROM timeline ORDER BY CASE WHEN ? IS NULL THEN featured ELSE 0 END DESC,`;
+  return getAll(env, `WITH activity AS (
+    SELECT id, body, featured, created_at, listing_id, NULL AS starts_at FROM posts WHERE village_id = ? AND ? != 'events'
+    UNION ALL
+    SELECT id, title, 0, created_at, listing_id, starts_at FROM events WHERE village_id = ? AND ? != 'posts'
+  ), visible AS (
+  SELECT a.*, l.title AS publisher FROM activity a
+    LEFT JOIN listings l ON l.id = a.listing_id AND l.village_id = ?
+    WHERE (a.listing_id IS NULL OR (l.status = 'published' AND l.archived_at IS NULL))
+      AND (? IS NULL OR a.listing_id = ?)
+  ), ${timeline}
+    CASE WHEN starts_at >= datetime('now') THEN starts_at END ASC NULLS LAST,
+    coalesce(starts_at, created_at) DESC, id DESC, starts_at IS NULL DESC LIMIT ? OFFSET ?`,
+  [villageId, filter, villageId, filter, villageId, listingId, listingId,
+    ...(browse ? [] : [listingId]), limit, browse?.offset || 0]);
+}
+
+export function ownedOrganisers(env, villageId, email) {
+  return getAll(env, `SELECT l.id, l.title FROM listings l
+    JOIN listing_owners o ON o.listing_id = l.id JOIN users u ON u.id = o.user_id
+    WHERE u.email = ? AND l.village_id = ? AND l.status = 'published'
+      AND l.archived_at IS NULL ORDER BY l.title COLLATE NOCASE`, [email, villageId]);
+}
+
+export function publishPost(env, villageId, email, body, listingId) {
+  return run(env, `INSERT INTO posts (village_id, author_email, body, listing_id)
+    VALUES (?, ?, ?, ?)`, [villageId, email, body, listingId]);
+}
+
+// Restrict both the original event and its replacement organiser for listing owners.
+const eventScope = ` AND (? OR listing_id IN (
+  SELECT o.listing_id FROM listing_owners o JOIN users u ON u.id = o.user_id
+  JOIN listings l ON l.id = o.listing_id WHERE u.email = ? AND l.village_id = events.village_id
+  AND l.status = 'published' AND l.archived_at IS NULL))`;
+
+export function managedEvents(env, villageId, access, id = null) {
+  return getAll(env, `SELECT * FROM events WHERE village_id = ? AND (? IS NULL OR id = ?)
+    ${eventScope} ORDER BY starts_at ASC`, [villageId, id, id, +access.owner, access.email]);
+}
+
+export function seriesDates(env, villageId, selected, scope, access) {
+  return getAll(env, `SELECT id, starts_at FROM events WHERE village_id = ? AND series_id = ?
+    AND listing_id IS ? AND starts_at >= ?` + eventScope,
+    [villageId, selected.series_id, selected.listing_id, scope === 'following' ? selected.starts_at : '',
+      +access.owner, access.email]);
+}
+
+export function deleteEvent(env, villageId, selected, scope, access) {
+  const filter = scope === 'one' ? 'id = ?' : 'series_id = ? AND listing_id IS ? AND starts_at >= ?';
+  const values = scope === 'one' ? [selected.id] :
+    [selected.series_id, selected.listing_id, scope === 'following' ? selected.starts_at : ''];
+  return run(env, 'DELETE FROM events WHERE village_id = ? AND ' + filter + eventScope,
+    [villageId, ...values, +access.owner, access.email]);
 }
 
 export function publicListing(env, villageId, id) {
@@ -92,6 +159,64 @@ export function managedListing(env, villageId, id) {
 
 export function listingCategories(env, villageId) {
   return getAll(env, 'SELECT id, name FROM categories WHERE village_id = ? ORDER BY sort_order, name', [villageId]);
+}
+
+export function publishedNamesakes(env, villageId, title) {
+  return getAll(env, `SELECT id, title, owner_user_id IS NULL AS available FROM listings WHERE village_id = ?
+    AND status = 'published' AND archived_at IS NULL
+    AND replace(trim(title), ' ', '') = replace(trim(?), ' ', '') COLLATE NOCASE ORDER BY id`, [villageId, title]);
+}
+
+export function onboardingVillages(env) {
+  return getAll(env, "SELECT id, slug, name FROM villages WHERE status = 'active' ORDER BY name");
+}
+
+export function organisationDestinations(env, source, email) {
+  return getAll(env, `SELECT v.slug, v.name, v.moderation_level, l.id, l.status, l.archived_at,
+    EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON u.id=o.user_id
+      WHERE o.listing_id=l.id AND u.email=?) AS owned
+    FROM villages v LEFT JOIN listings l ON l.village_id=v.id AND l.organisation_key=?
+    WHERE v.status='active' AND v.id<>? ORDER BY v.name`, [email, source.organisation_key, source.village_id]);
+}
+
+// D1 batch is transactional. Recheck the live source, destination and actor on write.
+// Only public profile fields travel. Local roles, contacts, claims and content stay put.
+export async function shareOrganisation(env, source, destination, email, refresh) {
+  const key = source.organisation_key || crypto.randomUUID();
+  const origin = `SELECT l.*, u.id AS actor FROM listings l
+    JOIN listing_owners o ON o.listing_id=l.id JOIN users u ON u.id=o.user_id
+    JOIN villages v ON v.id=l.village_id
+    WHERE l.id=? AND v.id=? AND v.status='active' AND l.archived_at IS NULL
+    AND l.status='published' AND u.email=? AND l.organisation_key=?`;
+  const params = [source.id, source.village_id, email, key, destination.id];
+  const status = "CASE WHEN v.moderation_level='auto' THEN 'published' ELSE 'pending' END";
+  const target = `FROM (${origin}) s JOIN villages v ON v.id=? AND v.status='active' AND v.id<>s.village_id`;
+  if (refresh) {
+    return run(env, `UPDATE listings SET title=s.title, description=s.description, url=s.url,
+      kind=s.kind, profile_json=s.profile_json, updated_at=datetime('now'), status=${status}
+      ${target} WHERE listings.village_id=v.id AND listings.organisation_key=s.organisation_key
+      AND listings.archived_at IS NULL AND listings.id=? AND EXISTS (
+        SELECT 1 FROM listing_owners o WHERE o.listing_id=listings.id AND o.user_id=s.actor)`,
+    [...params, refresh]);
+  }
+  const results = await batch(env, [
+    { sql: `UPDATE listings SET organisation_key=? WHERE id=? AND organisation_key IS NULL
+      AND village_id=? AND archived_at IS NULL AND status='published' AND EXISTS (
+        SELECT 1 FROM listing_owners o JOIN users u ON u.id=o.user_id WHERE o.listing_id=listings.id AND u.email=?)`,
+      params: [key, source.id, source.village_id, email] },
+    { sql: `INSERT INTO listings (village_id, title, description, url, kind, profile_json, owner_user_id, status, organisation_key)
+      SELECT v.id, s.title, s.description, s.url, s.kind, s.profile_json, s.actor, ${status}, s.organisation_key
+      ${target} WHERE NOT EXISTS (SELECT 1 FROM listings x WHERE x.village_id=v.id AND
+        (x.organisation_key=s.organisation_key OR (x.status IN ('published','pending') AND x.archived_at IS NULL
+        AND replace(trim(x.title),' ','')=replace(trim(s.title),' ','') COLLATE NOCASE)))`, params },
+  ]);
+  return results[1];
+}
+
+export function findOrganisations(env, villageId, title) {
+  return getAll(env, `SELECT id,title,kind,owner_user_id IS NULL AS available FROM listings
+    WHERE village_id = ? AND status = 'published' AND archived_at IS NULL
+    AND instr(lower(title),lower(?)) > 0 ORDER BY title COLLATE NOCASE LIMIT 20`, [villageId, title]);
 }
 
 export function villageListings(env, villageId) {
@@ -307,12 +432,25 @@ export function eventOrganisers(env, villageId) {
     AND status = 'published' AND archived_at IS NULL ORDER BY title COLLATE NOCASE`, [villageId]);
 }
 
-export function saveEvent(env, villageId, id, event, email) {
+export function saveEvent(env, villageId, id, event, access) {
+  if (event.series) {
+    return run(env, `UPDATE events SET title = ?, description = ?, location = ?,
+      starts_at = json_extract(d.value, '$.start'), ends_at = json_extract(d.value, '$.end')
+      FROM json_each(?) AS d WHERE events.id = json_extract(d.value, '$.id')
+      AND village_id = ? AND series_id = ? AND listing_id IS ?` + eventScope,
+      [event.title, event.description, event.location, JSON.stringify(event.dates),
+        villageId, event.series, event.organiser, +access.owner, access.email]);
+  }
   const values = [event.title, event.description, event.location, event.start, event.end, event.organiser];
   if (id) return run(env, `UPDATE events SET title = ?, description = ?, location = ?, starts_at = ?,
-    ends_at = ?, listing_id = ? WHERE id = ? AND village_id = ?`, [...values, id, villageId]);
-  return run(env, `INSERT INTO events (title, description, location, starts_at, ends_at, listing_id, village_id, created_by_email)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [...values, villageId, email]);
+    ends_at = ?, listing_id = ?, series_id = CASE WHEN listing_id IS ? THEN series_id END
+    WHERE id = ? AND village_id = ?` + eventScope,
+    [...values, event.organiser, id, villageId, +access.owner, access.email]);
+  // One SQLite statement keeps the series atomic and avoids a bind per occurrence.
+  return run(env, `INSERT INTO events (title, description, location, starts_at, ends_at, listing_id, village_id, created_by_email, series_id)
+    SELECT ?, ?, ?, json_extract(value, '$.start'), json_extract(value, '$.end'), ?, ?, ?, ?
+    FROM json_each(?)`, [event.title, event.description, event.location, event.organiser,
+    villageId, access.email, event.dates.length > 1 ? crypto.randomUUID() : null, JSON.stringify(event.dates)]);
 }
 
 export function registryVillage(env, slug) {
@@ -340,4 +478,39 @@ export function applyRegistryChange(env, village, change, audit) {
     ? { sql: 'UPDATE villages SET status = ? WHERE id = ?', params: [change.status, village.id] }
     : { sql: 'UPDATE villages SET moderation_level = ? WHERE id = ?', params: [change.level, village.id] };
   return batch(env, [update, audit]);
+}
+
+
+// Editing a post requires both its original author and current publishing access.
+const authorScope = `village_id = ? AND author_email = ? AND
+  ((listing_id IS NULL AND ?) OR listing_id IN (
+    SELECT l.id FROM listings l WHERE l.village_id = posts.village_id
+    AND l.status = 'published' AND l.archived_at IS NULL AND (? OR EXISTS (
+      SELECT 1 FROM listing_owners o JOIN users u ON u.id = o.user_id
+      WHERE o.listing_id = l.id AND u.email = ?))))`;
+
+function authorParams(villageId, access) {
+  return [villageId, access.email, +access.owner, +access.owner, access.email];
+}
+
+export function authorPosts(env, villageId, access, listingId, offset) {
+  return getAll(env, `SELECT id, body, created_at, listing_id FROM posts WHERE ${authorScope}
+    AND (? IS NULL OR listing_id = ?) ORDER BY created_at DESC, id DESC LIMIT 11 OFFSET ?`,
+    [...authorParams(villageId, access), listingId, listingId, offset]);
+}
+
+export function changeAuthorPost(env, villageId, access, id, body) {
+  const where = ' WHERE id = ? AND ' + authorScope;
+  const params = [id, ...authorParams(villageId, access)];
+  return body === null
+    ? run(env, 'DELETE FROM posts' + where, params)
+    : run(env, 'UPDATE posts SET body = ?' + where, [body, ...params]);
+}
+
+
+export function publicPostById(env, villageId, id) {
+  return getFirst(env, `SELECT p.id,p.listing_id,p.body,p.created_at,p.featured,l.title AS publisher
+    FROM posts p LEFT JOIN listings l ON l.id=p.listing_id AND l.village_id=p.village_id
+    WHERE p.id=? AND p.village_id=? AND (p.listing_id IS NULL OR
+      (l.status='published' AND l.archived_at IS NULL))`, [id, villageId]);
 }

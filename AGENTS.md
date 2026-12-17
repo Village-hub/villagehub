@@ -18,7 +18,7 @@
 ## Handover · 16 December 2026
 
 - Village Hub is an AGPL community directory. After v0.10.0, follow `docs/BETA.md` for Tideswell testing with friends and real business listings. Continue 0.x development during beta from v0.11.0. Defer v1.0.0 until after beta and explicit launch approval.
-- Production v0.9.0 (#75, main db24d15) was promoted from c170426. UAT includes #92 at e5ae4dc. The v0.10.0 candidate and production both use schema 0014. The image experiment remains local only. Keep `uat` permanent and protected against deletion, including after promotion. Reserve `v1.0.0` for public launch.
+- Production v0.10.0 uses schema 0014. UAT through #103 uses 0016. The v0.11.0 candidate adds 0017 for linked organisation profiles. Verify the actual migration ledger and branch before deployment. Preserve both permanent branches.
 - Read the dashboard in `project.md`, relevant phase in `docs/PHASES.md` and latest decisions in `docs/DECISIONS.md`, Tracks B/C in `docs/PREPROD_PLAN.md` and the matching section of `docs/DEPLOYMENT.md`. Some checkboxes, migration numbers and suite counts predate #41. Check current code, tags, migrations and CI before planning. Update the dashboard when completing a phase item.
 - Already implemented through migration `0010` are directory search, village pages, listings and moderation, onboarding, roles, account deletion, group pages, posts, events, RSS/ICS, abuse controls, governance audit, privacy and discovery routes. Facebook settings and host validation already shipped.
 
@@ -26,8 +26,8 @@
 
 1. **Prepare real content and ownership.** Keep `seed.sql` for local and isolated UAT fixtures. The production baseline in `seed-production.sql` uses `approve_all` and adds no sample content or owner. Review existing roles and settings separately. Visits grant no roles. A Site Owner can assign a signed-in account from the vacancies section of `/manage`. Confirm the intended owner before opening access.
 2. **Confirm launch prerequisites.** Check the production account, D1 binding, apex and wildcard routing, verified Brevo sender and DNS, ICO fee decision, monitoring and backup arrangements. The public enquiry address is `contact@villagehub.uk`. Verify the inbox and confirm controller details, lawful basis, retention and provider arrangements before launch.
-3. **Rehearse the release.** Verify the exact commit on UAT and applied migrations. `workers.dev` covers path routes only. Exercise village hosts locally and verify real email, shared sign-in/logout across hosts, content, moderation, feeds, sitemap, robots, 404 and rate limits on the configured domain. `/api/health` reports Worker version only. Check a DB-backed page too.
-4. **After launch**, revisit image uploads (client resize, server validation, storage adapter). Remaining Phase 8 work includes recurring meetings and badges. Include privacy and permission tests as each lands. Keep cross-village normalisation deferred until duplication warrants it.
+3. **Rehearse the release.** Verify the exact commit on UAT and applied migrations. Check `/tideswell` on the isolated UAT Worker after #106. Exercise village hosts locally and verify real email, shared sign-in/logout across hosts, content, moderation, feeds, sitemap, robots, 404 and rate limits on the configured domain. `/api/health` reports Worker version only. Check a DB-backed page too.
+4. **After launch**, revisit image uploads (client resize, server validation, storage adapter). Remaining Phase 8 work includes recurring meetings and badges. Include privacy and permission tests as each lands. Keep linked village profiles independently moderated. Refresh only when the actor owns both listings.
 
 ## Code map and invariants
 

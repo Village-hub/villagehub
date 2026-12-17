@@ -208,12 +208,12 @@ if (!ownerCookie) { console.error(`No session for ${OWNER_EMAIL} — is ${LOG} b
 let plainCookie;
 {
   const anonRes = await vpost('/post', undefined, { body: 'anonymous attempt' });
-  check('anonymous POST /post is refused with the role banner', (await anonRes.text()).includes('Only Village Owners and Editors can post here'));
+  check('anonymous POST /post is refused with the role banner', (await anonRes.text()).includes('Only Village Owners and listing owners can post here'));
 
   plainCookie = await signIn(PLAIN_EMAIL);
   check('plain signer gets a session', Boolean(plainCookie));
   const plainHtml = await (await vpost('/post', plainCookie, { body: 'plain attempt' })).text();
-  check('signed-in user with no role cannot post to the feed', plainHtml.includes('Only Village Owners and Editors can post here'));
+  check('signed-in user with no role cannot post to the feed', plainHtml.includes('Only Village Owners and listing owners can post here'));
 
   const refused = d1(`SELECT COUNT(*) AS n FROM posts WHERE village_id = ${VID}`);
   check('no posts row created for refused attempts', Number(refused[0]?.n ?? -1) === 0);
@@ -248,10 +248,11 @@ let editorCookie;
   const edDash = await (await fetch(`${BASE}/manage`, { headers: { cookie: editorCookie } })).text();
   check('editor dashboard lists the moderatable village', edDash.includes('Smoke Phase Five') || edDash.includes(VILLAGE_SLUG));
 
-  // Content endpoints accept owner OR editor — the editor can post to the feed.
+  // Editor privileges alone do not confer publishing rights.
   await sleep(1100); // ensure a distinct created_at second from the owner's post (ordering check below)
   const edPost = await vpost('/post', editorCookie, { body: `Editor feed post ${Date.now()}` });
-  check('Village Editor can post to the feed', (await edPost.text()).includes('Your post is live'));
+  check('Village Editor cannot publish', (await edPost.text()).includes('Only Village Owners and listing owners'));
+  await vpost('/post', ownerCookie, { body: 'Second owner announcement' });
 
   // ...but governance endpoints stay owner-only.
   const edGrant = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/members/grant-owner`, editorCookie, { email: PLAIN_EMAIL });
@@ -386,10 +387,10 @@ let editorCookie;
 // --- 5. feed moderation: pinning exclusivity, unpin, delete ------------------------------
 {
   const posts = d1(`SELECT id, author_email, body FROM posts WHERE village_id = ${VID} ORDER BY id ASC`);
-  check('two feed posts exist (owner + editor)', posts.length === 2);
+  check('two feed posts exist (both by owner)', posts.length === 2);
   const postA = posts[0]; // owner's — older created_at
-  const postB = posts[1]; // editor's
-  check('moderation keeps author identities', postA.author_email === OWNER_EMAIL && postB.author_email === EDITOR_EMAIL);
+  const postB = posts[1]; // second announcement
+  check('moderation keeps author identities', postA.author_email === OWNER_EMAIL && postB.author_email === OWNER_EMAIL);
 
   const featureA = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/posts/${postA.id}/feature`, ownerCookie, {});
   check('owner can pin a feed post', featureA.status === 302 && featureA.location.includes('Pinned'));

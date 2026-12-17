@@ -74,3 +74,14 @@ article.public-listing {
   .village-banner img { display: none; }
   .diary { padding: 14px; }
 }
+
+.activity { padding-block: 1rem; overflow-wrap: anywhere; }
+.activity + .activity { border-top: 1px solid #e3ddcf; }
+.activity p { margin: .4rem 0 0; }
+.feed-links { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.feed-links a { padding: .6rem .9rem; border-radius: 2rem; font-weight: 600; }
+.feed-links a[aria-current] { color: white; background: #20432e; text-decoration: none; }
+.public-listing + .card { margin-top: 1.25rem; }
+
+.share-actions { display:inline-flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
+.share-actions button { background:none; color:#20432e; border:1px solid currentColor; border-radius:1rem; font:inherit; padding:.4rem .75rem; cursor:pointer; }

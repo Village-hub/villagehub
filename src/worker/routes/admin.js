@@ -245,7 +245,7 @@ export async function handleAdminAction(request, env) {
     if (segs.length === 4 && segs[3] === 'create') {
       return listingAction(env, email, form, segs[1], null, 'create');
     }
-    if (segs.length === 5 && ['edit', 'archive', 'restore', 'request-claim', 'review-claim'].includes(segs[4])) {
+    if (segs.length === 5 && ['edit', 'archive', 'restore', 'request-claim', 'review-claim', 'share'].includes(segs[4])) {
       return listingAction(env, email, form, segs[1], Number(segs[3]), segs[4]);
     }
   }
@@ -423,7 +423,7 @@ export async function handleAdminAction(request, env) {
     if (intent === 'resident') {
       return redirect('/manage?ok=' + encodeURIComponent('Saved — you are set up as a resident. Enjoy the village pages!'));
     }
-    return redirect('/manage?ok=' + encodeURIComponent("Saved — use \"Suggest a listing\" on your village page to apply; each village's owners approve independently."));
+    return redirect('/manage?organisation=1');
   }
 
   // POST /api/manage/account/delete — self-service account erasure (v0.2.0). Typed-email

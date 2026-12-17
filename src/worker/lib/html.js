@@ -78,8 +78,16 @@ form, fieldset, input, select, textarea { min-width:0; max-width:100%; }
   main { padding:1.25rem .85rem 3rem; }
   .card { padding:1rem; }
   input:not([type=radio]):not([type=checkbox]), select, textarea { font-size:1rem !important; }
-  .table-scroll button, .table-scroll a { display:inline-block; min-height: 2rem; }
+  .table-scroll button, .table-scroll a, .manage-nav a { display:inline-flex; align-items:center; min-height:44px; }
+  .event-list :is(table,tbody,tr,td) { display:block; width:100%; white-space:normal !important; }
+  .event-list thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .event-list td:last-child { text-align:left !important; }
+  .event-list select, input[type="datetime-local"] { width:100%; }
+  .event-editor button { width:100%; margin-top:.75rem; min-height:44px; }
+  .event-editor select { display:block; max-width:100%; padding:.6rem; }
 }
+.share-actions { display:inline-flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
+.share-actions button { background:none; color:var(--green); border:1px solid currentColor; margin:0; padding:.4rem .75rem; }
 .schedule strong { color:var(--green); }
 @media(max-width: 560px) {
   .slots { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -93,7 +101,7 @@ ${extraHead}
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<header class="site"><a href="/"><span aria-hidden="true">🏡</span> Village Hub</a><span class="muted" style="color:#d8e2cf">${escapeHtml(title)}</span></header>
+<header class="site"><!--primary-navigation--><span class="muted" style="color:#d8e2cf">${escapeHtml(title)}</span></header>
 <main id="main">${body}</main>
 <!-- PR-2 CSP hardening: progressive-enhancement helpers live in /app.js (data-confirm dialogs) — no inline handlers anywhere. -->
 <script src="/app.js" defer></script>
@@ -102,9 +110,14 @@ ${extraHead}
 }
 
 /** Public enquiry address, independent of the transactional mail sender. */
-export function contactLink(env) {
+export function contactAddress(env) {
   const configured = String(env.CONTACT_EMAIL || "").trim();
   const email = /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(configured)
     ? configured : "contact@villagehub.uk";
+  return email;
+}
+
+export function contactLink(env) {
+  const email = contactAddress(env);
   return `<a href="mailto:${email}">${email}</a>`;
 }

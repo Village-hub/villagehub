@@ -6,11 +6,11 @@ Site Owners have platform responsibilities. Village membership and listing owner
 
 | Role | Scope | How granted | Can do |
 |---|---|---|---|
-| **Site Owner** | Global (platform) | Bootstrap: `SITE_OWNER_EMAILS` env allowlist checked at sign-in; afterwards existing Site Owners add more via the admin block on `/manage` | Approve/reject new-village requests (`village_requests`) — approval creates the village and makes the requester its Village Owner; manage Site Owners; implicit authority over everything else |
-| **Village Owner** | Per village | Site Owner approval of a request or explicit grant by a Site Owner or existing Village Owner | Add co-owners/editors for their village; approve/reject listing applications (`listings.status`) respecting the village's `moderation_level`; set moderation level (settings page) |
-| **Village Editor** | Per village | An existing owner of that village granting it from `/manage` — v1 only to emails that already have a `users` row | Content moderation only: post to the village feed, pin/unpin/delete posts, create and edit group pages. Governance (role grants, listing review/claims, settings) stays owner-only |
-| **Site User** | Global | First verified sign-in | Submit suggestions and request ownership. Feed posting requires village moderation rights. |
-| **Business/group owner** | Per listing | Signed-in suggestion, verified claim or explicit grant | Manage that listing and its co-owners. This grants no village role. |
+| **Site Owner** | Global (platform) | Bootstrap: `SITE_OWNER_EMAILS` env allowlist checked at sign-in; afterwards existing Site Owners add more via the admin block on `/manage` | Approve/reject new-village requests (`village_requests`) — approval creates the village and makes the requester its Village Owner; manage Site Owners; publishing requires a village or listing role |
+| **Village Owner** | Per village | Site Owner approval of a request or explicit grant by a Site Owner or existing Village Owner | Publish village announcements and events or select a published listing as organiser. Add co-owners/editors for their village; approve/reject listing applications (`listings.status`) respecting the village's `moderation_level`; set moderation level (settings page) |
+| **Village Editor** | Per village | An existing owner of that village granting it from `/manage` — v1 only to emails that already have a `users` row | Moderate existing posts (pin, unpin, delete), create and edit group pages. Governance (role grants, listing review/claims, settings) stays owner-only |
+| **Site User** | Global | First verified sign-in | Submit suggestions and request ownership. Read feeds and calendars. No publishing rights by default. |
+| **Business/group owner** | Per listing | Signed-in suggestion, verified claim or explicit grant | Manage that listing and its co-owners. Owners and co-owners can post updates and manage events for their own published, active listings. This grants no village role. |
 
 Village membership lives in `village_members`. Listing co-owners live in `listing_owners`. Keep the primary owner in that set, or null when the set is empty.
 

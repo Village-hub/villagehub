@@ -81,3 +81,24 @@ const coOwner = invitation(production, { ...listing, owner_user_id: 3 }, false);
 assert.match(coOwner, /Invite a co-owner/);
 assert.doesNotMatch(coOwner, /claim=|secret/);
 console.log('Calendar, invitation, validation and version checks passed.');
+
+const split = new URLSearchParams({
+  address: 'Hall & Garden', postcode: 'sk17 8aa', start_0: '09:00', end_0: '12:00',
+  second_0: '14:00', finish_0: '18:00', fromDate_0: '2027-06-14', toDate_0: '2027-06-16',
+  fromDate_1: '2027-06-21', specialStart_1: '08:00', specialEnd_1: '10:00',
+});
+const venue = { profile_json: parseProfile(split).json };
+const at = stamp => publicProfile(venue, Date.parse(stamp + 'Z'));
+assert.match(at('2027-06-07T13:00'), /Open now/);
+assert.doesNotMatch(at('2027-06-07T12:00'), /Open now/);
+assert.match(at('2027-06-14T13:00'), /Closed today/);
+assert.doesNotMatch(at('2027-06-14T13:00'), /Open now/);
+assert.match(at('2027-06-21T07:30'), /Open now/);
+assert.doesNotMatch(at('2027-06-21T13:00'), /Open now/);
+assert.match(at('2027-06-21T13:00'), /Hall%20%26%20Garden%2C%20SK17%208AA/);
+assert.match(profileFields(venue.profile_json), /value="14:00"/);
+split.set('fromDate_1','2027-06-15');
+assert.ok(parseProfile(split).error);
+split.set('fromDate_1','2027-06-21');
+split.set('second_0','11:00');
+assert.ok(parseProfile(split).error);

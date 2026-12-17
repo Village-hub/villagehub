@@ -9,6 +9,7 @@
  */
 import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } from '../lib/auth.js';
 import { getFirst, getAll, villagesWithoutOwners, registryRows, listingQueues, myPendingClaims } from '../lib/db.js';
+import { villageHref as organisationHost } from '../lib/village.js';
 import { isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { villageContentForm } from '../lib/village-content.js';
 import { invitation } from '../lib/invitations.js';
@@ -17,7 +18,8 @@ import { loginQuery } from './auth.js';
 import { registry } from './registry.js';
 import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
-import { villageDomain } from '../lib/village.js';
+import { villageDomain, villageHref } from '../lib/village.js';
+import { onboardingVillages, findOrganisations } from '../lib/db.js';
 
 export async function handleManage(request, env) {
   const url = new URL(request.url);
@@ -29,6 +31,7 @@ export async function handleManage(request, env) {
     console.error('session_verification_failed:manage');
   }
   if (!email) return renderLogin(url, env);
+  if (url.searchParams.has('organisation')) return organisationFinder(env, url);
   if (url.searchParams.has('listings') || url.searchParams.has('claim')) return listingPage(env, email, url.searchParams);
 
   // Phase 4: list the villages this user belongs to (membership rows join via users.email).
@@ -119,6 +122,7 @@ export async function handleManage(request, env) {
     }
     myListings = rows.map((row) => ({
       ...row,
+      home: organisationHost(row.village_slug, url, env),
       owner_emails: ownersByListing.get(row.id) ?? [],
       is_primary: row.primary_email === email,
     }));
@@ -168,6 +172,33 @@ export async function handleManage(request, env) {
   if (url.searchParams.get('confirm-delete') === '1') return renderConfirmDelete(email, notice);
 
   return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent, recentPosts, groupPages, myListings, queues, claims);
+}
+
+async function organisationFinder(env, url) {
+  const villages = await onboardingVillages(env);
+  const village = villages.find(v => v.slug === url.searchParams.get('village'));
+  const title = (url.searchParams.get('name') || '').trim().slice(0, 200);
+  const kind = url.searchParams.get('kind') === 'group' ? 'group' : 'business';
+  let results = '';
+  if (village && title) {
+    const base = escapeHtml(villageHref(village.slug, url, env));
+    const matches = await findOrganisations(env, village.id, title);
+    results = `<section class="card"><h2>Matches in ${escapeHtml(village.name)}</h2>
+      ${matches.map(l => `<p><a href="${base}/listings/${l.id}">${escapeHtml(l.title)}</a> · ${l.kind === 'group' ? 'Group' : 'Business'} ·
+        ${l.available ? `<a href="/manage?claim=${l.id}">Claim this listing</a>` : 'Already claimed'}</p>`).join('') || '<p>No matches found.</p>'}
+      <p>Missing from the list? <a href="${base}/submit?kind=${kind}&amp;title=${encodeURIComponent(title)}">Add your ${kind === 'group' ? 'club or group' : 'business'}</a></p>
+    </section>`;
+  }
+  return htmlPage('Find your organisation', `<p><a href="/manage">Back to Manage</a></p>
+    <h1>Find your organisation</h1><p>Check the directory before adding a new listing.</p>
+    <form method="get" action="/manage" class="card">
+      <input type="hidden" name="organisation" value="1">
+      <label>Village<select name="village" required><option value="">Choose a village</option>
+      ${villages.map(v => `<option value="${escapeHtml(v.slug)}"${v === village ? ' selected' : ''}>${escapeHtml(v.name)}</option>`).join('')}</select></label>
+      <label>Type<select name="kind"><option value="business">Business</option><option value="group"${kind === 'group' ? ' selected' : ''}>Club or group</option></select></label>
+      <label>Organisation name<input name="name" required maxlength="200" value="${escapeHtml(title)}"></label>
+      <button>Search listings</button>
+    </form>${results}`);
 }
 
 function htmlPage(title, body) {
@@ -231,6 +262,7 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     <nav class="manage-nav" aria-label="Manage sections">
       ${listingAdmin || ownerCards ? '<a href="#village-admin">Village administration</a>' : ''}
       ${adminCard ? '<a href="#site-admin">Site administration</a>' : ''}
+      ${listingCards ? '<a href="#my-listings">Your listings</a>' : ''}
       <a href="#my-account">My account</a>
       <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
     </nav>
@@ -285,11 +317,22 @@ function renderConfirmDelete(email, notice) {
  * must already have signed in once (same as village role grants).
  */
 function renderMyListingsCard(listings, env) {
-  const items = listings
+  const hidden = listings.filter(l => l.archived_at || l.status === 'rejected');
+  const items = rows => rows
     .map((l) => {
+      const home = escapeHtml(l.home);
       const owners = l.owner_emails.join(', ');
       return `<li><strong>${escapeHtml(l.title)}</strong> <span class="muted">(${escapeHtml(l.village_slug)} · ${l.archived_at ? 'archived' : escapeHtml(l.status)})</span>
-        <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}">${l.archived_at ? 'Restore listing' : 'Edit or archive'}</a>
+        <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}">${l.archived_at ? 'Restore listing' : 'Edit or archive'} #${l.id}</a>
+        ${l.status === 'published' && !l.archived_at ? `<nav class="manage-nav" aria-label="Manage ${escapeHtml(l.title)}">
+          <a href="${home}/listings/${l.id}">View listing</a>
+          <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;share=${l.id}">Manage other villages</a>
+          <a href="${home}/post?listing_id=${l.id}">Post an update</a>
+          <a href="${home}/post?manage=1&amp;listing_id=${l.id}">My posts</a>
+          <a href="${home}/events/manage?listing_id=${l.id}#add-event">Add event</a>
+          <a href="${home}/events/manage?listing_id=${l.id}">Manage events</a>
+        </nav>` : ''}
+        <details><summary>Manage ownership</summary>
         <p class="muted" style="margin:.25rem 0">Owners: ${escapeHtml(owners)}${l.is_primary ? ' — you are the primary owner' : ''}</p>
         ${invitation(env, l, false)}
         <form method="post" action="/api/manage/villages/${encodeURIComponent(l.village_slug)}/listings/owners" style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.25rem 0">
@@ -298,16 +341,17 @@ function renderMyListingsCard(listings, env) {
           <button type="submit" name="action" value="add">Add owner</button>
           <button type="submit" name="action" value="remove" class="reject">Remove owner</button>
           ${l.is_primary ? '<button type="submit" name="action" value="transfer">Transfer ownership to them</button>' : ''}
-        </form></li>`;
+        </form></details></li>`;
     })
     .join('\n        ');
   return `
     <div class="card">
-      <h2 style="margin-top:0">Your listings (business/group identity)</h2>
+      <h2 id="my-listings" tabindex="-1" style="margin-top:0">Your listings</h2>
       <p class="muted">Listings you own. Add or remove co-owners by email — they must have signed in at least once (v1 rule). Transferring primary ownership hands the listing to a new organiser and removes you from its owner set.</p>
       <ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${items}
+        ${items(listings.filter(l => !l.archived_at && l.status !== 'rejected'))}
       </ul>
+      ${hidden.length ? `<details><summary>Rejected and archived (${hidden.length})</summary><ul>${items(hidden)}</ul></details>` : ''}
     </div>`;
 }
 
@@ -323,7 +367,7 @@ function renderOnboardingCard(roleIntent) {
     <div class="card">
       <h2 style="margin-top:0">What best describes you?</h2>
       ${current}
-      ${roleIntent === 'business_group' ? '<p>Find your organisation on your village page and choose “Claim this listing”. If it is missing, choose “Suggest a listing” and select Business or Group.</p>' : ''}
+      ${roleIntent === 'business_group' ? '<p><a href="/manage?organisation=1">Find, claim or add your organisation</a></p>' : ''}
       <form method="post" action="/api/manage/onboarding" style="display:inline-block;margin-right:.5rem">
         <input type="hidden" name="intent" value="resident">
         <button type="submit">I'm a resident</button>

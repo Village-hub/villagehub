@@ -30,7 +30,6 @@ Merged into UAT at `29b633b`: #64 community files, #65 listing feedback and opti
 - [ ] **Homepage discovery.** On a small monitor, make the village directory or a clear jump link visible before scrolling. Submit search by keyboard or button and land on the results or empty state below the sticky header. Check without JavaScript.
 - [ ] **Hero image.** Compress the 1,278,222-byte village illustration. Compare transferred bytes and visual quality on phone and desktop. Check both homepage and village banner for cropping and layout shifts.
 - [ ] **Management and customisation.** Separate personal settings from village administration. Make adding an unclaimed business easy to find. Add village descriptions, welcome text and local resources. Check navigation, keyboard access and touch layouts across public pages and management.
-- [ ] **Images.** Assess storage cost and privacy before enabling logos, village photos or event uploads. Prototype resizing and server-side validation behind a storage adapter. Keep the £0 monthly target.
 
 ### Make contributing easier
 
@@ -60,12 +59,22 @@ UAT includes CI reporting, private diagnostics, beta guidance, feed privacy, gat
 ## After v0.10.0 — Tideswell beta
 
 - [ ] Add accurate, unclaimed local business listings and verify their public pages on mobile and desktop.
-- [ ] Invite friends to try discovery, sign-in and suggestions. Collect feedback privately and record anonymised issues.
+- [ ] Invite friends to try discovery, sign-in and suggestions. Collect feedback in person and record anonymised issues.
 
 ## v0.11.0 and later 0.x releases — Active beta
 
 - [ ] Prioritise feedback, ship improvements through UAT and ask participants to retest. Repeat as needed.
 - [ ] Review outstanding issues, listing accuracy, support and recovery with the maintainer.
+
+### v0.11.0 candidate checks
+
+- [ ] Run the [beta rehearsal](BETA.md) after merging profile hours and directions (#104), linked organisations (#105), UAT paths (#106), event preview and discovery (#107) and public sharing (#108).
+- [ ] Record the exact UAT commit and migration 0017. Confirm the production backup and migration plan before promotion.
+
+### Later backlog
+
+- Image uploads for business, club and village heroes. Revisit storage costs, validation, privacy and accessibility before choosing a release.
+- A separate village forum needs a moderation plan. Keep public feeds limited to authorised publishers.
 
 ## v1.0.0 — Deferred until after beta
 

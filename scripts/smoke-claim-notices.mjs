@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { listingAction } from '../src/worker/routes/listings.js';
+import { listingAction, listingPage } from '../src/worker/routes/listings.js';
 import { notifyReviewers, notifyListingDecision } from '../src/worker/lib/review-mail.js';
 import { decideListing } from '../src/worker/lib/db.js';
 
@@ -31,6 +31,11 @@ const env = {
     batch: statements => statements.map(stmt => stmt.run()),
   },
 };
+const duplicate = await listingAction(env, 'owner@example.org', new URLSearchParams({
+  title: ' EXAMPLE ', kind: 'business', mode_0: 'arrange',
+}), 'tideswell', null, 'create');
+assert.match(await duplicate.text(), /Edit published listing #1/);
+assert.equal(db.prepare('SELECT count(*) n FROM listings').get().n, 1);
 const messages = [];
 const original = globalThis.fetch;
 const log = console.error;
@@ -143,6 +148,49 @@ try {
   assert.equal(messages.filter(m => m.subject.endsWith('approved') &&
     m.to[0].email === 'claimant@example.org').length, 1);
   assert.deepEqual(errors, [['mail_delivery_failed']]);
+  db.exec(`DELETE FROM village_members WHERE user_id=2;
+    INSERT INTO listings(id,village_id,title,status,owner_user_id)
+    SELECT 2,id,'Example','rejected',2 FROM villages;
+    INSERT INTO listing_owners(listing_id,user_id) VALUES(2,2);
+    INSERT INTO listings(id,village_id,title,status)
+    SELECT 3,id,'Pending group','pending' FROM villages;`);
+  const manage = async (edit, actor = 'owner@example.org') => {
+    const query = new URLSearchParams({ listings: village.slug });
+    if (edit) query.set('edit', edit);
+    return (await listingPage(env, actor, query)).text();
+  };
+  const overview = await manage();
+  const [active, history] = overview.split('<summary>Rejected and archived (1)</summary>');
+  assert.ok(active.includes('edit=1') && !active.includes('edit=2'));
+  assert.equal(active.match(/edit=3/g)?.length, 1);
+  assert.ok(history.includes('edit=2'));
+  const rejected = await manage(2);
+  assert.ok(rejected.includes('Hidden from visitors') && rejected.includes('Edit published listing #1'));
+  const ownerOnly = await manage(2, 'claimant@example.org');
+  assert.ok(ownerOnly.includes('Hidden from visitors') && !ownerOnly.includes('Edit published listing'));
+  db.exec("UPDATE listings SET archived_at=datetime('now') WHERE id=2");
+  assert.ok((await manage(2)).includes('Edit published listing #1'));
+  db.exec("INSERT INTO villages (slug,name,moderation_level) VALUES ('dale','Dale','approve_all'), ('wood','Wood','auto')");
+  const actor = db.prepare('SELECT u.email FROM listings l JOIN users u ON u.id=l.owner_user_id WHERE l.id=1').get().email;
+  const share = async (sender, fields) => {
+    const res = await listingAction({ ...env, DISPLAY_MAGIC_LINKS: '1' }, sender, new URLSearchParams(fields), village.slug, 1, 'share');
+    return res.headers.get('Location');
+  };
+  const dale = { destination: 'dale' };
+  assert.match(await share('unrelated@example.org', dale), /err=/);
+  assert.match(await share(actor, dale), /ok=/);
+  assert.match(await share(actor, dale), /err=/);
+  const copy = db.prepare("SELECT l.* FROM listings l JOIN villages v ON v.id=l.village_id WHERE v.slug='dale'").get();
+  assert.equal(copy.status, 'pending');
+  assert.ok(!copy.contact_email && copy.organisation_key);
+  assert.equal(db.prepare('SELECT user_id FROM listing_owners WHERE listing_id=?').get(copy.id).user_id, copy.owner_user_id);
+  db.exec("UPDATE listings SET title='Updated' WHERE id=1");
+  assert.match(await share(actor, { ...dale, refresh: copy.id, confirm: 'yes' }), /ok=/);
+  assert.equal(db.prepare('SELECT title FROM listings WHERE id=?').get(copy.id).title, 'Updated');
+  assert.match(await share(actor, { destination: 'wood' }), /ok=/);
+  assert.equal(db.prepare("SELECT l.status FROM listings l JOIN villages v ON l.village_id=v.id WHERE v.slug='wood'").get().status,'published');
+  const linked = await listingPage(env, actor, new URLSearchParams({ listings: village.slug, share: 1 }));
+  assert.match(await linked.text(), /Update in Dale/);
 } finally {
   console.error = log;
   globalThis.fetch = original;

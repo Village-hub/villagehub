@@ -61,11 +61,18 @@ async function overview(env, village) {
     db.villageListings(env, village.id), db.listingClaims(env, village.id),
   ]);
   const pending = rows.filter(l => l.status === 'pending' && !l.archived_at);
+  const published = rows.filter(l => l.status === 'published' && !l.archived_at);
+  const hidden = rows.filter(l => l.archived_at || l.status === 'rejected');
+  const row = l => `<div class="listing-row">
+    <h3><a href="${panel(village.slug)}&amp;edit=${l.id}">${esc(l.title)} · #${l.id}</a></h3>
+    <span class="muted">${l.kind === 'group' ? 'Group' : 'Business'} · ${l.archived_at ? 'Archived' : esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</span>
+    ${invitation(env, l, true)}
+  </div>`;
   return page('Listings in ' + village.name, `
     <p><a href="${panel(village.slug)}&amp;edit=new">Add a business or group</a></p>
     ${pending.length ? `<section class="card"><h2>Pending listings</h2>
       ${pending.map(l => `<article class="listing-row">
-        <h3>${esc(l.title)}</h3>
+        <h3><a href="${panel(village.slug)}&amp;edit=${l.id}">${esc(l.title)} · #${l.id}</a></h3>
         ${l.description ? `<p>${esc(l.description)}</p>` : ''}
         ${isHttpUrl(l.url) ? `<p><a href="${esc(l.url)}" rel="noopener noreferrer">${esc(l.url)}</a></p>` : ''}
         ${publicProfile(l)}
@@ -77,15 +84,14 @@ async function overview(env, village) {
     ${claims.length ? `<section class="card"><h2>Ownership requests</h2>
       <p>Confirm that each person represents the organisation before granting access.</p>
       ${claims.map(c => reviewRow(c, village.slug)).join('')}</section>` : ''}
-    <section class="card"><h2>Village listings</h2>
-    ${rows.map(l => `<div class="listing-row">
-      <h3><a href="${panel(village.slug)}&amp;edit=${l.id}">${esc(l.title)}</a></h3>
-      <span class="muted">${l.kind === 'group' ? 'Group' : 'Business'} · ${l.archived_at ? 'Archived' : esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</span>
-      ${invitation(env, l, true)}
-    </div>`).join('') || '<p>No listings yet.</p>'}</section>`);
+    <section class="card"><h2>Published listings</h2>
+    ${published.map(row).join('') || '<p>No published listings yet.</p>'}</section>
+    ${hidden.length ? `<details class="card"><summary>Rejected and archived (${hidden.length})</summary>
+      <p>These listings are hidden from visitors. Editing one will not update a published listing with the same name.</p>
+      ${hidden.map(row).join('')}</details>` : ''}`);
 }
 
-function editor(village, l, categories, moderator, form) {
+function editor(village, l, categories, moderator, form, matches = []) {
   const base = endpoint(village.slug);
   const back = moderator ? `<p><a href="${panel(village.slug)}">All village listings</a></p>` : '';
   const title = l.id ? l.title : 'Add a business or group';
@@ -97,9 +103,14 @@ function editor(village, l, categories, moderator, form) {
     <form method="post" action="${base}/${l.id}/${l.archived_at ? 'restore' : 'archive'}">
       <button class="${l.archived_at ? '' : 'reject'}">${l.archived_at ? 'Restore' : 'Archive'} listing</button>
     </form></section>` : '';
-  if (l.archived_at) return page(title, back + archive);
+  const alternatives = matches.map(other => `<p><a href="${panel(village.slug)}&amp;edit=${other.id}">Edit published listing #${other.id} · ${esc(other.title)}</a></p>`).join('');
+  if (l.archived_at) return page(title, back + `<p>Listing #${l.id} is archived and hidden from visitors.</p>` + alternatives + archive);
   return page(title, `${back}${l.error ? `<p class="banner err">${esc(l.error)}</p>` : ''}<section class="card"><h2>${esc(village.name)}</h2>
-    ${l.id ? `<p class="muted">Current status · ${esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</p>` : ''}
+    ${l.id ? `<p class="muted">Listing #${l.id} · ${esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</p>` : ''}
+    ${l.id && l.status !== 'published' ? `<p class="banner err">Hidden from visitors. Changes here only affect listing #${l.id}.
+      ${moderator ? `<a href="${panel(village.slug)}">Check published listings</a> before editing.` : ''}</p>` : ''}
+    ${alternatives}
+    ${!l.id && matches.length ? '<p>Check the existing listing before adding another with the same name.</p>' : ''}
     ${!l.id ? '<p>Publish an unclaimed listing on behalf of a local organisation.</p>' : ''}
     <form class="listing-form" method="post" action="${action}">
       <label for="title">Name</label><input id="title" name="title" required maxlength="200" value="${esc(l.title || '')}">
@@ -118,6 +129,7 @@ function editor(village, l, categories, moderator, form) {
         <p class="muted">Use a trusted organisation address. A verified match grants ownership. Leave blank to review every request.</p>` : ''}
       ${profileFields(form ? null : l.profile_json, form)}
       ${review ? '<p>Saving sends the listing for review. It will be hidden until approved.</p>' : ''}
+      ${!l.id && matches.length ? '<label><input type="checkbox" name="distinct" value="yes" required> This is a different organisation</label>' : ''}
       <button>${!l.id ? 'Publish listing' : review ? 'Send for review' : 'Save changes'}</button>
     </form></section>${archive}`);
 }
@@ -130,12 +142,34 @@ export async function listingPage(env, email, params) {
   const village = await db.listingVillage(env, params.get('listings'));
   if (!village) return fail('Village not found.');
   const moderator = await governs(env, email, village);
+  if (params.has('share')) {
+    const id = Number(params.get('share'));
+    const source = Number.isSafeInteger(id) && await db.publicListing(env, village.id, id);
+    if (!source || !await isListingOwner(env, email, id)) return fail('Listing unavailable.');
+    const listing = await db.managedListing(env, village.id, id);
+    const destinations = await db.organisationDestinations(env, listing, email);
+    return page('Manage other villages', `<h2>${esc(source.title)} · ${esc(village.name)}</h2>
+      <p>Copy this public profile to another village you serve. Each village manages its own approval, posts, events and owners. Only you become the new listing’s first owner.</p>
+      <p>Changes stay local until you choose to replace another profile. This replaces its name, type, description, website, location, hours and public contacts.</p>
+      ${destinations.map(v => `<section class="card"><h3>${esc(v.name)}</h3>
+        ${v.id && !v.owned ? '<p>Already linked. Contact the local owner.</p>' :
+          v.archived_at ? '<p>Restore this listing before updating it.</p>' :
+          `<form method="post" action="${endpoint(village.slug)}/${id}/share">
+          <input type="hidden" name="destination" value="${esc(v.slug)}">
+          <p>${v.moderation_level === 'auto' ? 'Publishes immediately.' : 'Hidden until approved by this village.'}</p>
+          ${v.id ? `<input type="hidden" name="refresh" value="${v.id}">
+            <label><input type="checkbox" name="confirm" value="yes" required> Replace the ${esc(v.status)} profile in ${esc(v.name)}</label>` : ''}
+          <button>${v.id ? 'Update' : 'Add'} in ${esc(v.name)}</button></form>`}
+      </section>`).join('') || '<p>No other villages are available yet.</p>'}`);
+  }
   const edit = params.get('edit');
   if (!edit && moderator) return overview(env, village);
   if (edit !== 'new' && !/^[1-9][0-9]{0,15}$/.test(edit)) return fail('Invalid listing.');
   const l = edit === 'new' ? (moderator ? {} : null) : await db.managedListing(env, village.id, Number(edit));
   if (!l || (!moderator && !await isListingOwner(env, email, l.id))) return fail('Listing unavailable.');
-  return editor(village, l, await db.listingCategories(env, village.id), moderator);
+  const matches = moderator && l.id && (l.archived_at || l.status !== 'published')
+    ? await db.publishedNamesakes(env, village.id, l.title) : [];
+  return editor(village, l, await db.listingCategories(env, village.id), moderator, null, matches);
 }
 
 async function fields(env, village, form, actor) {
@@ -160,15 +194,17 @@ export async function listingAction(env, email, form, slug, id, action) {
   const audit = (event, target, detail = '') => recordGovernanceEvent(env, email, event,
     { targetType: 'listing', targetId: target, villageSlug: slug, detail });
   const moderator = await governs(env, email, village);
-  const retry = async (data, listing = {}) => editor(village, {
+  const retry = async (data, listing = {}, matches = []) => editor(village, {
     ...listing, ...data, category_id: data.categoryId, contact_email: data.contact,
-  }, await db.listingCategories(env, village.id), moderator, form);
+  }, await db.listingCategories(env, village.id), moderator, form, matches);
   const invalid = () => fail('Check the name, type, category, description, email and website. Use an http or https website.');
   if (action === 'create') {
     if (!moderator) return fail('Only a village or site owner can publish on behalf of others.');
     const data = await fields(env, village, form, email);
     if (!data) return invalid();
     if (data.error) return retry(data);
+    const matches = await db.publishedNamesakes(env, village.id, data.title);
+    if (matches.length && form.get('distinct') !== 'yes') return retry(data, {}, matches);
     const created = await db.createUnownedListing(env, village.id, data);
     await audit(GA.listingCreated, created);
     return ok('Listing published. The organisation can now claim it.');
@@ -177,6 +213,23 @@ export async function listingAction(env, email, form, slug, id, action) {
   if (!Number.isSafeInteger(id) || id < 1) return fail('Invalid listing.');
   const l = await db.managedListing(env, village.id, id);
   if (!l) return fail('Listing unavailable.');
+  if (action === 'share') {
+    const destination = await db.listingVillage(env, String(form.get('destination') || ''));
+    if (!destination || destination.id === village.id || l.archived_at || l.status !== 'published' ||
+        !await isListingOwner(env, email, id)) return fail('Listing unavailable.');
+    const refresh = Number(form.get('refresh'));
+    if (form.has('refresh') && (!Number.isSafeInteger(refresh) || refresh < 1 || form.get('confirm') !== 'yes')) {
+      return fail('Confirm the profile replacement.');
+    }
+    const result = await db.shareOrganisation(env, l, destination, email, refresh);
+    if (!result.meta.changes) return fail('No changes made. Check for an existing listing or ask the destination village owner.');
+    await recordGovernanceEvent(env, email, refresh ? GA.listingEdited : GA.listingCreated, {
+      targetType: 'listing', targetId: refresh || result.meta.last_row_id,
+      villageSlug: destination.slug, detail: 'Shared from listing #' + id,
+    });
+    if (destination.moderation_level !== 'auto') await notifyReviewers(env, destination, 'listing');
+    return ok(destination.moderation_level === 'auto' ? 'Profile published.' : 'Profile sent for village approval.');
+  }
   if (action === 'request-claim' || action === 'review-claim') {
     if (l.archived_at || l.owner_user_id || l.status !== 'published') return fail('Listing unavailable to claim.');
     const stale = () => fail('This request is no longer available.');

@@ -1,0 +1,51 @@
+import { escapeHtml } from './html.js';
+import { previewLinks, uatHost } from './uat.js';
+import { isVillageSlug } from './validate.js';
+import { slugFromHostname, villageHref, villageDomain } from './village.js';
+
+function primaryNavigation(url, env) {
+  const hostSlug = env.previewSlug || slugFromHostname(url.hostname, env);
+  const listingSlug = url.pathname === '/manage' && url.searchParams.get('listings');
+  const slug = listingSlug && isVillageSlug(listingSlug) ? listingSlug : hostSlug;
+  const local = url.hostname.endsWith('.localhost');
+  const home = local ? `${url.protocol}//localhost${url.port ? ':' + url.port : ''}/`
+    : hostSlug ? `https://${villageDomain(env)}/` : '/';
+  const village = slug ? villageHref(slug, url, env) + '/' : home + '#villages';
+  return `<nav aria-label="Main">
+    <a href="${escapeHtml(home)}">Village Hub home</a> ·
+    <a href="${escapeHtml(village)}">${slug ? 'View village' : 'Find a village'}</a>
+  </nav>`;
+}
+
+function isOffsite(href, url, env) {
+  let destination;
+  try {
+    destination = new URL(href, url);
+  } catch {
+    return false;
+  }
+  if (!['http:', 'https:'].includes(destination.protocol)) return false;
+  const host = destination.hostname.replace(/\.$/, '');
+  const domain = villageDomain(env);
+  if (host === url.hostname || host === domain || host.endsWith('.' + domain)) return false;
+  const local = name => name === 'localhost' || name === '127.0.0.1' || name.endsWith('.localhost');
+  return !(local(url.hostname) && local(host));
+}
+
+// Apply once to the Worker's escaped HTML templates, including the two custom
+// homepages. Leave form submissions, skip links and email handlers alone.
+export async function pageNavigation(response, url, env) {
+  if (!response.body || !response.headers.get('Content-Type')?.startsWith('text/html')) return response;
+  const template = (await response.text())
+    .replace('<!--primary-navigation-->', () => primaryNavigation(url, env));
+  const html = (url.hostname === uatHost ? previewLinks(template, env.previewPrefix) : template)
+    .replace(/<a\s[^>]*>/gi, tag => {
+      const href = tag.match(/\shref="([^"]*)"/i)?.[1];
+      if (!href || !isOffsite(href, url, env)) return tag;
+      if (/\srel="/i.test(tag)) return tag.slice(0, -1) + ' target="_blank">';
+      return tag.replace('<a ', '<a target="_blank" rel="noopener" ');
+    });
+  const result = new Response(html, response);
+  result.headers.delete('Content-Length');
+  return result;
+}

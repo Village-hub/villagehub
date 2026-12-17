@@ -17,12 +17,14 @@ import { handleVillageRequestPage, handleVillageRequestCreate } from './routes/v
 import { handleVillageHost } from './routes/village.js';
 import { handleDirectory } from './routes/directory.js';
 import { handlePrivacy, handleSitemap, handleRobots } from './routes/site.js';
+import { pageNavigation } from './lib/navigation.js';
+import { previewRoute, uatHost } from './lib/uat.js';
 import { layout } from './lib/html.js';
 
 /** Bump alongside package.json at release time (PREPROD_PLAN PR-2); surfaced by /api/health.
  *  NOT exported from this module — workerd treats every named export as a Handler entry, so a plain
  *  string export crashes the runtime ("Incorrect type for map entry"). */
-const VERSION = '0.10.0';
+const VERSION = '0.11.0';
 
 // PREPROD_PLAN PR-2: CSP is strict for scripts — the app's only inline handler (the event-delete
 // confirm in routes/village.js) moved to public/app.js + data-confirm, so no script unsafe-inline
@@ -116,11 +118,24 @@ export default {
     }
 
     try {
-      return secure(await dispatch(request, env));
+      if (!production && host === uatHost) {
+        const route = previewRoute(request, url);
+        const preview = Object.assign(Object.create(env), {
+          previewSlug: route?.slug, previewPrefix: route?.prefix || '',
+        });
+        const response = await dispatch(route?.request || request, preview);
+        const page = await pageNavigation(response, route?.url || url, preview);
+        const result = secure(page);
+        result.headers.set('X-Robots-Tag', 'noindex, nofollow');
+        const location = result.headers.get('Location');
+        if (route && /^\/(?!\/)/.test(location)) result.headers.set('Location', route.prefix + location);
+        return result;
+      }
+      return secure(await pageNavigation(await dispatch(request, env), url, env));
     } catch (err) {
       // PR-2 global error boundary: friendly 500 + structured log instead of Cloudflare's default page.
       console.error(err?.message?.startsWith?.('D1_ERROR:') ? 'database_error' : 'worker_error');
-      return secure(errorBoundaryPage());
+      return secure(await pageNavigation(errorBoundaryPage(), url, env));
     }
   },
 };
