@@ -46,7 +46,7 @@
 
 ## Phase 5 — Self-serve management *(cost: $0)*
 
-- [ ] Dedicated business/group onboarding remains open. The village page supports claiming an existing listing and choosing the type when suggesting a new one.
+- [x] #100 added the UAT organisation finder, claim flow and prefilled suggestions.
 - [x] Business feed posting UI — chronological, text-first v1 (no comments/likes/reactions by design); `/post` on each village subdomain is owner/editor-gated (`npm run smoke:phase5`)
 - [x] Group template editor (structured optional fields) — create/edit/delete forms on the /manage dashboard with public `/groups/<slug>` rendering; the "link to existing website" alternative rides the existing `/submit` listing flow (`listings.url`) rather than a dedicated UI
 - [ ] Image upload with client-side Canvas resize → R2 via `storage.js` adapter; server validates dimensions/size
@@ -62,7 +62,7 @@
 
 - [x] Public new-village request form (creates `village_requests` rows; approved via the Site Owner admin block built in Phase 5 — see Roles & permissions) — shipped as `/request-village` + `POST /api/village-requests`; smoke:onboarding covers anonymous/signed-in submission, slug validation, pending-dedupe and post-rejection cooldown
 - [x] "What best describes you?" onboarding block on `/manage` after first sign-in: resident / would like to start a village (→ village request) / runs a business or group (→ claim-or-create listing flow); updatable later from the same page — see Roles & permissions. Intent persisted as `users.role_intent` (migration 0005); the business/group branch explains how to claim or suggest a listing.
-- [ ] Optional evolution if per-village duplication of business details becomes a problem: normalised `entities` + `entity_villages` tables giving one source of truth across villages (see Roles & permissions) — Phase 8's structured profiles (hours, links, kind) make cross-village duplication costlier; the revisit trigger is defined in the Phase 8 cross-cutting notes
+- [ ] Check linked profiles with separate local approval under #105.
 - [x] SEO/OG meta per village, sitemap — shipped 2026-12-15 (PR-4): canonical + Open Graph/Twitter meta on village pages; `/sitemap.xml` built from D1 at request time (`src/worker/routes/site.js`, host-agnostic — no CF-specific APIs per EXIT_PLAN rule 2) so newly approved villages appear without a deploy; plus `/robots.txt`. Site-level OG image + PNG favicon landed with the brand graphics — see docs/brand-assets.md
 - [x] RSS/Atom feed per village + events `.ics` subscription link — shipped as RSS 2.0 (`lib/rss.js`, `/feed` on each village subdomain, linked from the village footer) plus an aggregate upcoming-events calendar at `/events.ics`; per-event `.ics` downloads pre-date Phase 6; smoke-tested (`npm run smoke:events`). Atom rejected in favour of RSS for widest reader support (Decision Log 2026-12-12)
 - [x] Feed discovery polish — shipped 2026-12-15 (PR-4): `feedHref` head slot wired into the village shell (`<link rel="alternate" type="application/rss+xml">`) and a visible `/events.ics` subscription link on each calendar page; footer already links `/feed`
@@ -72,7 +72,7 @@
 - [x] Privacy page — shipped 2026-12-15 (PR-4): host-agnostic plain-English notice at `/privacy` on every host (`src/worker/routes/site.js`), footer-linked from both shells; covers stored data, self-service erasure via the /manage danger zone and how to reach a human. UK ICO fee check remains open as Track B item 4 (non-code)
 - [ ] Analytics wired up (Cloudflare Web Analytics — optional, graceful degradation per EXIT_PLAN.md)
 - [x] Dynamic village directory — shipped as a Worker-rendered apex route (`src/worker/routes/directory.js`): approved villages render from D1 as cards with published-listing counts, and the hero search box now hits a server-side LIKE filter (name/slug); static `public/index.html` deleted 2026-12-12 — app pages keep one rendering path (`layout()`), while the landing renders its own warm-theme document since 2026-12-13 (`npm run smoke:directory`) *(fleet review 2026-12-11)*
-- [x] Event creation & management UI for Village Owners/Editors — shipped as `/events/manage` (+ per-event edit at `/events/manage/<id>`) on each village subdomain, gated by `canModerateVillage` (owner and editor tiers both pass — event CRUD is content moderation); UK wall-time → UTC conversion on save; `created_by_email` attribution stamped on insert; cross-village scoping probes prove a foreign event id no-ops (`npm run smoke:events`) *(fleet review 2026-12-11)*
+- [x] Village Owners manage village events. Published listing owners manage their own events. Editor status alone grants no publishing access. New series support bulk changes from migration 0016.
 
 ## Phase 7 — Polish & launch *(cost: $0)*
 
@@ -109,7 +109,7 @@ Growth feature set for when the site scales: village owners creating unclaimed c
 - [x] Village and Site Owners can publish unclaimed businesses and groups. They and listing owners can edit, archive and restore. Moderated villages review organisation edits before republication.
 - [x] Public claims return to the listing after sign-in. Matching verified addresses can claim immediately. Other requests and all display-mode claims require Village or Site Owner review. Ownership grants no village role.
 - [x] Migration `0012` stores a bounded schedule and links in `listings.profile_json`. Both change atomically with listing moderation. Legacy listings remain visible.
-- [ ] Onboarding type chooser — `role_intent = 'business_group'` branch asks club vs business (→ `listings.kind`) and routes to the create/claim flow; closes the Phase 5 open item "kind-divergent signup flow is still open"
+- [x] Business and group onboarding is in UAT through #100.
 - [x] Weekly UK opening and meeting times with current availability. New submissions and profile edits require at least one time range or day by arrangement.
 - [x] Five additional labelled HTTP(S) links per listing, editable alongside the primary website.
 
@@ -130,6 +130,6 @@ Growth feature set for when the site scales: village owners creating unclaimed c
 ### Cross-cutting notes
 - [x] Privacy notice covers claim contacts and requests. `npm run smoke:organisations` checks matching and reviewed claims.
 - [ ] Review badge privacy and ICO requirements. Add tests for badge grants when implemented.
-- [ ] Revisit `entities` normalisation trigger — structured profiles (hours, links, kind) now duplicate per village row for cross-village organisations; define the concrete trigger (e.g. an organisation active in 3+ villages, or hours edited across N rows) and decide before that scale is reached (Phase 6 optional item, Decision Log 2026-12-08)
+- [ ] Verify migration 0017 and owner-controlled profile refresh across villages. See the beta rehearsal.
 
 ---
