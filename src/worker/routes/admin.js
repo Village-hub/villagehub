@@ -423,7 +423,7 @@ export async function handleAdminAction(request, env) {
     if (intent === 'resident') {
       return redirect('/manage?ok=' + encodeURIComponent('Saved — you are set up as a resident. Enjoy the village pages!'));
     }
-    return redirect('/manage?ok=' + encodeURIComponent("Saved — use \"Suggest a listing\" on your village page to apply; each village's owners approve independently."));
+    return redirect('/manage?organisation=1');
   }
 
   // POST /api/manage/account/delete — self-service account erasure (v0.2.0). Typed-email

@@ -11,7 +11,7 @@
 import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
 import { occurrences } from '../lib/recurrence.js';
 import { notifyReviewers } from '../lib/review-mail.js';
-import { getFirst, getAll, run, suggestListing, publicListing, publicPosts, publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent, ownedOrganisers, publishPost, managedEvents, deleteEvent } from '../lib/db.js';
+import { getFirst, getAll, run, publishedNamesakes, suggestListing, publicListing, publicPosts, publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent, ownedOrganisers, publishPost, managedEvents, deleteEvent } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, upsertUser } from '../lib/auth.js';
 import { isVillageOwner } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
@@ -622,6 +622,10 @@ async function handleListingSubmission(request, env, village, url) {
   if (!['business', 'group'].includes(kind)) return renderSubmitForm(village, url, formData, 'Choose a business or group.');
   const profile = parseProfile(formData);
   if (profile.error) return renderSubmitForm(village, url, formData, profile.error);
+  const matches = await publishedNamesakes(env, village.id, title);
+  if (matches.length && formData.get('distinct') !== 'yes') {
+    return renderSubmitForm(village, url, formData, '', matches);
+  }
   const instant = village.moderation_level === 'auto';
   const email = await getSessionEmail(request, env);
   const ownerId = email && formData.get('unclaimed') !== 'yes' ? await upsertUser(env, email) : null;
@@ -643,12 +647,19 @@ async function handleListingSubmission(request, env, village, url) {
   return htmlPage('Suggestion received', body);
 }
 
-function renderSubmitForm(village, url, formData, error) {
+function renderSubmitForm(village, url, formData, error, matches = []) {
+  if (!formData) formData = new URLSearchParams({
+    title: (url.searchParams.get('title') || '').slice(0, 200),
+    kind: url.searchParams.get('kind') || 'business',
+  });
   const value = key => escapeHtml(String(formData?.get(key) || '').slice(0, 2000));
   const body = `
     <h1>Suggest a listing for ${escapeHtml(village.name)}</h1>
     ${error ? `<div class="banner err" role="alert">${escapeHtml(error)}</div>` : ''}
     <div class="card">
+      ${matches.length ? `<div class="banner err" role="alert"><strong>Is this already listed?</strong>
+        ${matches.map(l => `<p><a href="/listings/${l.id}">${escapeHtml(l.title)}</a>
+          ${l.available ? ` · <a href="/manage?claim=${l.id}">Claim this listing</a>` : ' · Already claimed'}</p>`).join('')}</div>` : ''}
       <form class="suggestion" method="post" action="/submit">
         <label for="kind">Type</label><select id="kind" name="kind"><option value="business">Business</option><option value="group"${formData?.get('kind') === 'group' ? ' selected' : ''}>Club or group</option></select>
         <label for="title">Title *</label>
@@ -660,6 +671,7 @@ function renderSubmitForm(village, url, formData, error) {
         ${profileFields(null, formData)}
         <p>Signed-in suggestions are linked to your account. If you are adding a place for someone else, leave it open for them to claim. Signed-out suggestions are always unclaimed.</p>
         <label><input type="checkbox" name="unclaimed" value="yes"${formData?.get('unclaimed') === 'yes' ? ' checked' : ''}> Leave this listing unclaimed</label>
+        ${matches.length ? '<label><input type="checkbox" name="distinct" value="yes" required> This is a different organisation</label>' : ''}
         <button type="submit">Submit suggestion</button>
       </form>
       <p class="muted">${village.moderation_level === 'auto' ? 'This village publishes listings instantly.' : 'Listings are reviewed by the village owners before appearing on the village page.'}</p>

@@ -17,7 +17,8 @@ import { loginQuery } from './auth.js';
 import { registry } from './registry.js';
 import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
-import { villageDomain } from '../lib/village.js';
+import { villageDomain, villageHref } from '../lib/village.js';
+import { onboardingVillages, findOrganisations } from '../lib/db.js';
 
 export async function handleManage(request, env) {
   const url = new URL(request.url);
@@ -29,6 +30,7 @@ export async function handleManage(request, env) {
     console.error('session_verification_failed:manage');
   }
   if (!email) return renderLogin(url, env);
+  if (url.searchParams.has('organisation')) return organisationFinder(env, url);
   if (url.searchParams.has('listings') || url.searchParams.has('claim')) return listingPage(env, email, url.searchParams);
 
   // Phase 4: list the villages this user belongs to (membership rows join via users.email).
@@ -168,6 +170,33 @@ export async function handleManage(request, env) {
   if (url.searchParams.get('confirm-delete') === '1') return renderConfirmDelete(email, notice);
 
   return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent, recentPosts, groupPages, myListings, queues, claims);
+}
+
+async function organisationFinder(env, url) {
+  const villages = await onboardingVillages(env);
+  const village = villages.find(v => v.slug === url.searchParams.get('village'));
+  const title = (url.searchParams.get('name') || '').trim().slice(0, 200);
+  const kind = url.searchParams.get('kind') === 'group' ? 'group' : 'business';
+  let results = '';
+  if (village && title) {
+    const base = escapeHtml(villageHref(village.slug, url, env));
+    const matches = await findOrganisations(env, village.id, title);
+    results = `<section class="card"><h2>Matches in ${escapeHtml(village.name)}</h2>
+      ${matches.map(l => `<p><a href="${base}/listings/${l.id}">${escapeHtml(l.title)}</a> · ${l.kind === 'group' ? 'Group' : 'Business'} ·
+        ${l.available ? `<a href="/manage?claim=${l.id}">Claim this listing</a>` : 'Already claimed'}</p>`).join('') || '<p>No matches found.</p>'}
+      <p>Missing from the list? <a href="${base}/submit?kind=${kind}&amp;title=${encodeURIComponent(title)}">Add your ${kind === 'group' ? 'club or group' : 'business'}</a></p>
+    </section>`;
+  }
+  return htmlPage('Find your organisation', `<p><a href="/manage">Back to Manage</a></p>
+    <h1>Find your organisation</h1><p>Check the directory before adding a new listing.</p>
+    <form method="get" action="/manage" class="card">
+      <input type="hidden" name="organisation" value="1">
+      <label>Village<select name="village" required><option value="">Choose a village</option>
+      ${villages.map(v => `<option value="${escapeHtml(v.slug)}"${v === village ? ' selected' : ''}>${escapeHtml(v.name)}</option>`).join('')}</select></label>
+      <label>Type<select name="kind"><option value="business">Business</option><option value="group"${kind === 'group' ? ' selected' : ''}>Club or group</option></select></label>
+      <label>Organisation name<input name="name" required maxlength="200" value="${escapeHtml(title)}"></label>
+      <button>Search listings</button>
+    </form>${results}`);
 }
 
 function htmlPage(title, body) {
@@ -325,7 +354,7 @@ function renderOnboardingCard(roleIntent) {
     <div class="card">
       <h2 style="margin-top:0">What best describes you?</h2>
       ${current}
-      ${roleIntent === 'business_group' ? '<p>Find your organisation on your village page and choose “Claim this listing”. If it is missing, choose “Suggest a listing” and select Business or Group.</p>' : ''}
+      ${roleIntent === 'business_group' ? '<p><a href="/manage?organisation=1">Find, claim or add your organisation</a></p>' : ''}
       <form method="post" action="/api/manage/onboarding" style="display:inline-block;margin-right:.5rem">
         <input type="hidden" name="intent" value="resident">
         <button type="submit">I'm a resident</button>

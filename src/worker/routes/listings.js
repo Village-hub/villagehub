@@ -110,6 +110,7 @@ function editor(village, l, categories, moderator, form, matches = []) {
     ${l.id && l.status !== 'published' ? `<p class="banner err">Hidden from visitors. Changes here only affect listing #${l.id}.
       ${moderator ? `<a href="${panel(village.slug)}">Check published listings</a> before editing.` : ''}</p>` : ''}
     ${alternatives}
+    ${!l.id && matches.length ? '<p>Check the existing listing before adding another with the same name.</p>' : ''}
     ${!l.id ? '<p>Publish an unclaimed listing on behalf of a local organisation.</p>' : ''}
     <form class="listing-form" method="post" action="${action}">
       <label for="title">Name</label><input id="title" name="title" required maxlength="200" value="${esc(l.title || '')}">
@@ -128,6 +129,7 @@ function editor(village, l, categories, moderator, form, matches = []) {
         <p class="muted">Use a trusted organisation address. A verified match grants ownership. Leave blank to review every request.</p>` : ''}
       ${profileFields(form ? null : l.profile_json, form)}
       ${review ? '<p>Saving sends the listing for review. It will be hidden until approved.</p>' : ''}
+      ${!l.id && matches.length ? '<label><input type="checkbox" name="distinct" value="yes" required> This is a different organisation</label>' : ''}
       <button>${!l.id ? 'Publish listing' : review ? 'Send for review' : 'Save changes'}</button>
     </form></section>${archive}`);
 }
@@ -172,15 +174,17 @@ export async function listingAction(env, email, form, slug, id, action) {
   const audit = (event, target, detail = '') => recordGovernanceEvent(env, email, event,
     { targetType: 'listing', targetId: target, villageSlug: slug, detail });
   const moderator = await governs(env, email, village);
-  const retry = async (data, listing = {}) => editor(village, {
+  const retry = async (data, listing = {}, matches = []) => editor(village, {
     ...listing, ...data, category_id: data.categoryId, contact_email: data.contact,
-  }, await db.listingCategories(env, village.id), moderator, form);
+  }, await db.listingCategories(env, village.id), moderator, form, matches);
   const invalid = () => fail('Check the name, type, category, description, email and website. Use an http or https website.');
   if (action === 'create') {
     if (!moderator) return fail('Only a village or site owner can publish on behalf of others.');
     const data = await fields(env, village, form, email);
     if (!data) return invalid();
     if (data.error) return retry(data);
+    const matches = await db.publishedNamesakes(env, village.id, data.title);
+    if (matches.length && form.get('distinct') !== 'yes') return retry(data, {}, matches);
     const created = await db.createUnownedListing(env, village.id, data);
     await audit(GA.listingCreated, created);
     return ok('Listing published. The organisation can now claim it.');
