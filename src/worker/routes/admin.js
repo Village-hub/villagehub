@@ -245,7 +245,7 @@ export async function handleAdminAction(request, env) {
     if (segs.length === 4 && segs[3] === 'create') {
       return listingAction(env, email, form, segs[1], null, 'create');
     }
-    if (segs.length === 5 && ['edit', 'archive', 'restore', 'request-claim', 'review-claim'].includes(segs[4])) {
+    if (segs.length === 5 && ['edit', 'archive', 'restore', 'request-claim', 'review-claim', 'share'].includes(segs[4])) {
       return listingAction(env, email, form, segs[1], Number(segs[3]), segs[4]);
     }
   }

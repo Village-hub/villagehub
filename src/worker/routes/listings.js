@@ -142,6 +142,26 @@ export async function listingPage(env, email, params) {
   const village = await db.listingVillage(env, params.get('listings'));
   if (!village) return fail('Village not found.');
   const moderator = await governs(env, email, village);
+  if (params.has('share')) {
+    const id = Number(params.get('share'));
+    const source = Number.isSafeInteger(id) && await db.publicListing(env, village.id, id);
+    if (!source || !await isListingOwner(env, email, id)) return fail('Listing unavailable.');
+    const listing = await db.managedListing(env, village.id, id);
+    const destinations = await db.organisationDestinations(env, listing, email);
+    return page('Manage other villages', `<h2>${esc(source.title)} · ${esc(village.name)}</h2>
+      <p>Copy this public profile to another village you serve. Each village manages its own approval, posts, events and owners. Only you become the new listing’s first owner.</p>
+      <p>Changes stay local until you choose to replace another profile. This replaces its name, type, description, website, location, hours and public contacts.</p>
+      ${destinations.map(v => `<section class="card"><h3>${esc(v.name)}</h3>
+        ${v.id && !v.owned ? '<p>Already linked. Contact the local owner.</p>' :
+          v.archived_at ? '<p>Restore this listing before updating it.</p>' :
+          `<form method="post" action="${endpoint(village.slug)}/${id}/share">
+          <input type="hidden" name="destination" value="${esc(v.slug)}">
+          <p>${v.moderation_level === 'auto' ? 'Publishes immediately.' : 'Hidden until approved by this village.'}</p>
+          ${v.id ? `<input type="hidden" name="refresh" value="${v.id}">
+            <label><input type="checkbox" name="confirm" value="yes" required> Replace the ${esc(v.status)} profile in ${esc(v.name)}</label>` : ''}
+          <button>${v.id ? 'Update' : 'Add'} in ${esc(v.name)}</button></form>`}
+      </section>`).join('') || '<p>No other villages are available yet.</p>'}`);
+  }
   const edit = params.get('edit');
   if (!edit && moderator) return overview(env, village);
   if (edit !== 'new' && !/^[1-9][0-9]{0,15}$/.test(edit)) return fail('Invalid listing.');
@@ -193,6 +213,23 @@ export async function listingAction(env, email, form, slug, id, action) {
   if (!Number.isSafeInteger(id) || id < 1) return fail('Invalid listing.');
   const l = await db.managedListing(env, village.id, id);
   if (!l) return fail('Listing unavailable.');
+  if (action === 'share') {
+    const destination = await db.listingVillage(env, String(form.get('destination') || ''));
+    if (!destination || destination.id === village.id || l.archived_at || l.status !== 'published' ||
+        !await isListingOwner(env, email, id)) return fail('Listing unavailable.');
+    const refresh = Number(form.get('refresh'));
+    if (form.has('refresh') && (!Number.isSafeInteger(refresh) || refresh < 1 || form.get('confirm') !== 'yes')) {
+      return fail('Confirm the profile replacement.');
+    }
+    const result = await db.shareOrganisation(env, l, destination, email, refresh);
+    if (!result.meta.changes) return fail('No changes made. Check for an existing listing or ask the destination village owner.');
+    await recordGovernanceEvent(env, email, refresh ? GA.listingEdited : GA.listingCreated, {
+      targetType: 'listing', targetId: refresh || result.meta.last_row_id,
+      villageSlug: destination.slug, detail: 'Shared from listing #' + id,
+    });
+    if (destination.moderation_level !== 'auto') await notifyReviewers(env, destination, 'listing');
+    return ok(destination.moderation_level === 'auto' ? 'Profile published.' : 'Profile sent for village approval.');
+  }
   if (action === 'request-claim' || action === 'review-claim') {
     if (l.archived_at || l.owner_user_id || l.status !== 'published') return fail('Listing unavailable to claim.');
     const stale = () => fail('This request is no longer available.');

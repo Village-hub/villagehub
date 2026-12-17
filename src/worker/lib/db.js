@@ -171,6 +171,48 @@ export function onboardingVillages(env) {
   return getAll(env, "SELECT id, slug, name FROM villages WHERE status = 'active' ORDER BY name");
 }
 
+export function organisationDestinations(env, source, email) {
+  return getAll(env, `SELECT v.slug, v.name, v.moderation_level, l.id, l.status, l.archived_at,
+    EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON u.id=o.user_id
+      WHERE o.listing_id=l.id AND u.email=?) AS owned
+    FROM villages v LEFT JOIN listings l ON l.village_id=v.id AND l.organisation_key=?
+    WHERE v.status='active' AND v.id<>? ORDER BY v.name`, [email, source.organisation_key, source.village_id]);
+}
+
+// D1 batch is transactional. Recheck the live source, destination and actor on write.
+// Only public profile fields travel. Local roles, contacts, claims and content stay put.
+export async function shareOrganisation(env, source, destination, email, refresh) {
+  const key = source.organisation_key || crypto.randomUUID();
+  const origin = `SELECT l.*, u.id AS actor FROM listings l
+    JOIN listing_owners o ON o.listing_id=l.id JOIN users u ON u.id=o.user_id
+    JOIN villages v ON v.id=l.village_id
+    WHERE l.id=? AND v.id=? AND v.status='active' AND l.archived_at IS NULL
+    AND l.status='published' AND u.email=? AND l.organisation_key=?`;
+  const params = [source.id, source.village_id, email, key, destination.id];
+  const status = "CASE WHEN v.moderation_level='auto' THEN 'published' ELSE 'pending' END";
+  const target = `FROM (${origin}) s JOIN villages v ON v.id=? AND v.status='active' AND v.id<>s.village_id`;
+  if (refresh) {
+    return run(env, `UPDATE listings SET title=s.title, description=s.description, url=s.url,
+      kind=s.kind, profile_json=s.profile_json, updated_at=datetime('now'), status=${status}
+      ${target} WHERE listings.village_id=v.id AND listings.organisation_key=s.organisation_key
+      AND listings.archived_at IS NULL AND listings.id=? AND EXISTS (
+        SELECT 1 FROM listing_owners o WHERE o.listing_id=listings.id AND o.user_id=s.actor)`,
+    [...params, refresh]);
+  }
+  const results = await batch(env, [
+    { sql: `UPDATE listings SET organisation_key=? WHERE id=? AND organisation_key IS NULL
+      AND village_id=? AND archived_at IS NULL AND status='published' AND EXISTS (
+        SELECT 1 FROM listing_owners o JOIN users u ON u.id=o.user_id WHERE o.listing_id=listings.id AND u.email=?)`,
+      params: [key, source.id, source.village_id, email] },
+    { sql: `INSERT INTO listings (village_id, title, description, url, kind, profile_json, owner_user_id, status, organisation_key)
+      SELECT v.id, s.title, s.description, s.url, s.kind, s.profile_json, s.actor, ${status}, s.organisation_key
+      ${target} WHERE NOT EXISTS (SELECT 1 FROM listings x WHERE x.village_id=v.id AND
+        (x.organisation_key=s.organisation_key OR (x.status IN ('published','pending') AND x.archived_at IS NULL
+        AND replace(trim(x.title),' ','')=replace(trim(s.title),' ','') COLLATE NOCASE)))`, params },
+  ]);
+  return results[1];
+}
+
 export function findOrganisations(env, villageId, title) {
   return getAll(env, `SELECT id,title,kind,owner_user_id IS NULL AS available FROM listings
     WHERE village_id = ? AND status = 'published' AND archived_at IS NULL
