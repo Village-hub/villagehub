@@ -36,5 +36,17 @@ for (const host of ['villagehub.uk', 'tideswell.villagehub.uk']) {
   for (const key of Object.keys(secrets)) assert.equal(await status(host, { ...live, [key]: '' }), 503);
 }
 assert.equal(await status('test.workers.dev', live), 503);
+for (const [setting, expected] of [
+  [undefined, 'villagehub@proton.me'],
+  ['wrong@example.org', 'villagehub@proton.me'],
+  ['contact@villagehub.uk', 'contact@villagehub.uk'],
+]) {
+  const { vars } = productionConfig({ ...ids, PRODUCTION_CONTACT_VERIFIED: setting });
+  for (const host of ['villagehub.uk', 'tideswell.villagehub.uk']) {
+    const page = await worker.fetch(new Request('https://' + host + '/privacy'), { ...vars, ...secrets });
+    assert.equal(page.status, 200);
+    assert.ok((await page.text()).includes('mailto:' + expected));
+  }
+}
 assert.equal(await status('test.workers.dev', { DISPLAY_MAGIC_LINKS: '1' }), 200);
 console.log('Production target and Worker configuration checks passed.');
