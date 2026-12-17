@@ -1,5 +1,7 @@
 # Village Hub
 
+**Release plan** · v0.10.0 prepares for a feedback beta with friends and local businesses. Development continues during beta from v0.11.0 onward. The formal v1.0.0 launch follows beta review and sign-off. See the [beta guide](docs/BETA.md).
+
 Village Hub is an open-source community directory. Anyone can browse [the villages](https://villagehub.uk/), read local news and events, and find businesses and groups. [Tideswell](https://tideswell.villagehub.uk/) is the first village.
 
 A Cloudflare Worker serves HTML from [routes](src/worker/routes/) and uses D1 for storage. Shared [libraries](src/worker/lib/) handle permissions, email and data access. Styles and optional browser behaviour live in [public](public/).

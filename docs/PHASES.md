@@ -96,7 +96,8 @@
 - [x] Branded apex 404 page — shipped 2026-12-15 (PR-4): Worker-rendered via `layout()` rather than a static `public/404.html` (one rendering path; CF routes everything through the Worker anyway); real 404 status + security headers replace the bare 'Not found' fallback *(fleet review 2026-12-11)*
 - [x] `/api/health` endpoint — shipped with PR-2 abuse hardening (responds `{ ok, version }` on any host); per-deploy markers stay backlog *(fleet review 2026-12-11)*
 - [x] Deploy production Worker with separate D1, verified sender and explicit Tideswell ownership. Verify directory, calendar and public listing access.
-- [ ] Complete the remaining operator checks in [the preproduction plan](PREPROD_PLAN.md) and obtain formal v1.0.0 launch sign-off.
+- [ ] After v0.10.0, begin the [Tideswell beta](BETA.md) with friends and real businesses. Continue development during beta from v0.11.0.
+- [ ] After beta, review findings, complete remaining [operator checks](PREPROD_PLAN.md) and obtain formal v1.0.0 launch sign-off.
 - [ ] Announce + invite first contributing villages *(post-launch)*
 
 ## Phase 8 — Growth: clubs, businesses & governance *(scoped 2026-12-11; cost: $0)*

@@ -6,7 +6,7 @@
 
 ## Contributor handover · 16 December 2026
 
-[Production v0.8.0](https://github.com/Village-hub/villagehub/releases/tag/v0.8.0) is live at [Village Hub](https://villagehub.uk/) and [Tideswell](https://tideswell.villagehub.uk/). PR #61 promoted UAT `fd24d58` to main `283d9c6`. Production uses D1 through migration `0012`.
+[Production v0.9.0](https://github.com/Village-hub/villagehub/releases/tag/v0.9.0) is live at [Village Hub](https://villagehub.uk/) and [Tideswell](https://tideswell.villagehub.uk/). [PR #75](https://github.com/Village-hub/villagehub/pull/75) promoted signed-off UAT `c170426` to main `db24d15`. Both environments use D1 through migration `0014`.
 
 ### Start here
 
@@ -16,18 +16,20 @@
 
 ### Next releases
 
-Follow the [release checklist](docs/ROADMAP.md). Cloudflare UAT is running `b4e627b` (#63-71) with migration `0013`. It reports 0.8.0 until the candidate version is deployed. UAT includes listing feedback, sign-in returns, compact village filters, social links, management shortcuts and contributor guides.
+Follow the [release checklist](docs/ROADMAP.md). v0.10.0 work starts with CI reporting (#76) and private application diagnostics (#77). Automatic deployments and live logging remain pending.
 
 | Milestone | Priorities |
 |---|---|
-| v0.9.0 | Fix listing edits and claim status first. Improve sign-in, browsing, profiles, social links and homepage performance. Shorten contributor docs and add community files. |
-| v0.10.0 | Complete the documentation audit, domain email switch, monitoring, CI reporting, automated deployments and launch rehearsal. |
-| v1.0.0 | Obtain final sign-off, announce Tideswell and invite more villages. |
+| v0.9.0 | Released. Village search and filters, public profiles, welcome text and resources, social links, owner shortcuts and contributor guides. |
+| v0.10.0 | Prepare for beta with privacy checks, CI reporting, deployment safeguards, monitoring, contact arrangements and documentation. |
+| After v0.10.0 | Start the [Tideswell beta](docs/BETA.md). Invite friends for feedback and add real local businesses to exercise the directory. |
+| v0.11.0 onward | Continue 0.x development during beta. Prioritise findings and retest changes with participants. |
+| v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
 
 - **Contributor workflow (v0.9.0)** — use the [PR checklist](.github/pull_request_template.md), [community standards](CODE_OF_CONDUCT.md) and [private security reporting guide](SECURITY.md). Choose a bug or feature template for public issues.
 
 - **First contribution** - Check the [open PRs](https://github.com/Village-hub/villagehub/pulls) before picking a task. Coordinate work through the release checklist.
-- **Owner workflows** — `/manage` → Manage listings → select village → Add a business or group publishes an unclaimed listing. A signed-in suggestion through `/submit` assigns the submitter ownership unless they choose to leave it unclaimed. UAT also supports Instagram profiles alongside Facebook links. Keep contact emails private.
+- **Owner workflows** — `/manage` → Manage listings → select village → Add a business or group publishes an unclaimed listing. A signed-in suggestion through `/submit` assigns the submitter ownership unless they choose to leave it unclaimed. Village owners can publish welcome text, resources and social links. Keep contact emails private.
 - **Before formal launch** — verify shared sign-in and logout across both live hosts, review real content, confirm privacy and ICO decisions, and record monitoring and backup ownership. Follow [the release runbook](./docs/DEPLOYMENT.md) and [preproduction plan](./docs/PREPROD_PLAN.md). Never seed production with local fixtures.
 - Update this handover, release checklist, affected phase checkboxes and Decision Log with each milestone. Keep UAT-only work distinct from released features.
 
@@ -66,7 +68,7 @@ Follow the [release checklist](docs/ROADMAP.md). Cloudflare UAT is running `b4e6
 | 4 — Public village pages | Live with inline calendar and listing pages. Carousel deferred. | 2026-12-16 |
 | 5 — Self-serve management | Listing review and claims live. Uploads and dedicated onboarding remain open. | 2026-12-16 |
 | 6 — Onboarding & growth (+ RSS/ICS feeds, privacy) | 🟡 In progress | 2026-12-15 |
-| 7 — Polish & launch | v0.8.0 live for Tideswell. Formal v1.0.0 launch and announcement still pending. | 2026-12-16 |
-| 8 — Growth | Profiles, hours, event organisers, registry, public listings and claim review live. Village search is in UAT. | 2026-12-16 |
+| 7 — Polish & launch | v0.9.0 live for Tideswell. Formal v1.0.0 launch and announcement still pending. | 2026-12-16 |
+| 8 — Growth | Profiles, hours, event organisers, registry, public listings and claim review live. Village search is live. | 2026-12-16 |
 
 Status legend: ⬜ not started · 🟡 in progress · ✅ done

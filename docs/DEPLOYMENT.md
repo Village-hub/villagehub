@@ -10,7 +10,7 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
                                 │
                                 │  merge only after extensive UAT testing passes
                                 ▼
-                              main   production-ready mirror — deploys to the future production account + villagehub.uk domain
+                              main   production release branch for villagehub.uk
 ```
 
 - All feature/fix branches are cut from `uat` and PR'd into `uat`. Never branch straight off `main`, never PR against it (except release merges, below).
@@ -22,7 +22,7 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
 - **One tag stream, no UAT/prod split.** The environments differ by config/secrets/domain, not code — tagged history on `main` *is* the production record ("what shipped / what to roll back to"), while `uat` HEAD is simply the in-flight integration state. Separate version streams would double ceremony for zero information gain.
 - Every uat → main release merge gets an annotated tag **`v<package.json version>`** on the resulting `main` commit, published as a GitHub Release whose notes list the merged PRs. Bump `package.json` on `uat` during sign-off prep when the release warrants it; baseline: **v0.1.0** = `f969bcd` (2026-12-11).
 - For rollback, verify the target tag and D1 compatibility, then redeploy with the approved production configuration. Older tags can lack the production helper. Never use the default UAT deploy command for rollback.
-- `v1.0.0` is reserved for first public launch (Tideswell live on `villagehub.uk`).
+- After v0.10.0 ships, follow the [beta guide](BETA.md). Use the same UAT, sign-off, production approval and tagging process for v0.11.0 and later beta releases. Public pages remain accessible throughout. Reserve `v1.0.0` for a separate formal launch decision after beta.
 - Per-deploy UAT markers (lightweight `uat-<date>` tags, or a `/api/version` endpoint returning the build SHA) stay backlog — add only if external testers make UAT deploys frequent.
 
 ## Environments
