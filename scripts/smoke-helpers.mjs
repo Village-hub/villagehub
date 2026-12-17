@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { invitation } from '../src/worker/lib/invitations.js';
 import { readFileSync } from 'node:fs';
 import worker from '../src/worker/index.js';
 import { buildCalendarIcs, buildEventIcs, escapeIcsText } from '../src/worker/lib/ics.js';
@@ -66,4 +67,17 @@ const health = await worker.fetch(new Request('http://localhost/api/health'), {}
 assert.equal((await health.json()).version, version);
 assert.equal(lock.version, version);
 assert.equal(lock.packages[''].version, version);
-console.log('Calendar, validation and version checks passed.');
+const production = { DEPLOYMENT_ENV: 'production' };
+const listing = { id: 45, status: 'published', title: 'Club </textarea>&', contact_email: 'secret@example.org' };
+const invite = invitation(production, listing, true);
+assert.match(invite, /https:\/\/villagehub.uk\/manage\?claim=45/);
+assert.match(invite, /mailto:\?subject=/);
+assert.doesNotMatch(invite, /secret|token=|Club <\/textarea>/);
+assert.doesNotMatch(invitation({}, listing, true), /mailto:|https:/);
+for (const fields of [{ archived_at: 'yesterday' }, { status: 'pending' }, { owner_user_id: 3 }]) {
+  assert.equal(invitation(production, { ...listing, ...fields }, true), '');
+}
+const coOwner = invitation(production, { ...listing, owner_user_id: 3 }, false);
+assert.match(coOwner, /Invite a co-owner/);
+assert.doesNotMatch(coOwner, /claim=|secret/);
+console.log('Calendar, invitation, validation and version checks passed.');

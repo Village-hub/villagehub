@@ -31,3 +31,9 @@ Magic-link auth collects only an email address, so role intent is captured **aft
 ### Cross-village businesses & groups
 
 A club that spans multiple villages appears in each of them as **one listing row per village**, linked by `listings.owner_user_id` (migration `0004_roles.sql`, additive only), each approved independently by that village's owners. This satisfies "appears in all its villages" with no new tables and reuses the existing moderation flow. The normalised alternative — a single `entities` source of truth plus an `entity_villages` join so business details aren't duplicated per village — is recorded as an optional Phase 6+ evolution; revisit if duplication becomes a real problem at scale (see Decision Log).
+
+### Inviting a listing owner
+
+For a published unclaimed listing, open Manage → Manage listings, choose the village and expand **Invite someone to claim this listing**. Copy the invitation or open a draft in your mail app. Choose the recipient yourself. The link starts the normal sign-in and claim process. It grants no permissions.
+
+For a published listing you own, open **Your listings → Invite a co-owner**. Verify the person independently after they sign in. Use **Add owner** to share access. Transferring primary ownership removes the former primary from the owner list. UAT shows preview text only. Never share a UAT sign-in link.

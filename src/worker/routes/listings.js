@@ -1,5 +1,6 @@
 import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
 import { sendMail } from '../lib/mail.js';
+import { invitation } from '../lib/invitations.js';
 import { notifyReviewers } from '../lib/review-mail.js';
 import * as db from '../lib/db.js';
 import { escapeHtml as esc, layout } from '../lib/html.js';
@@ -80,6 +81,7 @@ async function overview(env, village) {
     ${rows.map(l => `<div class="listing-row">
       <h3><a href="${panel(village.slug)}&amp;edit=${l.id}">${esc(l.title)}</a></h3>
       <span class="muted">${l.kind === 'group' ? 'Group' : 'Business'} · ${l.archived_at ? 'Archived' : esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</span>
+      ${invitation(env, l, true)}
     </div>`).join('') || '<p>No listings yet.</p>'}</section>`);
 }
 
