@@ -10,6 +10,7 @@
  */
 import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
 import { occurrences } from '../lib/recurrence.js';
+import { authorPosts, changeAuthorPost } from '../lib/db.js';
 import { notifyReviewers } from '../lib/review-mail.js';
 import { getFirst, getAll, run, suggestListing, publicListing, publicPosts, publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent, ownedOrganisers, publishPost, managedEvents, deleteEvent } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, upsertUser } from '../lib/auth.js';
@@ -704,6 +705,7 @@ async function handleFeedPost(request, env, village, url) {
   const email = await getSessionEmail(request, env);
   const access = await publisherAccess(env, village.id, email);
   if (!access) return htmlPage('Sign in required', '<p>Only Village Owners and listing owners can post here.</p><a href="/manage">Sign in</a>');
+  if (url.searchParams.has('manage')) return manageAuthorPosts(request, env, village, url, access);
   if (request.method !== 'POST') return renderPostForm(village, access, Number(url.searchParams.get('listing_id')));
   const formData = await request.formData().catch(() => null);
   if (!formData) return invalidForm();
@@ -720,9 +722,51 @@ async function handleFeedPost(request, env, village, url) {
   return htmlPage('Posted', bodyHtml);
 }
 
+async function manageAuthorPosts(request, env, village, url, access) {
+  const selected = Number(url.searchParams.get('listing_id')) || null;
+  if (selected && !canPublishAs(access, selected)) return missingPage('Listing');
+  const base = '/post?manage=1' + (selected ? '&listing_id=' + selected : '');
+  if (request.method === 'POST') {
+    const data = await request.formData().catch(() => null);
+    const id = Number(data?.get('post_id'));
+    const action = data?.get('action');
+    const body = String(data?.get('body') || '').trim();
+    if (!Number.isSafeInteger(id) || id < 1 || !['save', 'delete'].includes(action)) return invalidForm();
+    if (action === 'save' && (!body || body.length > 2000)) return invalidForm();
+    const result = await changeAuthorPost(env, village.id, access, id, action === 'delete' ? null : body);
+    if (!result.meta.changes) return missingPage('Post');
+    return redirect(base + '&done=' + action);
+  }
+  const page = /^\d{1,6}$/.test(url.searchParams.get('page')) ? Number(url.searchParams.get('page')) : 0;
+  const posts = await authorPosts(env, village.id, access, selected, page * 10);
+  const done = url.searchParams.get('done');
+  return htmlPage('My posts', `
+    <p><a href="/manage">Back to Manage</a> · <a href="/post${selected ? '?listing_id=' + selected : ''}">New post</a></p>
+    <h1>My posts</h1>
+    ${done === 'save' || done === 'delete' ? `<p role="status">Post ${done === 'save' ? 'updated' : 'deleted'}.</p>` : ''}
+    ${posts.slice(0, 10).map(p => `<article class="card">
+      <h2>${escapeHtml(access.choices.find(l => l.id === p.listing_id)?.title || village.name)}</h2>
+      <p class="muted">${formatEventWhen(p.created_at)}</p>
+      <p style="white-space:pre-wrap">${escapeHtml(p.body)}</p>
+      <details><summary>Edit post</summary><form method="post" action="${escapeHtml(base)}">
+        <input type="hidden" name="post_id" value="${p.id}">
+        <label>Post text<textarea name="body" rows="5" required maxlength="2000">${escapeHtml(p.body)}</textarea></label>
+        <button name="action" value="save">Save changes</button>
+      </form></details>
+      <details><summary>Delete post</summary><form method="post" action="${escapeHtml(base)}">
+        <input type="hidden" name="post_id" value="${p.id}">
+        <p>This removes the post from all feeds and cannot be undone.</p>
+        <button class="reject" name="action" value="delete">Confirm deletion</button>
+      </form></details>
+    </article>`).join('') || '<p>No posts here yet.</p>'}
+    ${page ? `<a href="${escapeHtml(base)}&amp;page=${page - 1}">Newer posts</a>` : ''}
+    ${posts.length > 10 ? `<a href="${escapeHtml(base)}&amp;page=${page + 1}">Older posts</a>` : ''}`);
+}
+
 function renderPostForm(village, access, selected, error) {
   const body = `
     <h1>Post to the ${escapeHtml(village.name)} feed</h1>
+    <p><a href="/post?manage=1">Manage my posts</a></p>
     <p>Anyone can read this post on the village page and in RSS. Only include contact details you have permission to share.</p>
     ${error ? `<div class="banner err" role="alert">${escapeHtml(error)}</div>` : ''}
     <div class="card">
