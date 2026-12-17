@@ -170,3 +170,12 @@ Record the commit, CI run, UAT deployment ID, migration state, tester and date f
 4. Enable monitoring for health and a database-backed page. Record a weekly backup owner and test the first export in scratch storage. Announce only after sign-off.
 
 The v0.7.0 local rehearsal switched to v0.6.0 (80913be) and back on schema 0012. No migration is needed between those versions. This exercise covers Worker compatibility only. Live routing, secrets and provider recovery still need verification.
+
+## Worker monitoring
+
+UAT enables live diagnostics with log persistence, automatic invocation logs and traces disabled. Production defaults to disabled. Set `PRODUCTION_OBSERVABILITY=live` only for an approved production deploy after the UAT privacy check. Omit it on a subsequent approved deploy to disable again.
+
+1. Select the correct account and Worker. Compare request volume, errors and duration against the previous release in Metrics. Check D1 query latency separately. Time both `/api/health` and a directory search from the same client to distinguish network delays from database problems.
+2. Use synthetic UAT traffic to check live output. Inspect metadata as well as messages for URL queries, cookies, addresses and bodies. If sensitive data appears, stop the session and keep production diagnostics disabled. Never export raw events or capture real sign-in traffic.
+3. For `database_error` check the binding, migrations and D1 status. For `mail_delivery_failed` check Brevo delivery status and sender verification. For `worker_error` compare the deployment time and reproduce in UAT. Hand repeated failures to the Site Owner for rollback review.
+4. Before beta, record the operator, UTC check time, environment and result. Test a notification to the monitored inbox and confirm receipt separately. Until then the Site Owner should check metrics manually after releases and daily during beta. No paid alerts or external log storage are configured. Check free usage before enabling additional features.
