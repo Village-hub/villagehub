@@ -24,8 +24,8 @@ export function productionConfig(env) {
     workers_dev: false, preview_urls: false,
     vars: {
       DEPLOYMENT_ENV: 'production',
-      CONTACT_EMAIL: env.PRODUCTION_CONTACT_VERIFIED === 'contact@villagehub.uk'
-        ? 'contact@villagehub.uk' : 'villagehub@proton.me',
+      CONTACT_EMAIL: env.PRODUCTION_CONTACT_ROLLBACK === 'proton'
+        ? 'villagehub@proton.me' : 'contact@villagehub.uk',
     },
     observability: env.PRODUCTION_OBSERVABILITY === 'live'
       ? base.observability : { enabled: false },

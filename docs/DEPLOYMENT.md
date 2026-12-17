@@ -42,9 +42,9 @@ The checked-in `wrangler.jsonc` and default npm commands always target local dev
 
 ### Incoming mail and public contact
 
-Keep `villagehub@proton.me` public until Cloudflare verifies the destination, the catch-all forwards both `contact@villagehub.uk` and a fresh test alias from an independent inbox, and a reply reaches the sender with the intended From address. Check spam and preserve Brevo authentication records. Forwarding alone does not configure sending as the domain.
+Use `contact@villagehub.uk` for enquiries and privacy requests. Cloudflare forwards unmatched addresses to `villagehub@proton.me`. On 17 December 2026 the contact test reached Proton and a Brevo test reply reached Gmail in the original thread. The Site Owner chose to reply manually from Proton, so recipients will see the Proton address. Keep automated sign-in mail on `hello@villagehub.uk`.
 
-After verification, set `PRODUCTION_CONTACT_VERIFIED=contact@villagehub.uk` for every approved production deployment. Check the directory footer and privacy pages on both hosts. Remove the setting and redeploy with approval to restore the Proton contact. Keep the transactional sender independent.
+After deployment, verify the footer and privacy notice on both hosts. Test a fresh unmatched alias from an independent inbox and check spam. If forwarding fails, set `PRODUCTION_CONTACT_ROLLBACK=proton` for an approved redeploy to publish the direct inbox. Remove the setting once forwarding is restored.
 
 ### Sign-in delivery
 

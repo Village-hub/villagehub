@@ -4,7 +4,7 @@
 
 **First village:** Tideswell (`tideswell.villagehub.uk`). New villages self-register and are approved by a **Site Owner** (see [roles](docs/ROLES.md)) before a subdomain is created.
 
-## Contributor handover · 16 December 2026
+## Contributor handover · 17 December 2026
 
 [Production v0.9.0](https://github.com/Village-hub/villagehub/releases/tag/v0.9.0) is live at [Village Hub](https://villagehub.uk/) and [Tideswell](https://tideswell.villagehub.uk/). [PR #75](https://github.com/Village-hub/villagehub/pull/75) promoted signed-off UAT `c170426` to main `db24d15`. Both environments use D1 through migration `0014`.
 
@@ -16,7 +16,7 @@
 
 ### Next releases
 
-Follow the [release checklist](docs/ROADMAP.md). UAT includes CI reporting, private application diagnostics, beta planning and feed author privacy (#76–79). [Monitoring](docs/DEPLOYMENT.md#worker-monitoring) still needs live verification in each environment. Automatic deployments remain pending.
+Follow the [release checklist](docs/ROADMAP.md). UAT includes #76–82. Automatic deployment and [monitoring](docs/DEPLOYMENT.md#worker-monitoring) still need live verification. The v0.10.0 public contact is `contact@villagehub.uk`. Personal replies come from the monitored Proton inbox.
 
 | Milestone | Priorities |
 |---|---|

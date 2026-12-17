@@ -37,11 +37,11 @@ for (const host of ['villagehub.uk', 'tideswell.villagehub.uk']) {
 }
 assert.equal(await status('test.workers.dev', live), 503);
 for (const [setting, expected] of [
-  [undefined, 'villagehub@proton.me'],
-  ['wrong@example.org', 'villagehub@proton.me'],
-  ['contact@villagehub.uk', 'contact@villagehub.uk'],
+  [undefined, 'contact@villagehub.uk'],
+  ['unknown', 'contact@villagehub.uk'],
+  ['proton', 'villagehub@proton.me'],
 ]) {
-  const { vars } = productionConfig({ ...ids, PRODUCTION_CONTACT_VERIFIED: setting });
+  const { vars } = productionConfig({ ...ids, PRODUCTION_CONTACT_ROLLBACK: setting });
   for (const host of ['villagehub.uk', 'tideswell.villagehub.uk']) {
     const page = await worker.fetch(new Request('https://' + host + '/privacy'), { ...vars, ...secrets });
     assert.equal(page.status, 200);
