@@ -157,8 +157,11 @@ const event = { title: 'Hosted fair', starts_at: '2090-06-01T00:30', listing_id:
 const eventPath = '/events/manage';
 assert.ok((await home(eventPath, admin)).includes('name="listing_id"'));
 await home(eventPath, admin, { ...event, listing_id: 999999 }, 302);
-await home(eventPath, admin, event, 302);
-await home(eventPath, editor, { title: 'Other fair', starts_at: '2090-06-02T10:00' }, 302);
+await home(eventPath, match, event, 302);
+await home('/post', match, { listing_id: id, body: 'News from our cafe' });
+assert.ok((await home()).includes('News from our cafe'));
+assert.ok((await home(publicPath)).includes('News from our cafe'));
+await home(eventPath, admin, { title: 'Other fair', starts_at: '2090-06-02T10:00' }, 302);
 const calendar = '/events?month=2090-06&listing_id=' + id;
 const businessPage = await home(publicPath);
 assert.ok(businessPage.includes('New name') && businessPage.includes('Opening hours'));

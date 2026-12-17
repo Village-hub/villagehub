@@ -170,7 +170,7 @@ if (!villageId) process.exit(1);
 {
   const anon = await vfetch('/events/manage');
   const anonHtml = await anon.text();
-  check('anonymous GET /events/manage is refused', anon.status === 200 && anonHtml.includes('Only Village Owners and Editors'));
+  check('anonymous GET /events/manage is refused', anon.status === 200 && anonHtml.includes('Only Village Owners and listing owners'));
 
   const ownerCookie = await signIn(OWNER_EMAIL);
   check('first signer gets a session', Boolean(ownerCookie));
@@ -193,12 +193,12 @@ if (!villageId) process.exit(1);
   // Before any grant, the plain signer is refused (no membership row yet).
   const refused = await vfetch('/events/manage', { headers: { cookie: editorCookie } });
   const refusedHtml = await refused.text();
-  check('role-less signed-in user is refused', refused.status === 200 && refusedHtml.includes('Only Village Owners and Editors'));
+  check('role-less signed-in user is refused', refused.status === 200 && refusedHtml.includes('Only Village Owners and listing owners'));
 
   execSync(`npx wrangler d1 execute village-hub-db --local --command "INSERT INTO village_members (village_id, user_id, role) VALUES (${villageId}, ${editorUserId}, 'editor')"`, { stdio: 'ignore' });
   const editorList = await vfetch('/events/manage', { headers: { cookie: editorCookie } });
   const editorHtml = await editorList.text();
-  check('granted editor can open the manage list', editorList.status === 200 && !editorHtml.includes('Only Village Owners and Editors'));
+  check('editor alone cannot publish events', editorList.status === 200 && editorHtml.includes('Only Village Owners and listing owners'));
 
   // Expose sessions to later sections (module-scope lets us keep one sign-in per identity).
   globalThis.__ownerCookie = ownerCookie;
@@ -211,7 +211,7 @@ if (!villageId) process.exit(1);
 
   // Anonymous POST create is refused (gating applies to mutations too).
   const anonPost = await postForm('/events/manage', '', { title: 'Sneaky', starts_at: '2026-07-15T19:30' });
-  check('anonymous POST create is refused', anonPost.status === 200 && anonPost.text.includes('Only Village Owners and Editors'));
+  check('anonymous POST create is refused', anonPost.status === 200 && anonPost.text.includes('Only Village Owners and listing owners'));
 
   // Validation guards (all non-destructive): missing title, invalid start, end-before-start.
   const noTitle = await postForm('/events/manage', ownerCookie, { title: '', starts_at: '2026-07-15T19:30' });

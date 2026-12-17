@@ -6,7 +6,7 @@
 
 ## Contributor handover · 17 December 2026
 
-[Production v0.9.0](https://github.com/Village-hub/villagehub/releases/tag/v0.9.0) is live at [Village Hub](https://villagehub.uk/) and [Tideswell](https://tideswell.villagehub.uk/). [PR #75](https://github.com/Village-hub/villagehub/pull/75) promoted signed-off UAT `c170426` to main `db24d15`. Both environments use D1 through migration `0014`.
+[Production v0.10.0](https://github.com/Village-hub/villagehub/releases/tag/v0.10.0) is in beta. The listing feed changes require migration `0015` before deployment. Existing posts remain village announcements.
 
 ### Start here
 
@@ -23,8 +23,10 @@ Follow the [release checklist](docs/ROADMAP.md). The `uat` branch includes #76�
 | v0.9.0 | Released. Village search and filters, public profiles, welcome text and resources, social links, owner shortcuts and contributor guides. |
 | v0.10.0 | Prepare for beta with privacy checks, CI reporting, deployment safeguards, monitoring, contact arrangements and documentation. |
 | After v0.10.0 | Start the [Tideswell beta](docs/BETA.md). Invite friends for feedback and add real local businesses to exercise the directory. |
-| v0.11.0 onward | Continue 0.x development during beta. Prioritise findings and retest changes with participants. |
+| v0.11.0 onward | Beta work includes public contact details, club and business feeds, village aggregation and one-off or repeating events. Test publishing permissions and date changes with owners. |
 | v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
+
+**Later backlog** · Add per-listing hero image uploads for clubs and businesses. Explore a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
 
 - **Contributor workflow (v0.9.0)** — use the [PR checklist](.github/pull_request_template.md), [community standards](CODE_OF_CONDUCT.md) and [private security reporting guide](SECURITY.md). Choose a bug or feature template for public issues.
 
