@@ -91,4 +91,24 @@ assert.match(profile, /tel:01234567890/);
 assert.match(profile, /facebook.com\/club/);
 form.set('phone', 'bad');
 assert.ok(parseProfile(form).error);
+for (let i = 1; i <= 8; i++) {
+  db.prepare('INSERT INTO posts(village_id, body) VALUES (1,?)').run('Village update ' + i);
+  db.prepare("INSERT INTO events(village_id,title,starts_at) VALUES (1,?,?)")
+    .run('Village event ' + i, '2092-04-0' + i + ' 10:00:00');
+}
+const feed = async path => (await visit(path)).split('<h2>Village feed</h2>')[1].split('</section>')[0];
+const mixed = await feed('/?q=hill');
+assert.equal(mixed.match(/class="activity"/g).length, 6);
+assert.match(mixed, /Village update 8/);
+assert.match(mixed, /Village event 1/);
+assert.ok(mixed.includes('q=hill&amp;feed=all&amp;page=2#village-feed'));
+const posts = await feed('/?feed=posts');
+assert.doesNotMatch(posts, /Village event|Village update 2/);
+const more = await feed('/?feed=posts&page=2');
+assert.match(more, /Village update 2/);
+assert.doesNotMatch(more, /Village update 8/);
+assert.match(more, /Previous/);
+const events = await feed('/?feed=events&page=2');
+assert.match(events, /Village event 8/);
+assert.doesNotMatch(events, /Village update/);
 console.log('Listing feeds, permissions, profile and recurrence checks passed.');

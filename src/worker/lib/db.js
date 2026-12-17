@@ -24,27 +24,38 @@ export function saveVillageSettings(env, id, level, facebook, instagram) {
 }
 
 // Both public surfaces share the same projection. Attribution stays in moderation queries.
-export function publicPosts(env, villageId, limit, listingId = null) {
+export function publicPosts(env, villageId, limit, listingId = null, browse = null) {
+  const filter = browse?.filter || 'all';
+  // Group upcoming and recent items in threes so a long series cannot bury
+  // updates. A sparse side leaves room for the other to fill the page.
+  const timeline = browse ? `ranked AS (
+    SELECT *, CASE WHEN starts_at >= datetime('now') THEN 1 ELSE 0 END AS future
+    FROM visible
+  ), timeline AS (
+    SELECT *, (row_number() OVER (PARTITION BY future ORDER BY featured DESC,
+      CASE WHEN future THEN starts_at END ASC, coalesce(starts_at, created_at) DESC,
+      id DESC, starts_at IS NULL DESC) - 1) / 3 AS block FROM ranked
+  ) SELECT * FROM timeline ORDER BY featured DESC, block, future DESC,` :
+  `next_events AS (
+    SELECT * FROM visible WHERE starts_at >= datetime('now') ORDER BY starts_at, id LIMIT 5
+  ), timeline AS (
+    SELECT * FROM next_events UNION ALL
+    SELECT * FROM visible WHERE starts_at IS NULL OR starts_at < datetime('now')
+  ) SELECT * FROM timeline ORDER BY CASE WHEN ? IS NULL THEN featured ELSE 0 END DESC,`;
   return getAll(env, `WITH activity AS (
-    SELECT id, body, featured, created_at, listing_id, NULL AS starts_at FROM posts WHERE village_id = ?
+    SELECT id, body, featured, created_at, listing_id, NULL AS starts_at FROM posts WHERE village_id = ? AND ? != 'events'
     UNION ALL
-    SELECT id, title, 0, created_at, listing_id, starts_at FROM events WHERE village_id = ?
+    SELECT id, title, 0, created_at, listing_id, starts_at FROM events WHERE village_id = ? AND ? != 'posts'
   ), visible AS (
   SELECT a.*, l.title AS publisher FROM activity a
     LEFT JOIN listings l ON l.id = a.listing_id AND l.village_id = ?
     WHERE (a.listing_id IS NULL OR (l.status = 'published' AND l.archived_at IS NULL))
       AND (? IS NULL OR a.listing_id = ?)
-  ), next_events AS (
-    SELECT * FROM visible WHERE starts_at >= datetime('now') ORDER BY starts_at, id LIMIT 5
-  ), timeline AS (
-    SELECT * FROM next_events UNION ALL
-    SELECT * FROM visible WHERE starts_at IS NULL OR starts_at < datetime('now')
-  )
-  SELECT * FROM timeline ORDER BY
-    CASE WHEN ? IS NULL THEN featured ELSE 0 END DESC,
+  ), ${timeline}
     CASE WHEN starts_at >= datetime('now') THEN starts_at END ASC NULLS LAST,
-    coalesce(starts_at, created_at) DESC, id DESC LIMIT ?`,
-  [villageId, villageId, villageId, listingId, listingId, listingId, limit]);
+    coalesce(starts_at, created_at) DESC, id DESC, starts_at IS NULL DESC LIMIT ? OFFSET ?`,
+  [villageId, filter, villageId, filter, villageId, listingId, listingId,
+    ...(browse ? [] : [listingId]), limit, browse?.offset || 0]);
 }
 
 export function ownedOrganisers(env, villageId, email) {

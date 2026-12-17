@@ -23,7 +23,7 @@ Follow the [release checklist](docs/ROADMAP.md). The `uat` branch includes #76â€
 | v0.9.0 | Released. Village search and filters, public profiles, welcome text and resources, social links, owner shortcuts and contributor guides. |
 | v0.10.0 | Prepare for beta with privacy checks, CI reporting, deployment safeguards, monitoring, contact arrangements and documentation. |
 | After v0.10.0 | Start the [Tideswell beta](docs/BETA.md). Invite friends for feedback and add real local businesses to exercise the directory. |
-| v0.11.0 onward | Beta work includes public contact details, club and business feeds, village aggregation and one-off or repeating events. Test publishing permissions and date changes with owners. |
+| v0.11.0 onward | Beta work includes public contact details, club and business feeds, village aggregation and one-off or repeating events. Test the organisation finder, duplicate warnings, owner dashboard, author controls, series edits and village feed filters in UAT. Apply 0016 before testing new series. |
 | v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
 
 **Later backlog** Â· Add per-listing hero image uploads for clubs and businesses. Explore a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.

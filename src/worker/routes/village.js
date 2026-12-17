@@ -104,7 +104,7 @@ async function renderVillagePage(village, env, url, email) {
     [village.id],
   );
   const calendar = await villageCalendar(env, village.id, url.searchParams.get('month'));
-  const recentPosts = await publicPosts(env, village.id, 20);
+  const feed = await villageFeed(env, village, url);
   // Phase 5: group pages for this village (public /groups/<slug> routes) + viewer's moderation rights.
   const groups = await getAll(
     env,
@@ -166,11 +166,7 @@ async function renderVillagePage(village, env, url, email) {
       </ul>
     </section>` : ''}
 
-    ${recentPosts.length ? `
-    <section class="card">
-      <h2>Village feed</h2>
-      ${activityCards(recentPosts, village)}
-    </section>` : ''}
+    ${feed}
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
     ${listings.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
@@ -247,6 +243,37 @@ async function publisherAccess(env, villageId, email) {
 
 function canPublishAs(access, id) {
   return Boolean(access && (id === null ? access.owner : access.choices.some(l => l.id === id)));
+}
+
+async function villageFeed(env, village, url) {
+  const size = 6;
+  const type = url.searchParams.get('feed');
+  const filter = ['posts', 'events'].includes(type) ? type : 'all';
+  const raw = url.searchParams.get('page');
+  const page = /^[1-9]\d{0,5}$/.test(raw) ? Number(raw) : 1;
+  const rows = await publicPosts(env, village.id, size + 1, null, { filter, offset: (page - 1) * size });
+  if (!rows.length && filter === 'all' && page === 1) return '';
+  function link(kind, number) {
+    const params = new URLSearchParams();
+    for (const key of ['q', 'kind', 'category', 'month']) {
+      if (url.searchParams.has(key)) params.set(key, url.searchParams.get(key));
+    }
+    params.set('feed', kind);
+    if (number > 1) params.set('page', number);
+    return '/?' + escapeHtml(params.toString()) + '#village-feed';
+  }
+  return `<section class="card" id="village-feed" tabindex="-1">
+    <h2>Village feed</h2>
+    <nav class="feed-links" aria-label="Filter village feed">
+      ${['all', 'posts', 'events'].map(kind => `<a href="${link(kind, 1)}"${kind === filter ? ' aria-current="true"' : ''}>${kind[0].toUpperCase() + kind.slice(1)}</a>`).join('')}
+    </nav>
+    ${activityCards(rows.slice(0, size), village) || '<p>No items here yet.</p>'}
+    ${page > 1 || rows.length > size ? `<nav class="feed-links" aria-label="Village feed pages">
+      ${page > 1 ? `<a href="${link(filter, page - 1)}">Previous</a>` : ''}
+      <span>Page ${page}</span>
+      ${rows.length > size ? `<a href="${link(filter, page + 1)}">Next</a>` : ''}
+    </nav>` : ''}
+  </section>`;
 }
 
 function activityCards(items, village) {
