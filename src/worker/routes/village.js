@@ -18,6 +18,8 @@ import { layout, escapeHtml } from '../lib/html.js';
 import { villageWelcome } from '../lib/village-content.js';
 import { isHttpUrl, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
+import { seriesDates } from '../lib/db.js';
+import { shiftSeries } from '../lib/recurrence.js';
 import { buildEventIcs, buildCalendarIcs } from '../lib/ics.js';
 import { buildRssFeed, toRfc822 } from '../lib/rss.js';
 import { slugFromHostname, villageDomain } from '../lib/village.js';
@@ -495,10 +497,17 @@ async function handleEventsManage(request, env, village, url) {
   if (!formData) return invalidForm();
   const action = String(formData.get('action') || '');
 
+  const scope = formData.get('scope') || 'one';
+  if (!['one', 'following', 'all'].includes(scope)) return invalidForm();
+  const idField = String(formData.get('id') || '');
+  const id = idField ? Number(idField) : null;
+  const selected = Number.isSafeInteger(id) && id > 0
+    ? (await managedEvents(env, village.id, access, id))[0] : null;
+  if ((idField || action === 'delete' || scope !== 'one') && !selected) return redirect('/events/manage?err=missing-id');
+  if (scope !== 'one' && !selected.series_id) return invalidForm();
+
   if (action === 'delete') {
-    const id = Number(formData.get('id'));
-    if (!Number.isInteger(id) || id <= 0) return redirect('/events/manage?err=missing-id');
-    const result = await deleteEvent(env, village.id, id, access);
+    const result = await deleteEvent(env, village.id, selected, scope, access);
     if (!result.meta.changes) return redirect('/events/manage?err=missing-id');
     return redirect('/events/manage?msg=deleted');
   }
@@ -516,18 +525,22 @@ async function handleEventsManage(request, env, village, url) {
   if (endsRaw && !endsUtc) return redirect('/events/manage?err=ends-invalid');
   if (endsUtc && endsUtc <= startsUtc) return redirect('/events/manage?err=ends-before-starts');
 
-  const idField = String(formData.get('id') || '');
-  const id = idField ? Number(idField) : null;
-  if (idField && (!Number.isSafeInteger(id) || id <= 0)) return redirect('/events/manage?err=missing-id');
   const raw = formData.get('listing_id');
   const organiser = raw ? Number(raw) : null;
   if (!canPublishAs(access, organiser)) {
     return redirect('/events/manage?err=organiser');
   }
   const repeat = formData.get('repeat');
-  const dates = occurrences(startsUtc, endsUtc || null, repeat, Number(formData.get('count')));
+  let dates = occurrences(startsUtc, endsUtc || null, repeat, Number(formData.get('count')));
   if (!dates || (id && repeat)) return redirect('/events/manage?err=repeat');
+  if (scope !== 'one') {
+    if (organiser !== selected.listing_id) return redirect('/events/manage?err=series-organiser');
+    const rows = await seriesDates(env, village.id, selected, scope, access);
+    dates = shiftSeries(rows, selected.starts_at, startsUtc, endsUtc);
+    if (!dates) return redirect('/events/manage?err=repeat');
+  }
   const result = await saveEvent(env, village.id, id, {
+    series: scope === 'one' ? null : selected.series_id,
     title, description, location, start: startsUtc, end: endsUtc || null, organiser, dates,
   }, access);
   if (!result.meta.changes) return redirect('/events/manage?err=missing-id');
@@ -766,8 +779,9 @@ async function renderEventsManageList(env, village, access, selected, msg, err) 
         <td style="padding:.5rem .4rem"><strong>${escapeHtml(e.title)}</strong>${e.location ? `<div class="muted">${escapeHtml(e.location)}</div>` : ''}</td>
         <td style="padding:.5rem .4rem;white-space:nowrap;text-align:right">
           <a href="/events/manage/${e.id}" aria-label="Edit ${escapeHtml(e.title)}">Edit</a> ·
-          <form method="post" action="/events/manage" style="display:inline" data-confirm="Delete “${escapeHtml(e.title)}” from the calendar?">
+          <form method="post" action="/events/manage" style="display:inline" data-confirm="Delete “${escapeHtml(e.title)}” for the selected dates? This cannot be undone.">
             <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${e.id}">
+            ${seriesScope(e)}
             <button type="submit" class="reject" aria-label="Delete ${escapeHtml(e.title)}" style="padding:.2rem .6rem;font-size:.85rem;margin:0">Delete</button>
           </form>
         </td>
@@ -812,6 +826,14 @@ function renderEventForm(village, access, event, err) {
 }
 
 /** Shared form fields for create + edit. datetime-local values are naive UK wall time. */
+function seriesScope(event) {
+  return event?.series_id ? `<label>Apply to
+    <select name="scope"><option value="one">This date only</option>
+      <option value="following">This and all later dates</option>
+      <option value="all">Entire series, including past dates</option>
+    </select></label>` : '';
+}
+
 function eventFormInner(access, event, selected) {
   const startsValue = event ? utcToUkNaive(event.starts_at) : '';
   const endsValue = event && event.ends_at ? utcToUkNaive(event.ends_at) : '';
@@ -825,7 +847,7 @@ function eventFormInner(access, event, selected) {
       <input id="starts_at" name="starts_at" type="datetime-local" required value="${escapeHtml(startsValue)}">
       <label for="ends_at">Ends (UK time — leave blank if open-ended)</label>
       <input id="ends_at" name="ends_at" type="datetime-local" value="${escapeHtml(endsValue)}">
-      ${event ? '<p>Changes apply to this date only.</p>' : `
+      ${event ? seriesScope(event) + (event.series_id ? '<p>Series changes replace details and duration across the selected dates. Moving the start shifts them together in UK time. Change organisers one date at a time.</p>' : '<p>Changes apply to this date only.</p>') : `
       <label>Repeat
         <select name="repeat"><option value="">One-off event</option>
           <option value="weekly">Weekly</option><option value="fortnightly">Fortnightly</option>
@@ -852,6 +874,7 @@ function eventErrorText(code) {
     case 'ends-invalid': return 'The end date/time is invalid — check the format.';
     case 'ends-before-starts': return 'The end time must be after the start time.';
     case 'organiser': return 'Choose a published listing in this village.';
+    case 'series-organiser': return 'Keep the current organiser when editing multiple dates.';
     case 'repeat': return 'Choose 2–52 dates and check that every time exists across the UK clock change.';
     case 'missing-id': return 'That action was missing a valid event id.';
     default: return `Something went wrong (${escapeHtml(code)}).`;

@@ -70,9 +70,19 @@ export function managedEvents(env, villageId, access, id = null) {
     ${eventScope} ORDER BY starts_at ASC`, [villageId, id, id, +access.owner, access.email]);
 }
 
-export function deleteEvent(env, villageId, id, access) {
-  return run(env, 'DELETE FROM events WHERE village_id = ? AND id = ?' + eventScope,
-    [villageId, id, +access.owner, access.email]);
+export function seriesDates(env, villageId, selected, scope, access) {
+  return getAll(env, `SELECT id, starts_at FROM events WHERE village_id = ? AND series_id = ?
+    AND listing_id IS ? AND starts_at >= ?` + eventScope,
+    [villageId, selected.series_id, selected.listing_id, scope === 'following' ? selected.starts_at : '',
+      +access.owner, access.email]);
+}
+
+export function deleteEvent(env, villageId, selected, scope, access) {
+  const filter = scope === 'one' ? 'id = ?' : 'series_id = ? AND listing_id IS ? AND starts_at >= ?';
+  const values = scope === 'one' ? [selected.id] :
+    [selected.series_id, selected.listing_id, scope === 'following' ? selected.starts_at : ''];
+  return run(env, 'DELETE FROM events WHERE village_id = ? AND ' + filter + eventScope,
+    [villageId, ...values, +access.owner, access.email]);
 }
 
 export function publicListing(env, villageId, id) {
@@ -360,15 +370,24 @@ export function eventOrganisers(env, villageId) {
 }
 
 export function saveEvent(env, villageId, id, event, access) {
+  if (event.series) {
+    return run(env, `UPDATE events SET title = ?, description = ?, location = ?,
+      starts_at = json_extract(d.value, '$.start'), ends_at = json_extract(d.value, '$.end')
+      FROM json_each(?) AS d WHERE events.id = json_extract(d.value, '$.id')
+      AND village_id = ? AND series_id = ? AND listing_id IS ?` + eventScope,
+      [event.title, event.description, event.location, JSON.stringify(event.dates),
+        villageId, event.series, event.organiser, +access.owner, access.email]);
+  }
   const values = [event.title, event.description, event.location, event.start, event.end, event.organiser];
   if (id) return run(env, `UPDATE events SET title = ?, description = ?, location = ?, starts_at = ?,
-    ends_at = ?, listing_id = ? WHERE id = ? AND village_id = ?` + eventScope,
-    [...values, id, villageId, +access.owner, access.email]);
+    ends_at = ?, listing_id = ?, series_id = CASE WHEN listing_id IS ? THEN series_id END
+    WHERE id = ? AND village_id = ?` + eventScope,
+    [...values, event.organiser, id, villageId, +access.owner, access.email]);
   // One SQLite statement keeps the series atomic and avoids a bind per occurrence.
-  return run(env, `INSERT INTO events (title, description, location, starts_at, ends_at, listing_id, village_id, created_by_email)
-    SELECT ?, ?, ?, json_extract(value, '$.start'), json_extract(value, '$.end'), ?, ?, ?
+  return run(env, `INSERT INTO events (title, description, location, starts_at, ends_at, listing_id, village_id, created_by_email, series_id)
+    SELECT ?, ?, ?, json_extract(value, '$.start'), json_extract(value, '$.end'), ?, ?, ?, ?
     FROM json_each(?)`, [event.title, event.description, event.location, event.organiser,
-    villageId, access.email, JSON.stringify(event.dates)]);
+    villageId, access.email, event.dates.length > 1 ? crypto.randomUUID() : null, JSON.stringify(event.dates)]);
 }
 
 export function registryVillage(env, slug) {

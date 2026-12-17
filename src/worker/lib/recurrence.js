@@ -1,5 +1,23 @@
 import { ukLocalToUtc, utcToUkNaive } from './dates.js';
 
+// Shift each existing occurrence by the same wall-clock interval, preserving
+// skipped months and cancellations. Validate every date before writing any.
+export function shiftSeries(rows, original, start, end) {
+  const wall = value => Date.parse(utcToUkNaive(value) + 'Z');
+  const delta = wall(start) - wall(original);
+  const duration = end ? wall(end) - wall(start) : 0;
+  const convert = ms => ukLocalToUtc(new Date(ms).toISOString().slice(0, 16));
+  const dates = [];
+  for (const row of rows) {
+    const time = wall(row.starts_at) + delta;
+    const from = convert(time);
+    const until = end ? convert(time + duration) : null;
+    if (!from || (end && (!until || until <= from))) return null;
+    dates.push({ id: row.id, start: from, end: until });
+  }
+  return dates;
+}
+
 // Advance the UK wall clock, then convert each date separately across BST.
 export function occurrences(start, end, repeat, count) {
   if (!repeat) return [{ start, end }];
