@@ -4,6 +4,9 @@
  * changes this module (and the binding config), never business logic.
  */
 
+// Deployment preflight reads Wrangler's migration ledger through the D1 API.
+export const migrationHistorySql = 'SELECT name FROM d1_migrations ORDER BY id';
+
 export function getDb(env) {
   if (!env.DB) {
     throw new Error('D1 binding "DB" is not configured — check wrangler.jsonc');

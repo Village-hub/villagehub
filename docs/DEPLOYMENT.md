@@ -165,7 +165,18 @@ Record the commit, CI run, UAT deployment ID, migration state, tester and date f
 - Keep account tokens, recovery codes, passwords and mail keys out of chat, issues and Git. Supply the scoped deployment token in the dedicated local shell. Enter Worker secrets through the interactive prompts below.
 - Confirm the controller and privacy decisions in Track B of `PREPROD_PLAN.md`. Check the contact inbox, approved content, backups and monitoring before opening traffic.
 
-## First production release
+## Production delivery from main
+
+Leave the repository variable `PRODUCTION_DEPLOY_ENABLED` unset until the following controls have been reviewed. The manual procedure remains available. Use one deployment path per release.
+
+1. Protect `main` against direct pushes. Require the CI smoke check and a reviewed promotion from this repository's permanent `uat` branch. Use a merge commit to preserve the candidate revision.
+2. Create a GitHub `production` environment restricted to `main` with required reviewer approval. Store the dedicated production token only there as `PRODUCTION_CLOUDFLARE_API_TOKEN`. Configure environment variables `PRODUCTION_DATABASE_ID`, `PRODUCTION_ACCOUNT_ID` and `UAT_ACCOUNT_ID`. Check the existing Worker has four secret bindings and the correct D1 database. Production requires a separate approval for each deployment. Keep automation off if these protections are unavailable.
+3. After UAT sign-off, export the production database following the backup procedure. Verify the export in isolated storage and record its private location, time and SHA-256 digest. Set the production environment variable `BACKED_UP_UAT_SHA` to the complete 40-character signed-off UAT commit. This records operator confirmation. CI cannot check the off-machine backup itself. Repeat if the candidate changes.
+4. Enable `PRODUCTION_DEPLOY_ENABLED=true` at repository level only after setup. Merge the promotion. CI reruns the smoke suites on the merged commit. Before approving the production job, check the source revision, backup evidence, migration changes and rollback plan. PRs and manual workflow runs cannot start this job.
+5. The job checks the current main revision, matching merged PR and identical Git trees, production bindings and migration history. It bundles locally, applies pending migrations, verifies the ledger, deploys and runs the public beta checks. It never seeds a database. A failed check after migration or deployment requires manual investigation before retrying. See launch verification below.
+6. Record the Worker version ID and commit, verify real sign-in and publish the tag and release notes for that exact commit. Clear the backup confirmation. Disable the repository variable to pause future deployments. Review pending jobs separately.
+
+## Initial production setup and recovery
 
 1. Buy `villagehub.uk` and add the zone to the production Cloudflare account (registrar nameservers → CF).
 2. Verify both account IDs and create `village-hub-production-db` in the production account. Use a dedicated shell with `UAT_ACCOUNT_ID`, `CLOUDFLARE_ACCOUNT_ID` (production), `PRODUCTION_DATABASE_ID` and a production-only `CLOUDFLARE_API_TOKEN`. Compare the IDs with the dashboard. Run `node scripts/production.mjs check` for a local bundle check. It cannot verify remote ownership.
