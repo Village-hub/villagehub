@@ -59,6 +59,16 @@ Notes:
 - **Local dev must leave `BREVO_API_KEY`, `RESEND_API_KEY` and `DISPLAY_MAGIC_LINKS` unset** in `.dev.vars`: the smoke suites read single-use tokens out of the `[mail:dev]` console blocks in `dev-server.log`, and some assert on the emailed-mode responses (e.g. the 302 → `/manage?sent=1` redirect).
 - Provider priority in `mail.js` is Brevo → Resend → console, switched purely on env-var presence; nothing outside that file knows which provider is active. Display mode lives in `routes/auth.js` and bypasses `sendMail` entirely.
 
+## Automated UAT delivery
+
+The CI workflow tests the merged commit on every push to `uat`. Only a successful push run can reach the deployment job. Manual test runs and pull requests never receive deployment credentials. The job is disabled until configured.
+
+1. Create a GitHub environment named `uat` with a deployment branch rule allowing only the permanent `uat` branch. Set its `UAT_ACCOUNT_ID` variable to the verified UAT account ID.
+2. Store a dedicated UAT-only Cloudflare token as the environment secret `UAT_CLOUDFLARE_API_TOKEN`. Grant D1 and Workers Scripts read/edit on that account only. Never reuse production credentials.
+3. Set the repository variable `UAT_DEPLOY_ENABLED` to `true` last. Use a reviewed change to exercise the next merge. Check the SHA, D1 migration list, Worker version ID and both probes in Actions. Disable the variable to pause deployment.
+
+If the Worker or database identity differs, fix the target before retrying. A post-deploy probe failure leaves the revision deployed. Inspect the deployment and roll back the Worker if required. Review migrations independently. Never rerun an older push over a newer deployment.
+
 ## First-time UAT deploy (existing account, no domain needed)
 
 Prerequisites: Node ≥ 18, `npm install`, a Cloudflare account with the Workers + D1 free tier.
@@ -176,3 +186,12 @@ Record the commit, CI run, UAT deployment ID, migration state, tester and date f
 4. Enable monitoring for health and a database-backed page. Record a weekly backup owner and test the first export in scratch storage. Announce only after sign-off.
 
 The v0.7.0 local rehearsal switched to v0.6.0 (80913be) and back on schema 0012. No migration is needed between those versions. This exercise covers Worker compatibility only. Live routing, secrets and provider recovery still need verification.
+
+## Worker monitoring
+
+UAT enables live diagnostics with log persistence, automatic invocation logs and traces disabled. Production defaults to disabled. Set `PRODUCTION_OBSERVABILITY=live` only for an approved production deploy after the UAT privacy check. Omit it on a subsequent approved deploy to disable again.
+
+1. Select the correct account and Worker. Compare request volume, errors and duration against the previous release in Metrics. Check D1 query latency separately. Time both `/api/health` and a directory search from the same client to distinguish network delays from database problems.
+2. Use synthetic UAT traffic to check live output. Inspect metadata as well as messages for URL queries, cookies, addresses and bodies. If sensitive data appears, stop the session and keep production diagnostics disabled. Never export raw events or capture real sign-in traffic.
+3. For `database_error` check the binding, migrations and D1 status. For `mail_delivery_failed` check Brevo delivery status and sender verification. For `worker_error` compare the deployment time and reproduce in UAT. Hand repeated failures to the Site Owner for rollback review.
+4. Before beta, record the operator, UTC check time, environment and result. Test a notification to the monitored inbox and confirm receipt separately. Until then the Site Owner should check metrics manually after releases and daily during beta. No paid alerts or external log storage are configured. Check free usage before enabling additional features.

@@ -16,7 +16,7 @@
 
 ### Next releases
 
-Follow the [release checklist](docs/ROADMAP.md). v0.10.0 work starts with CI reporting (#76) and private application diagnostics (#77). Automatic deployments and live logging remain pending.
+Follow the [release checklist](docs/ROADMAP.md). UAT includes CI reporting, private application diagnostics, beta planning and feed author privacy (#76–79). [Monitoring](docs/DEPLOYMENT.md#worker-monitoring) still needs live verification in each environment. Automatic deployments remain pending.
 
 | Milestone | Priorities |
 |---|---|

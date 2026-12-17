@@ -10,6 +10,12 @@ assert.throws(() => productionConfig({}));
 assert.throws(() => productionConfig({ ...ids, UAT_ACCOUNT_ID: ids.CLOUDFLARE_ACCOUNT_ID }));
 assert.throws(() => productionConfig({ ...ids, PRODUCTION_DATABASE_ID: '0019513E-805A-4114-9697-EC0358825094' }));
 const config = productionConfig(ids);
+assert.deepEqual(config.observability, { enabled: false });
+assert.deepEqual(productionConfig({ ...ids, PRODUCTION_OBSERVABILITY: 'live' }).observability, {
+  enabled: true,
+  logs: { enabled: true, invocation_logs: false, persist: false },
+  traces: { enabled: false },
+});
 assert.equal(config.d1_databases[0].database_id, ids.PRODUCTION_DATABASE_ID);
 assert.equal(config.account_id, ids.CLOUDFLARE_ACCOUNT_ID);
 assert.equal(config.workers_dev, false);

@@ -50,3 +50,7 @@
 | 2026-12-15 | `villages.facebook_url` pulled forward for Tideswell (PREPROD_PLAN Decision 6 resolved): migration `0010_village_facebook.sql`, http(s)-only validation reusing `lib/validate.js`, rendered in the village header/footer and landing directory cards; loose facebook.com domain check deferred until real links exist | Trivial additive change while migration numbering is cheap; Tideswell has an active FB page at launch, so the header link ships with first content. Additive-only convention preserved (next free number: 0011) |
 | 2026-12-16 | v0.7.0 brought #53–56 to production. v0.8.0 shipped #57–61 and became GitHub Latest. | Public listing pages, separate moderation counts, responsive village calendars and directory fixes shipped on schema 0012. Reserve v1.0.0 for the formal launch. |
 | 2026-12-16 | Beta follows v0.10.0. Develop v0.11.0 and later 0.x releases during beta. Defer v1.0.0 until beta review and separate launch approval. | Friends will test the live Tideswell directory with real business listings so their experience can shape development before a wider launch. See [beta guide](BETA.md). |
+
+### 2026-12-17 · Live Worker diagnostics
+
+Use aggregate metrics and live diagnostics first. Stored request metadata could include sign-in tokens. Keep persistence and traces off and require a separate production opt-in after UAT inspection.

@@ -41,3 +41,7 @@
 - Email deliverability reputation tied to one provider — keep the adapter swappable and monitor bounces.
 - Subdomain routing assumptions — `slugFromHostname()` (lib/village.js) must stay a pure hostname→slug function with no CF-specific request properties (Phase 4).
 - Asset-first routing — Wrangler serves `public/` assets *before* the Worker runs; `run_worker_first: ["/"]` in wrangler.jsonc keeps `/` reaching the hostname dispatcher. Any new asset-backed path that needs Worker logic must be added there or it will silently bypass the app.
+
+### Worker diagnostics
+
+Replace Cloudflare metrics and live logs with host request counts, duration and error metrics plus the existing fixed application error labels. No stored log history or telemetry SDK needs migration.
