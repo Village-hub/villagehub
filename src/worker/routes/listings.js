@@ -1,5 +1,6 @@
 import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
 import { sendMail } from '../lib/mail.js';
+import { notifyReviewers } from '../lib/review-mail.js';
 import * as db from '../lib/db.js';
 import { escapeHtml as esc, layout } from '../lib/html.js';
 import { EMAIL_RE, isHttpUrl } from '../lib/validate.js';
@@ -180,6 +181,7 @@ export async function listingAction(env, email, form, slug, id, action) {
     if (action === 'request-claim') {
       if (env.DISPLAY_MAGIC_LINKS || l.contact_email !== email) {
         const queued = await db.queueListingClaim(env, l, email);
+        if (queued.meta.changes) await notifyReviewers(env, village, 'claim');
         return queued.meta.changes ? ok('Claim sent for review.') : fail('Already requested or no longer available.');
       }
       if (!await db.assignFirstOwner(env, l, { email })) return stale();
@@ -232,6 +234,7 @@ export async function listingAction(env, email, form, slug, id, action) {
   if (!(await db.updateListing(env, l, data, moderator)).meta.changes) return fail('The listing has changed.');
   await audit(GA.listingEdited, id);
   const visible = l.status === 'published' && (moderator || village.moderation_level === 'auto');
+  if (!visible && !moderator) await notifyReviewers(env, village, 'listing');
   return ok(visible ? 'Listing updated.' : moderator
     ? 'Changes saved. The listing is still ' + l.status + '.'
     : 'Listing sent for review.');

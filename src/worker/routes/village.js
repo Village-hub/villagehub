@@ -9,6 +9,7 @@
  * lib/village.js.
  */
 import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
+import { notifyReviewers } from '../lib/review-mail.js';
 import { getFirst, getAll, run, suggestListing, publicListing, publicPosts, publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, upsertUser } from '../lib/auth.js';
 import { canModerateVillage } from '../lib/roles.js';
@@ -608,6 +609,7 @@ async function handleListingSubmission(request, env, village, url) {
   if (ownerId && Number.isInteger(listingId)) {
     await run(env, `INSERT OR IGNORE INTO listing_owners (listing_id, user_id) VALUES (?, ?)`, [listingId, ownerId]);
   }
+  if (!instant) await notifyReviewers(env, village, 'listing');
 
   const body = `
     <h1>Thank you!</h1>

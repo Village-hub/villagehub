@@ -44,7 +44,7 @@ export async function handlePrivacy(request, env) {
       <p>Anyone can read published listings, posts, group pages and events. Contact details you include in public text may also appear in feeds and calendars. We keep the email address associated with each village post for moderation. The village feed and RSS omit it from the byline.</p>
       <p>We use your email to send sign-in links and manage your account, roles, submissions and village requests. Moderators see information needed to review requests. Other owners of a listing can see your email. We record administrative decisions, including who made them, to resolve disputes.</p>
       <p>Village and site owners can enter a private contact email for an unclaimed listing. A matching verified email can claim it. Other requests share the claimant’s email with the owners reviewing the claim. The contact is removed when ownership is assigned. Requests close on a decision, assignment or archive. Deleting your account removes your pending claims and matching contact addresses. Administrative records remain.</p>
-      <p>Cloudflare hosts the site and database. In production, Brevo processes your email address to deliver sign-in links and decisions on listing claims reviewed by an owner. We use a sign-in cookie and no advertising or analytics cookies.</p>
+      <p>Cloudflare hosts the site and database. In production, Brevo processes your email address to deliver sign-in links, review alerts to owners and decisions on listings and ownership claims. We use a sign-in cookie and no advertising or analytics cookies.</p>
     </section>
 
     <section class="card">

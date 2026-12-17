@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { listingAction } from '../src/worker/routes/listings.js';
+import { notifyReviewers, notifyListingDecision } from '../src/worker/lib/review-mail.js';
+import { decideListing } from '../src/worker/lib/db.js';
 
 const db = new DatabaseSync(':memory:');
 for (const file of readdirSync('migrations').filter(f => f.endsWith('.sql')).sort()) {
@@ -22,6 +24,7 @@ const env = {
       const stmt = db.prepare(sql);
       return { bind: (...args) => ({
         first: () => stmt.get(...args),
+        all: () => ({ results: stmt.all(...args) }),
         run: () => ({ meta: stmt.run(...args) }),
       }) };
     },
@@ -66,6 +69,56 @@ try {
   env.DEPLOYMENT_ENV = 'uat';
   assert.ok((await review(3, 'reject')).has('ok'));
   assert.equal(messages.length, 2);
+  // Owner queue alerts are per village and per request type. No claimant details in the email.
+  env.DEPLOYMENT_ENV = 'production';
+  messages.length = 0;
+  errors.length = 0;
+  globalThis.fetch = async (_, options) => {
+    messages.push(JSON.parse(options.body));
+    return new Response(null, { status: 201 });
+  };
+  const village = db.prepare('SELECT id, slug FROM villages').get();
+  await notifyReviewers(env, village, 'listing');
+  assert.deepEqual(messages[0].to, [{ email: 'owner@example.org' }]);
+  db.exec(`INSERT INTO village_members(village_id,user_id,role)
+    SELECT id,2,'owner' FROM villages;
+    INSERT INTO village_members(village_id,user_id,role)
+    SELECT id,3,'editor' FROM villages;
+    DELETE FROM listing_claims;`);
+  const claim = () => listingAction(env, 'other@example.org', new URLSearchParams(), 'tideswell', 1, 'request-claim');
+  await claim();
+  await claim();
+  await notifyReviewers(env, village, 'claim');
+  assert.equal(messages.length, 2);
+  assert.deepEqual(messages[1].to, [{ email: 'claimant@example.org' }]);
+  assert.doesNotMatch(JSON.stringify(messages[1]), /other@|private@|owner@/);
+  assert.match(messages[1].textContent, /manage\?listings=tideswell/);
+  db.exec(`UPDATE listings SET status='pending';
+    INSERT INTO listing_owners(listing_id,user_id) VALUES (1,3);`);
+  assert.equal((await decideListing(env, village.id + 1, 1, true, true)).meta.changes, 0);
+  assert.equal((await decideListing(env, village.id, 1, true, true)).meta.changes, 1);
+  assert.equal((await decideListing(env, village.id, 1, false, false)).meta.changes, 0);
+  assert.equal(db.prepare('SELECT featured FROM listings').get().featured, 1);
+  assert.ok(await notifyListingDecision(env, village, 1, true));
+  assert.deepEqual(messages[2].to, [{ email: 'other@example.org' }]);
+  assert.match(messages[2].textContent, /approved/);
+  env.DEPLOYMENT_ENV = 'uat';
+  await notifyListingDecision(env, village, 1, false);
+  assert.equal(messages.length, 3);
+  env.DEPLOYMENT_ENV = 'production';
+  db.exec("DELETE FROM rate_limits; INSERT INTO village_members(village_id,user_id,role) SELECT id,1,'owner' FROM villages;");
+  messages.length = 0;
+  globalThis.fetch = async (_, options) => {
+    const message = JSON.parse(options.body);
+    messages.push(message);
+    if (message.to[0].email === 'owner@example.org') throw Error('sensitive');
+    return new Response(null, { status: 201 });
+  };
+  await notifyReviewers(env, village, 'listing');
+  assert.deepEqual(messages.map(m => m.to).sort((a,b) => a[0].email.localeCompare(b[0].email)), [
+    [{ email: 'claimant@example.org' }], [{ email: 'owner@example.org' }],
+  ]);
+  assert.deepEqual(errors, [['mail_delivery_failed']]);
 } finally {
   console.error = log;
   globalThis.fetch = original;
