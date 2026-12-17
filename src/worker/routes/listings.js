@@ -61,11 +61,18 @@ async function overview(env, village) {
     db.villageListings(env, village.id), db.listingClaims(env, village.id),
   ]);
   const pending = rows.filter(l => l.status === 'pending' && !l.archived_at);
+  const published = rows.filter(l => l.status === 'published' && !l.archived_at);
+  const hidden = rows.filter(l => l.archived_at || l.status === 'rejected');
+  const row = l => `<div class="listing-row">
+    <h3><a href="${panel(village.slug)}&amp;edit=${l.id}">${esc(l.title)} · #${l.id}</a></h3>
+    <span class="muted">${l.kind === 'group' ? 'Group' : 'Business'} · ${l.archived_at ? 'Archived' : esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</span>
+    ${invitation(env, l, true)}
+  </div>`;
   return page('Listings in ' + village.name, `
     <p><a href="${panel(village.slug)}&amp;edit=new">Add a business or group</a></p>
     ${pending.length ? `<section class="card"><h2>Pending listings</h2>
       ${pending.map(l => `<article class="listing-row">
-        <h3>${esc(l.title)}</h3>
+        <h3><a href="${panel(village.slug)}&amp;edit=${l.id}">${esc(l.title)} · #${l.id}</a></h3>
         ${l.description ? `<p>${esc(l.description)}</p>` : ''}
         ${isHttpUrl(l.url) ? `<p><a href="${esc(l.url)}" rel="noopener noreferrer">${esc(l.url)}</a></p>` : ''}
         ${publicProfile(l)}
@@ -77,15 +84,14 @@ async function overview(env, village) {
     ${claims.length ? `<section class="card"><h2>Ownership requests</h2>
       <p>Confirm that each person represents the organisation before granting access.</p>
       ${claims.map(c => reviewRow(c, village.slug)).join('')}</section>` : ''}
-    <section class="card"><h2>Village listings</h2>
-    ${rows.map(l => `<div class="listing-row">
-      <h3><a href="${panel(village.slug)}&amp;edit=${l.id}">${esc(l.title)}</a></h3>
-      <span class="muted">${l.kind === 'group' ? 'Group' : 'Business'} · ${l.archived_at ? 'Archived' : esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</span>
-      ${invitation(env, l, true)}
-    </div>`).join('') || '<p>No listings yet.</p>'}</section>`);
+    <section class="card"><h2>Published listings</h2>
+    ${published.map(row).join('') || '<p>No published listings yet.</p>'}</section>
+    ${hidden.length ? `<details class="card"><summary>Rejected and archived (${hidden.length})</summary>
+      <p>These listings are hidden from visitors. Editing one will not update a published listing with the same name.</p>
+      ${hidden.map(row).join('')}</details>` : ''}`);
 }
 
-function editor(village, l, categories, moderator, form) {
+function editor(village, l, categories, moderator, form, matches = []) {
   const base = endpoint(village.slug);
   const back = moderator ? `<p><a href="${panel(village.slug)}">All village listings</a></p>` : '';
   const title = l.id ? l.title : 'Add a business or group';
@@ -97,9 +103,13 @@ function editor(village, l, categories, moderator, form) {
     <form method="post" action="${base}/${l.id}/${l.archived_at ? 'restore' : 'archive'}">
       <button class="${l.archived_at ? '' : 'reject'}">${l.archived_at ? 'Restore' : 'Archive'} listing</button>
     </form></section>` : '';
-  if (l.archived_at) return page(title, back + archive);
+  const alternatives = matches.map(other => `<p><a href="${panel(village.slug)}&amp;edit=${other.id}">Edit published listing #${other.id} · ${esc(other.title)}</a></p>`).join('');
+  if (l.archived_at) return page(title, back + `<p>Listing #${l.id} is archived and hidden from visitors.</p>` + alternatives + archive);
   return page(title, `${back}${l.error ? `<p class="banner err">${esc(l.error)}</p>` : ''}<section class="card"><h2>${esc(village.name)}</h2>
-    ${l.id ? `<p class="muted">Current status · ${esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</p>` : ''}
+    ${l.id ? `<p class="muted">Listing #${l.id} · ${esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</p>` : ''}
+    ${l.id && l.status !== 'published' ? `<p class="banner err">Hidden from visitors. Changes here only affect listing #${l.id}.
+      ${moderator ? `<a href="${panel(village.slug)}">Check published listings</a> before editing.` : ''}</p>` : ''}
+    ${alternatives}
     ${!l.id ? '<p>Publish an unclaimed listing on behalf of a local organisation.</p>' : ''}
     <form class="listing-form" method="post" action="${action}">
       <label for="title">Name</label><input id="title" name="title" required maxlength="200" value="${esc(l.title || '')}">
@@ -135,7 +145,9 @@ export async function listingPage(env, email, params) {
   if (edit !== 'new' && !/^[1-9][0-9]{0,15}$/.test(edit)) return fail('Invalid listing.');
   const l = edit === 'new' ? (moderator ? {} : null) : await db.managedListing(env, village.id, Number(edit));
   if (!l || (!moderator && !await isListingOwner(env, email, l.id))) return fail('Listing unavailable.');
-  return editor(village, l, await db.listingCategories(env, village.id), moderator);
+  const matches = moderator && l.id && (l.archived_at || l.status !== 'published')
+    ? await db.publishedNamesakes(env, village.id, l.title) : [];
+  return editor(village, l, await db.listingCategories(env, village.id), moderator, null, matches);
 }
 
 async function fields(env, village, form, actor) {

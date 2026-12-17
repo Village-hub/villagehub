@@ -94,6 +94,12 @@ export function listingCategories(env, villageId) {
   return getAll(env, 'SELECT id, name FROM categories WHERE village_id = ? ORDER BY sort_order, name', [villageId]);
 }
 
+export function publishedNamesakes(env, villageId, title) {
+  return getAll(env, `SELECT id, title FROM listings WHERE village_id = ?
+    AND status = 'published' AND archived_at IS NULL
+    AND trim(title) = trim(?) COLLATE NOCASE ORDER BY id`, [villageId, title]);
+}
+
 export function villageListings(env, villageId) {
   return getAll(env, `SELECT id, title, kind, status, archived_at, owner_user_id, description, url, profile_json
     FROM listings WHERE village_id = ? ORDER BY archived_at IS NOT NULL, title COLLATE NOCASE`, [villageId]);
