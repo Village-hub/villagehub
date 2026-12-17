@@ -16,6 +16,21 @@ function primaryNavigation(url, env) {
   </nav>`;
 }
 
+function isOffsite(href, url, env) {
+  let destination;
+  try {
+    destination = new URL(href, url);
+  } catch {
+    return false;
+  }
+  if (!['http:', 'https:'].includes(destination.protocol)) return false;
+  const host = destination.hostname.replace(/\.$/, '');
+  const domain = villageDomain(env);
+  if (host === url.hostname || host === domain || host.endsWith('.' + domain)) return false;
+  const local = name => name === 'localhost' || name === '127.0.0.1' || name.endsWith('.localhost');
+  return !(local(url.hostname) && local(host));
+}
+
 // Apply once to the Worker's escaped HTML templates, including the two custom
 // homepages. Leave form submissions, skip links and email handlers alone.
 export async function pageNavigation(response, url, env) {
@@ -23,7 +38,8 @@ export async function pageNavigation(response, url, env) {
   const html = (await response.text())
     .replace('<!--primary-navigation-->', () => primaryNavigation(url, env))
     .replace(/<a\s[^>]*>/gi, tag => {
-      if (!/\shref="(?!#|mailto:|tel:)/i.test(tag)) return tag;
+      const href = tag.match(/\shref="([^"]*)"/i)?.[1];
+      if (!href || !isOffsite(href, url, env)) return tag;
       if (/\srel="/i.test(tag)) return tag.slice(0, -1) + ' target="_blank">';
       return tag.replace('<a ', '<a target="_blank" rel="noopener" ');
     });
