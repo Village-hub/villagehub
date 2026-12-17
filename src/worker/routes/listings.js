@@ -1,4 +1,5 @@
 import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
+import { sendMail } from '../lib/mail.js';
 import * as db from '../lib/db.js';
 import { escapeHtml as esc, layout } from '../lib/html.js';
 import { EMAIL_RE, isHttpUrl } from '../lib/validate.js';
@@ -188,15 +189,33 @@ export async function listingAction(env, email, form, slug, id, action) {
     if (!moderator) return fail('Only a village or site owner can review claims.');
     const claimId = Number(form.get('claim_id'));
     const decision = form.get('decision');
-    if (!Number.isSafeInteger(claimId) || claimId < 1) return stale();
+    if (!Number.isSafeInteger(claimId) || claimId < 1 || !['approve', 'reject'].includes(decision)) return stale();
+    const claimant = await db.claimRecipient(env, id, claimId);
+    if (!claimant) return stale();
     if (decision === 'reject') {
       if (!(await db.declineListingClaim(env, l, claimId)).meta.changes) return stale();
       await audit(GA.claimDeclined, id, 'Request ' + claimId);
-      return ok('Claim declined.');
+    } else {
+      if (!await db.assignFirstOwner(env, l, { claimId })) return stale();
+      await audit(GA.claimApproved, id, 'Request ' + claimId);
     }
-    if (decision !== 'approve' || !await db.assignFirstOwner(env, l, { claimId })) return stale();
-    await audit(GA.claimApproved, id, 'Request ' + claimId);
-    return ok('Claim approved. Other requests for this listing have been closed.');
+    const outcome = decision === 'approve' ? 'approved' : 'declined';
+    const message = decision === 'approve'
+      ? 'Claim approved. Other requests for this listing have been closed.' : 'Claim declined.';
+    // Only the successful mutation sends. Delivery failure must never undo a decision.
+    if (env.DEPLOYMENT_ENV === 'production' && env.DISPLAY_MAGIC_LINKS === undefined) {
+      try {
+        await sendMail(env, {
+          to: claimant.email,
+          subject: 'Village Hub listing claim ' + outcome,
+          text: `Your claim for listing #${id} was ${outcome}.\n\nView the listing at https://${slug}.villagehub.uk/listings/${id}\n\nQuestions? Email contact@villagehub.uk.`,
+        });
+      } catch {
+        console.error('mail_delivery_failed');
+        return ok(message + ' The notification could not be confirmed.');
+      }
+    }
+    return ok(message);
   }
 
   if (!moderator && !await isListingOwner(env, email, id)) return fail('Listing unavailable.');

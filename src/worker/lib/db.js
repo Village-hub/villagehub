@@ -154,6 +154,11 @@ export function queueListingClaim(env, listing, email) {
     ON CONFLICT(listing_id, user_id) DO NOTHING`, [listing.id, listing.village_id, email]);
 }
 
+export function claimRecipient(env, listingId, claimId) {
+  return getFirst(env, `SELECT u.email FROM listing_claims c JOIN users u ON u.id = c.user_id
+    WHERE c.listing_id = ? AND c.id = ?`, [listingId, claimId]);
+}
+
 export function declineListingClaim(env, listing, claimId) {
   return run(env, 'DELETE FROM listing_claims WHERE id = ? AND listing_id = ?', [claimId, listing.id]);
 }
