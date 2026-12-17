@@ -33,7 +33,7 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
 | URL | `https://village-hub.<account-subdomain>.workers.dev` | `https://villagehub.uk` + wildcard `*.villagehub.uk` |
 | Branch deployed from | `uat` | `main` |
 | D1 database | `village-hub-db` (UAT account) | `village-hub-production-db` (production account) |
-| Village subdomains | ❌ not routable on workers.dev — see limitations below | ✅ wildcard routing |
+| Village subdomains | Use /tideswell and other village paths | ✅ wildcard routing |
 | Magic-link delivery | On-page display mode (`DISPLAY_MAGIC_LINKS` secret) — link rendered after requesting sign-in | Verified Brevo sender |
 
 The checked-in `wrangler.jsonc` and default npm commands always target local development or UAT, including on main. Use `node scripts/production.mjs` for production. It writes a temporary config with separate Worker, account and D1 identifiers, disables workers.dev and preview URLs, and removes the file after Wrangler exits.
@@ -105,16 +105,16 @@ Prerequisites: Node ≥ 18, `npm install`, a Cloudflare account with the Workers
 
 Path-routed features work on **any** host (`src/worker/index.js` matches paths before hostname dispatch), so these are fully testable in UAT: the landing page (`/`), magic-link auth + sessions, `/manage` (role-intent card, Site Owner admin queue, co-owner grants, listing approve/reject, moderation-level setting, account-deletion danger zone, "Your listings" succession card) and the public `/request-village` form.
 
-Village-subdomain content is **not** routable on workers.dev: hostname routing (`src/worker/lib/village.js`) only recognises `<slug>.villagehub.uk` and `<slug>.localhost`, so village home pages, `/post` feeds and `/groups/<slug>` stay local-only (via the `*.localhost` convention — see README) until the domain exists. This is by design; when the domain lands there are **no code changes** (`VILLAGE_DOMAIN` already defaults to `villagehub.uk`).
+Use [Tideswell on UAT](https://village-hub.askewholdings.workers.dev/tideswell) to test the directory, listings, calendar, posts and sign-in with isolated data. Village paths are enabled only on this exact Worker hostname. Reserved names use `/v/<slug>`. Production keeps wildcard hosts. Always use synthetic data because anyone can use the displayed links.
 
 Other UAT notes:
 - Session cookies are host-only on workers.dev (`cookieDomainFor()` returns undefined for non-village hosts) — correct behaviour; cross-subdomain single sign-in activates only with the real wildcard domain.
 - Cookies get the `Secure` flag automatically over https (protocol-derived in `routes/auth.js`).
-- The landing page's canonical/OG tags point at `https://villagehub.uk` — cosmetic until the domain exists.
+- The landing page's canonical/OG tags point at `https://villagehub.uk`. UAT responses request no indexing.
 
 ## Testing local code against real UAT data (`npm run dev:remote`)
 
-Village-subdomain pages aren't routable on workers.dev (see above), but you can still preview them — and exercise any path-routed flow — against the **real remote database** from your machine:
+For local debugging only, use the real UAT database with the local Worker. Never run destructive smoke suites against it.
 
 ```bash
 npm run dev:remote        # = wrangler dev --remote, serves on http://127.0.0.1:8787

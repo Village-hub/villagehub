@@ -87,7 +87,7 @@ export async function handleRequestLink(request, env) {
   // already capped (~200 link requests/day site-wide), so no throttle machinery needed.
   await purgeExpiredMagicLinks(env);
   await pruneStaleWindows(env);
-  const origin = new URL(request.url).origin;
+  const origin = new URL(request.url).origin + (env.previewPrefix || '');
   const link = `${origin}/api/auth/verify?token=${encodeURIComponent(token)}${loginQuery(new URL(request.url), '&')}`;
   const message = {
     to: email,

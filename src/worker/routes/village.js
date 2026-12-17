@@ -32,7 +32,7 @@ import { clientIp, hitRateLimit, submitPerHour } from '../lib/rate-limit.js';
  */
 export async function handleVillageHost(request, env) {
   const url = new URL(request.url);
-  const slug = slugFromHostname(url.hostname, env); // pure hostname → slug logic lives in lib/village.js
+  const slug = env.previewSlug || slugFromHostname(url.hostname, env);
   if (!slug) return null; // not a village subdomain → let other routes/assets handle it
 
   const village = await getFirst(env, `SELECT * FROM villages WHERE slug = ?`, [slug]);
@@ -205,7 +205,7 @@ async function renderVillagePage(village, env, url, email) {
   // PR-4 launch readiness: per-village SEO/OG. Canonical + Open Graph/Twitter cards so links shared
   // into social/messaging apps unfurl with the village name and description; RSS discovery link in
   // <head> (layout() renders it) so feed readers can find /feed automatically.
-  const origin = `${url.protocol}//${url.host}`;
+  const origin = url.origin + (env.previewPrefix || '');
   const description = content.description || `Community hub for ${village.name}: local events, listings and news.`;
   const headMeta = [
     `<link rel="canonical" href="${escapeHtml(origin)}/">`,
@@ -581,7 +581,7 @@ async function handleEventsManage(request, env, village, url) {
 /** GET /feed — RSS 2.0 of recent feed posts for this village (reader subscription). */
 async function handleFeedRss(env, village, url) {
   const posts = await publicPosts(env, village.id, 30);
-  const base = `${url.protocol}//${url.host}`; // absolute self-referencing URLs — feeds are read cross-origin
+  const base = url.origin + (env.previewPrefix || '');
   const items = posts.map((p) => ({
     title: p.starts_at ? p.body : p.publisher || (p.featured ? '📌 Village post (pinned)' : 'Village post'),
     link: p.starts_at ? `${base}/events/${p.id}` : p.publisher ? `${base}/listings/${p.listing_id}` : `${base}/`,
