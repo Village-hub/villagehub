@@ -18,7 +18,7 @@
 ## Handover · 16 December 2026
 
 - Village Hub is an AGPL community directory. After v0.10.0, follow `docs/BETA.md` for Tideswell testing with friends and real business listings. Continue 0.x development during beta from v0.11.0. Defer v1.0.0 until after beta and explicit launch approval.
-- Production v0.9.0 (#75, main db24d15) matches signed-off UAT c170426. Both use schema 0014. The image experiment remains local only. Keep `uat` permanent and protected against deletion, including after promotion. Reserve `v1.0.0` for public launch.
+- Production v0.9.0 (#75, main db24d15) was promoted from c170426. UAT includes #92 at e5ae4dc. The v0.10.0 candidate and production both use schema 0014. The image experiment remains local only. Keep `uat` permanent and protected against deletion, including after promotion. Reserve `v1.0.0` for public launch.
 - Read the dashboard in `project.md`, relevant phase in `docs/PHASES.md` and latest decisions in `docs/DECISIONS.md`, Tracks B/C in `docs/PREPROD_PLAN.md` and the matching section of `docs/DEPLOYMENT.md`. Some checkboxes, migration numbers and suite counts predate #41. Check current code, tags, migrations and CI before planning. Update the dashboard when completing a phase item.
 - Already implemented through migration `0010` are directory search, village pages, listings and moderation, onboarding, roles, account deletion, group pages, posts, events, RSS/ICS, abuse controls, governance audit, privacy and discovery routes. Facebook settings and host validation already shipped.
 
