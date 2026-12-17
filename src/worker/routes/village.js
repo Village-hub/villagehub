@@ -18,7 +18,7 @@ import { isVillageOwner } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { villageWelcome } from '../lib/village-content.js';
 import { isHttpUrl, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
-import { formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
+import { discoveryWindow, formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
 import { seriesDates } from '../lib/db.js';
 import { shiftSeries } from '../lib/recurrence.js';
 import { buildEventIcs, buildCalendarIcs } from '../lib/ics.js';
@@ -386,6 +386,26 @@ async function handleEventsRoute(request, env, village, url) {
   const selected = Number(url.searchParams.get('listing_id')) || null;
   if (selected && !choices.some(l => l.id === selected)) return redirect('/events');
   const filter = selected ? '&amp;listing_id=' + selected : '';
+  const range = url.searchParams.get('range');
+  const window = discoveryWindow(range);
+  const periods = {today: 'Today', tomorrow: 'Tomorrow', weekend: 'This weekend', upcoming: 'Upcoming (30 days)'};
+  const filters = `<nav class="manage-nav" aria-label="Find events">
+    <a href="/events?month=${escapeHtml(monthKey)}${filter}">Month</a>
+    ${Object.entries(periods).map(([key, name]) => `<a href="/events?range=${key}${filter}"${key === range ? ' aria-current="page"' : ''}>${name}</a>`).join('')}
+    </nav>`;
+  const choose = choices.length ? `<form method="get" action="/events">
+    <input type="hidden" name="month" value="${escapeHtml(monthKey)}">
+    ${window ? `<input type="hidden" name="range" value="${range}">` : ''}
+    ${organiserSelect(choices, selected, 'All organisers')}
+    <button>Filter calendar</button></form>` : '';
+  if (window) {
+    const items = await calendarEvents(env, village.id, selected, ...window);
+    return htmlPage(periods[range], `<h1>${escapeHtml(village.name)} events</h1>${filters}${choose}
+      <h2>${periods[range]}</h2>
+      ${items.map(e => `<article class="card"><h3><a href="/events/${e.id}">${escapeHtml(e.title)}</a></h3>
+        <p>${formatEventWhen(e.starts_at)}${hostedBy(e)}</p>${escapeHtml(e.location)}</article>`).join('') || '<p>No events in this period.</p>'}
+      <a href="/">Village home</a>`);
+  }
   const midnight = month => ukLocalToUtc(month + '-01T00:00');
   const events = await calendarEvents(env, village.id, selected, midnight(monthKey), midnight(shiftMonthKey(monthKey, 1)));
 
@@ -428,10 +448,7 @@ async function handleEventsRoute(request, env, village, url) {
   const body = `
     <h1>${escapeHtml(village.name)} events</h1>
     <p class="muted">All times shown in UK local time. <a href="/events.ics">Subscribe to the calendar (.ics)</a> — works with Outlook, Apple Calendar and Google Calendar.</p>
-    ${choices.length ? `<form method="get" action="/events">
-      <input type="hidden" name="month" value="${escapeHtml(monthKey)}">
-      ${organiserSelect(choices, selected, 'All organisers')}
-      <button>Filter calendar</button></form>` : ''}
+    ${filters}${choose}
     <nav class="month-nav" aria-label="Choose month">
       <a href="/events?month=${prevMonth}${filter}" class="btn" aria-label="Previous month, ${escapeHtml(monthKeyLabel(prevMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem"><span aria-hidden="true">←</span> ${escapeHtml(monthKeyLabel(prevMonth))}</a>
       <strong style="font-size:1.1rem">${escapeHtml(monthLabel)}</strong>
@@ -548,25 +565,38 @@ async function handleEventsManage(request, env, village, url) {
   const endsRaw = String(formData.get('ends_at') || '').trim();
   const endsUtc = endsRaw ? ukLocalToUtc(endsRaw) : '';
 
-  if (!title) return redirect('/events/manage?err=title-required');
-  if (!startsUtc) return redirect('/events/manage?err=starts-invalid');
-  if (endsRaw && !endsUtc) return redirect('/events/manage?err=ends-invalid');
-  if (endsUtc && endsUtc <= startsUtc) return redirect('/events/manage?err=ends-before-starts');
+  const draft = (code, dates) => {
+    if (code && !formData.has('editor') && action !== 'preview') return redirect('/events/manage?err=' + code);
+    const content = code ? `<p class="banner err" role="alert">${escapeHtml(eventErrorText(code))}</p>` :
+      `<article class="card"><h2>${escapeHtml(title)}</h2><p>${escapeHtml(location)}</p>
+      <p style="white-space:pre-wrap">${escapeHtml(description)}</p>
+      <p>${escapeHtml(access.choices.find(l => l.id === Number(formData.get('listing_id')))?.title || village.name)}</p>
+      <ol>${dates.map(d => `<li>${formatEventWhen(d.start)}${d.end ? ' – ' + formatEventWhen(d.end) : ''}</li>`).join('')}</ol>
+      <strong>Preview only. Nothing has been saved.</strong></article>`;
+    return htmlPage('Event details', `<h1>${code ? 'Check your event' : 'Event preview'}</h1>${content}
+      <section class="card">${eventFormInner(access, selected, null, formData)}</section>`);
+  };
+  if (!title) return draft('title-required');
+  if (!startsUtc) return draft('starts-invalid');
+  if (endsRaw && !endsUtc) return draft('ends-invalid');
+  if (endsUtc && endsUtc <= startsUtc) return draft('ends-before-starts');
 
   const raw = formData.get('listing_id');
   const organiser = raw ? Number(raw) : null;
   if (!canPublishAs(access, organiser)) {
-    return redirect('/events/manage?err=organiser');
+    return draft('organiser');
   }
   const repeat = formData.get('repeat');
   let dates = occurrences(startsUtc, endsUtc || null, repeat, Number(formData.get('count')));
-  if (!dates || (id && repeat)) return redirect('/events/manage?err=repeat');
+  if (!dates || (id && repeat)) return draft('repeat');
   if (scope !== 'one') {
-    if (organiser !== selected.listing_id) return redirect('/events/manage?err=series-organiser');
+    if (organiser !== selected.listing_id) return draft('series-organiser');
     const rows = await seriesDates(env, village.id, selected, scope, access);
+    rows.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
     dates = shiftSeries(rows, selected.starts_at, startsUtc, endsUtc);
-    if (!dates) return redirect('/events/manage?err=repeat');
+    if (!dates) return draft('repeat');
   }
+  if (action === 'preview') return draft(null, dates);
   const result = await saveEvent(env, village.id, id, {
     series: scope === 'one' ? null : selected.series_id,
     title, description, location, start: startsUtc, end: endsUtc || null, organiser, dates,
@@ -876,7 +906,7 @@ async function renderEventsManageList(env, village, access, selected, msg, err) 
     ${banner}${errBanner}
     <section class="card">
       <h2 style="margin-top:0">Calendar entries (${events.length})</h2>
-      <div class="table-scroll" role="region" aria-label="Calendar entries" tabindex="0">${rows}</div>
+      <div class="table-scroll event-list" role="region" aria-label="Calendar entries" tabindex="0">${rows}</div>
     </section>
     <section class="card">
       <h2 id="add-event" style="margin-top:0">Add an event</h2>
@@ -909,43 +939,46 @@ function renderEventForm(village, access, event, err) {
 }
 
 /** Shared form fields for create + edit. datetime-local values are naive UK wall time. */
-function seriesScope(event) {
+function seriesScope(event, scope) {
   return event?.series_id ? `<label>Apply to
     <select name="scope"><option value="one">This date only</option>
-      <option value="following">This and all later dates</option>
-      <option value="all">Entire series, including past dates</option>
+      <option value="following"${scope === 'following' ? ' selected' : ''}>This and all later dates</option>
+      <option value="all"${scope === 'all' ? ' selected' : ''}>Entire series, including past dates</option>
     </select></label>` : '';
 }
 
-function eventFormInner(access, event, selected) {
-  const startsValue = event ? utcToUkNaive(event.starts_at) : '';
-  const endsValue = event && event.ends_at ? utcToUkNaive(event.ends_at) : '';
+function eventFormInner(access, event, selected, draft) {
+  const read = (field, stored) => draft?.get(field) ?? stored ?? '';
+  const startsValue = read('starts_at', event ? utcToUkNaive(event.starts_at) : '');
+  const endsValue = read('ends_at', event && event.ends_at ? utcToUkNaive(event.ends_at) : '');
   return `
-    <form method="post" action="/events/manage">
+    <form method="post" class="event-editor" action="/events/manage">
+      <input type="hidden" name="editor" value="1">
       ${event ? `<input type="hidden" name="id" value="${event.id}">` : ''}
       <label for="title">Title *</label>
-      <input id="title" name="title" type="text" required maxlength="200" autocomplete="off" value="${escapeHtml(event?.title ?? '')}" placeholder="e.g. Village litter pick">
-      ${organiserSelect(access.choices, event?.listing_id ?? selected, access.owner ? 'No organiser listed' : '')}
+      <input id="title" name="title" type="text" required maxlength="200" autocomplete="off" value="${escapeHtml(read('title', event?.title))}" placeholder="e.g. Village litter pick">
+      ${organiserSelect(access.choices, Number(read('listing_id', event?.listing_id ?? selected)), access.owner ? 'No organiser listed' : '')}
       <label for="starts_at">Starts (UK time) *</label>
       <input id="starts_at" name="starts_at" type="datetime-local" required value="${escapeHtml(startsValue)}">
       <label for="ends_at">Ends (UK time — leave blank if open-ended)</label>
       <input id="ends_at" name="ends_at" type="datetime-local" value="${escapeHtml(endsValue)}">
-      ${event ? seriesScope(event) + (event.series_id ? '<p>Series changes replace details and duration across the selected dates. Moving the start shifts them together in UK time. Change organisers one date at a time.</p>' : '<p>Changes apply to this date only.</p>') : `
+      ${event ? seriesScope(event, read('scope')) + (event.series_id ? '<p>Series changes replace details and duration across the selected dates. Moving the start shifts them together in UK time. Change organisers one date at a time.</p>' : '<p>Changes apply to this date only.</p>') : `
       <label>Repeat
         <select name="repeat"><option value="">One-off event</option>
-          <option value="weekly">Weekly</option><option value="fortnightly">Fortnightly</option>
-          <option value="monthly">Monthly on the same date</option>
+          <option value="weekly"${read('repeat') === 'weekly' ? ' selected' : ''}>Weekly</option><option value="fortnightly"${read('repeat') === 'fortnightly' ? ' selected' : ''}>Fortnightly</option>
+          <option value="monthly"${read('repeat') === 'monthly' ? ' selected' : ''}>Monthly on the same date</option>
         </select>
       </label>
       <label>Total dates if repeating (including the first)
-        <input type="number" name="count" min="2" max="52" value="4">
+        <input type="number" name="count" min="2" max="52" value="${escapeHtml(read('count', 4))}">
       </label>
       <p class="muted">Each date can be edited or cancelled separately. Monthly events skip months without that date.</p>`}
       <label for="location">Location</label>
-      <input id="location" name="location" type="text" maxlength="300" autocomplete="off" value="${escapeHtml(event?.location ?? '')}" placeholder="e.g. St Mary's Church hall">
+      <input id="location" name="location" type="text" maxlength="300" autocomplete="off" value="${escapeHtml(read('location', event?.location))}" placeholder="e.g. St Mary's Church hall">
       <label for="description">Description</label>
-      <textarea id="description" name="description" rows="4" maxlength="2000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit">${escapeHtml(event?.description ?? '')}</textarea>
+      <textarea id="description" name="description" rows="4" maxlength="2000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit">${escapeHtml(read('description', event?.description))}</textarea>
       <button type="submit">${event ? 'Save changes' : 'Add event'}</button>
+      <button type="submit" name="action" value="preview">Preview event</button>
     </form>`;
 }
 

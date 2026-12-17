@@ -202,3 +202,20 @@ export function monthKeyLabel(key) {
   const p = parseMonthKey(key);
   return p ? MONTH_LABEL_FMT.format(new Date(Date.UTC(p.year, p.month - 1, 1))) : String(key ?? '');
 }
+
+// Advance UK calendar days before converting boundaries, including 23/25-hour days.
+export function discoveryWindow(range, now = Date.now()) {
+  const { year, month, day } = ukParts(now);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const weekday = date.getUTCDay();
+  const midnight = offset => ukLocalToUtc(new Date(Date.UTC(year, month - 1, day + offset))
+    .toISOString().slice(0, 10) + 'T00:00');
+  if (range === 'today') return [midnight(0), midnight(1)];
+  if (range === 'tomorrow') return [midnight(1), midnight(2)];
+  if (range === 'weekend') {
+    const saturday = weekday ? 6 - weekday : -1;
+    return [midnight(saturday), midnight(saturday + 2)];
+  }
+  if (range === 'upcoming') return [toUtcString(now), midnight(31)];
+  return null;
+}
