@@ -29,6 +29,34 @@ const env = { SESSION_SECRET: 'fixture-only', DB: {
     }) };
   },
 } };
+const preview = 'https://village-hub.askewholdings.workers.dev';
+const previewEnv = { ...env, DISPLAY_MAGIC_LINKS: '1' };
+const fetchPreview = (path, options) => worker.fetch(new Request(preview + path, options), previewEnv);
+assert.match(await (await fetchPreview('/')).text(), /href="\/hill"/);
+const previewHome = await fetchPreview('/hill');
+assert.equal(previewHome.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+const previewBody = await previewHome.text();
+assert.match(previewBody, /href="\/hill\/listings\/1"/);
+assert.match(previewBody, /href="\/hill\/events"/);
+assert.match(previewBody, /href="\/village.css"/);
+assert.doesNotMatch(previewBody, /href="https:\/\/hill.villagehub.uk/);
+assert.match(await (await fetchPreview('/hill/listings/1')).text(), /href="\/hill\/#directory"/);
+assert.match(await (await fetchPreview('/hill/manage?home=1')).text(), /action="\/hill\/api\/auth\/request-link/);
+const linkResponse = await fetchPreview('/hill/api/auth/request-link?home=1', {
+  method: 'POST', headers: { 'content-type': 'application/json', origin: preview },
+  body: JSON.stringify({email: 'test@example.org'}),
+});
+assert.equal(linkResponse.status, 200);
+const magic = new URL((await linkResponse.json()).magicLink);
+assert.equal(magic.pathname, '/hill/api/auth/verify');
+assert.equal(magic.origin, preview);
+assert.match(await (await fetchPreview(magic.pathname + magic.search)).text(), /action="\/hill\/api\/auth\/verify/);
+const confirmed = await fetchPreview('/hill/api/auth/verify?home=1', {
+  method: 'POST', headers: { origin: preview }, body: new URLSearchParams({ token: magic.searchParams.get('token') }),
+});
+assert.equal(confirmed.headers.get('Location'), '/hill/');
+assert.ok(confirmed.headers.has('Set-Cookie'));
+assert.equal((await fetchPreview('/absent')).status, 404);
 const session = await createSession(env, 'club@example.org', 1);
 async function visit(path, fields, status = 200, signedIn = Boolean(fields)) {
   const response = await worker.fetch(new Request('http://hill.localhost' + path, {

@@ -18,6 +18,7 @@ import { handleVillageHost } from './routes/village.js';
 import { handleDirectory } from './routes/directory.js';
 import { handlePrivacy, handleSitemap, handleRobots } from './routes/site.js';
 import { pageNavigation } from './lib/navigation.js';
+import { previewRoute, uatHost } from './lib/uat.js';
 import { layout } from './lib/html.js';
 
 /** Bump alongside package.json at release time (PREPROD_PLAN PR-2); surfaced by /api/health.
@@ -117,6 +118,19 @@ export default {
     }
 
     try {
+      if (!production && host === uatHost) {
+        const route = previewRoute(request, url);
+        const preview = Object.assign(Object.create(env), {
+          previewSlug: route?.slug, previewPrefix: route?.prefix || '',
+        });
+        const response = await dispatch(route?.request || request, preview);
+        const page = await pageNavigation(response, route?.url || url, preview);
+        const result = secure(page);
+        result.headers.set('X-Robots-Tag', 'noindex, nofollow');
+        const location = result.headers.get('Location');
+        if (route && /^\/(?!\/)/.test(location)) result.headers.set('Location', route.prefix + location);
+        return result;
+      }
       return secure(await pageNavigation(await dispatch(request, env), url, env));
     } catch (err) {
       // PR-2 global error boundary: friendly 500 + structured log instead of Cloudflare's default page.

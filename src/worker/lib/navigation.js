@@ -1,9 +1,10 @@
 import { escapeHtml } from './html.js';
+import { previewLinks, uatHost } from './uat.js';
 import { isVillageSlug } from './validate.js';
 import { slugFromHostname, villageHref, villageDomain } from './village.js';
 
 function primaryNavigation(url, env) {
-  const hostSlug = slugFromHostname(url.hostname, env);
+  const hostSlug = env.previewSlug || slugFromHostname(url.hostname, env);
   const listingSlug = url.pathname === '/manage' && url.searchParams.get('listings');
   const slug = listingSlug && isVillageSlug(listingSlug) ? listingSlug : hostSlug;
   const local = url.hostname.endsWith('.localhost');
@@ -35,8 +36,9 @@ function isOffsite(href, url, env) {
 // homepages. Leave form submissions, skip links and email handlers alone.
 export async function pageNavigation(response, url, env) {
   if (!response.body || !response.headers.get('Content-Type')?.startsWith('text/html')) return response;
-  const html = (await response.text())
-    .replace('<!--primary-navigation-->', () => primaryNavigation(url, env))
+  const template = (await response.text())
+    .replace('<!--primary-navigation-->', () => primaryNavigation(url, env));
+  const html = (url.hostname === uatHost ? previewLinks(template, env.previewPrefix) : template)
     .replace(/<a\s[^>]*>/gi, tag => {
       const href = tag.match(/\shref="([^"]*)"/i)?.[1];
       if (!href || !isOffsite(href, url, env)) return tag;

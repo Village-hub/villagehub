@@ -1,3 +1,4 @@
+import { uatHost, villagePath } from '../lib/uat.js';
 /**
  * Site-level public routes available on every host (PR-4 launch readiness).
  *
@@ -26,6 +27,7 @@ function siteOrigin(request) {
  * they're clickable in a browser; production renders the real VILLAGE_DOMAIN.
  */
 function villageUrl(slug, hostname, env) {
+  if (hostname === uatHost) return 'https://' + uatHost + villagePath(slug);
   if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost')) {
     return `http://${slug}.localhost`;
   }
