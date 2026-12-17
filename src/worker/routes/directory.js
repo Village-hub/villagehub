@@ -15,20 +15,11 @@
 import { getSessionEmail } from '../lib/auth.js';
 import { getAll } from '../lib/db.js';
 import { contactLink, escapeHtml } from '../lib/html.js';
-import { villageDomain } from '../lib/village.js';
-import { isFacebookUrl } from '../lib/validate.js';
+import { villageDomain, villageHref } from '../lib/village.js';
 
 /** User search term → SQLite LIKE pattern; %, _ and the escape char itself are made literal. */
 function likePattern(term) {
   return `%${String(term).replace(/[%_\\]/g, (c) => '\\' + c)}%`;
-}
-
-/** Absolute URL for a village's subdomain, honouring the local-dev *.localhost convention. */
-function villageHref(slug, { hostname, port, protocol }, env) {
-  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost')) {
-    return `${protocol}//${slug}.localhost${port ? ':' + port : ''}`;
-  }
-  return `https://${slug}.${villageDomain(env)}`;
 }
 
 /**
@@ -50,7 +41,7 @@ export async function handleDirectory(request, env) {
   }
   const villages = await getAll(
     env,
-    `SELECT v.slug, v.name, COUNT(l.id) AS listing_count, MAX(v.facebook_url) AS facebook_url
+    `SELECT v.slug, v.name, COUNT(l.id) AS listing_count
        FROM villages v
        LEFT JOIN listings l ON l.village_id = v.id AND l.status = 'published' AND l.archived_at IS NULL
        ${where}
@@ -67,7 +58,7 @@ export async function handleDirectory(request, env) {
           <article class="card village-card">
             <h3><a href="${villageHref(v.slug, url, env)}">${escapeHtml(v.name)}</a></h3>
             <p class="slug">${escapeHtml(v.slug)}.${escapeHtml(domain)}</p>
-            <p>${Number(v.listing_count)} published ${Number(v.listing_count) === 1 ? 'listing' : 'listings'}${v.facebook_url && isFacebookUrl(v.facebook_url) ? ` · <a href="${escapeHtml(v.facebook_url)}" rel="noopener">Find us on Facebook</a>` : ''}</p>
+            <p>${Number(v.listing_count)} published ${Number(v.listing_count) === 1 ? 'listing' : 'listings'}</p>
           </article>`).join('');
 
   const ctaCard = `

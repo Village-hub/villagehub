@@ -17,6 +17,7 @@ import { handleVillageRequestPage, handleVillageRequestCreate } from './routes/v
 import { handleVillageHost } from './routes/village.js';
 import { handleDirectory } from './routes/directory.js';
 import { handlePrivacy, handleSitemap, handleRobots } from './routes/site.js';
+import { pageNavigation } from './lib/navigation.js';
 import { layout } from './lib/html.js';
 
 /** Bump alongside package.json at release time (PREPROD_PLAN PR-2); surfaced by /api/health.
@@ -116,11 +117,11 @@ export default {
     }
 
     try {
-      return secure(await dispatch(request, env));
+      return secure(await pageNavigation(await dispatch(request, env), url, env));
     } catch (err) {
       // PR-2 global error boundary: friendly 500 + structured log instead of Cloudflare's default page.
       console.error(err?.message?.startsWith?.('D1_ERROR:') ? 'database_error' : 'worker_error');
-      return secure(errorBoundaryPage());
+      return secure(await pageNavigation(errorBoundaryPage(), url, env));
     }
   },
 };

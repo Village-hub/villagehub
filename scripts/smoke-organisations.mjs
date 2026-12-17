@@ -251,7 +251,7 @@ await change(site, { action: 'resume' }, true);
 const suggestion = { ...hours, kind: 'group', title: 'Shared library', unclaimed: 'yes' };
 assert.ok((await home('/submit', admin, { ...suggestion, end_0: '' })).includes('value="yes" checked'));
 await home('/submit', admin, suggestion);
-assert.match(await home(), /Shared library[\s\S]*?Unclaimed · <a href="\/manage\?claim=/);
+assert.match(await home(), /Shared library[\s\S]*?Unclaimed · <a [^>]*href="\/manage\?claim=/);
 assert.equal(d1('--command', "SELECT count(*) AS n FROM listings l JOIN villages v ON l.village_id=v.id WHERE v.slug='smokeorg' AND l.title='Shared library' AND l.owner_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM listing_owners o WHERE o.listing_id=l.id)")[0].n, 1);
 assert.ok((await home()).includes('New name'));
 assert.ok((await get('/sitemap.xml')).includes('smokeorg.'));
