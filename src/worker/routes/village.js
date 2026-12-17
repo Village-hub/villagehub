@@ -15,7 +15,8 @@ import { notifyReviewers } from '../lib/review-mail.js';
 import { getFirst, getAll, run, publishedNamesakes, suggestListing, publicListing, publicPosts, publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent, ownedOrganisers, publishPost, managedEvents, deleteEvent } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, upsertUser } from '../lib/auth.js';
 import { isVillageOwner } from '../lib/roles.js';
-import { layout, escapeHtml } from '../lib/html.js';
+import { publicPostById } from '../lib/db.js';
+import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageWelcome } from '../lib/village-content.js';
 import { isHttpUrl, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { discoveryWindow, formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
@@ -56,6 +57,14 @@ export async function handleVillageHost(request, env) {
     });
   }
   if (path === '/' || path === '') return renderVillagePage(village, env, url, email);
+  const post = path.match(/^\/posts\/([1-9]\d*)$/);
+  if (post && Number.isSafeInteger(+post[1])) {
+    const item = await publicPostById(env, village.id, +post[1]);
+    if (!item) return missingPage('Post');
+    return htmlPage('Village update', `<h1>Update from ${escapeHtml(item.publisher || village.name)}</h1>
+      <section class="card">${activityCards([item], village)}</section>
+      <p><a href="/#village-feed">Back to village feed</a></p>`);
+  }
   const listing = path.match(/^\/listings\/([1-9]\d*)$/);
   if (listing && Number.isSafeInteger(+listing[1])) {
     return renderListingPage(env, village, +listing[1], email);
@@ -225,7 +234,7 @@ async function renderVillagePage(village, env, url, email) {
     <link rel="icon" href="/img/favicon.png">
     <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/village.css">
     <link rel="alternate" type="application/rss+xml" title="${escapeHtml(village.name)} feed" href="${escapeHtml(origin)}/feed">
-    </head><body>${body}</body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+    <script src="/app.js" defer></script></head><body>${body}</body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
 function shortSummary(text) {
@@ -279,6 +288,10 @@ async function villageFeed(env, village, url) {
   </section>`;
 }
 
+function shareLink(path, label) {
+  return `<span class="share-actions"><a data-share href="${path}">${label} link</a></span>`;
+}
+
 function activityCards(items, village) {
   return items.map(p => `
     <article class="activity">
@@ -287,6 +300,7 @@ function activityCards(items, village) {
         : escapeHtml(village.name)} · ${p.starts_at ? 'Event · ' : ''}${formatEventWhen(p.starts_at || p.created_at)}</div>
       ${p.starts_at ? `<p><strong><a href="/events/${p.id}">${escapeHtml(p.body)}</a></strong></p>`
         : `<p style="white-space:pre-wrap">${escapeHtml(p.body)}</p>`}
+      ${shareLink((p.starts_at ? '/events/' : '/posts/') + p.id, p.starts_at ? 'Event' : 'Post')}
     </article>`).join('');
 }
 
@@ -304,6 +318,8 @@ async function renderListingPage(env, village, id, email) {
       ${isHttpUrl(listing.url) ? `<p><a href="${escapeHtml(listing.url)}" rel="noopener">Visit website</a></p>` : ''}
       ${publicProfile(listing)}
       ${claimLink(listing)}
+      <p>${shareLink('/listings/' + id, 'Listing')}</p>
+      <p><a href="mailto:${contactAddress(env)}?subject=${encodeURIComponent('Listing correction: ' + village.slug + ' #' + id)}">Report incorrect information by email</a></p>
     </article>
     <section class="card">
       <h2>Updates &amp; events</h2>
@@ -481,6 +497,7 @@ async function handleEventDetailRoute(request, env, village, url, path) {
     <h1>${escapeHtml(event.title)}</h1>
     <p class="muted">${formatEventWhen(event.starts_at)}${event.ends_at ? ` – ${formatUkTime(event.ends_at)}` : ''}${event.location ? ` · ${escapeHtml(event.location)}` : ''}${hostedBy(event)}</p>
     ${event.description ? `<div class="card" style="white-space:pre-wrap">${escapeHtml(event.description)}</div>` : ''}
+    <p>${shareLink('/events/' + event.id, 'Event')}</p>
     <p><a href="/events/${event.id}/ics.ics" download>Download .ics</a></p>
     ${canManageEvents ? `<p><a href="/events/manage/${event.id}">Edit this event</a></p>` : ''}
     <p><a href="/events">← Back to calendar</a></p>`;
@@ -614,7 +631,7 @@ async function handleFeedRss(env, village, url) {
   const base = url.origin + (env.previewPrefix || '');
   const items = posts.map((p) => ({
     title: p.starts_at ? p.body : p.publisher || (p.featured ? '📌 Village post (pinned)' : 'Village post'),
-    link: p.starts_at ? `${base}/events/${p.id}` : p.publisher ? `${base}/listings/${p.listing_id}` : `${base}/`,
+    link: p.starts_at ? `${base}/events/${p.id}` : `${base}/posts/${p.id}`,
     guid: `${p.starts_at ? 'event' : 'post'}-${village.slug}-${p.id}`,
     pubDate: toRfc822(parseUtc(p.created_at)),
     description: p.starts_at ? formatEventWhen(p.starts_at) : p.body,

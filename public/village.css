@@ -82,3 +82,6 @@ article.public-listing {
 .feed-links a { padding: .6rem .9rem; border-radius: 2rem; font-weight: 600; }
 .feed-links a[aria-current] { color: white; background: #20432e; text-decoration: none; }
 .public-listing + .card { margin-top: 1.25rem; }
+
+.share-actions { display:inline-flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
+.share-actions button { background:none; color:#20432e; border:1px solid currentColor; border-radius:1rem; font:inherit; padding:.4rem .75rem; cursor:pointer; }

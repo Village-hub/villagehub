@@ -86,6 +86,8 @@ form, fieldset, input, select, textarea { min-width:0; max-width:100%; }
   .event-editor button { width:100%; margin-top:.75rem; min-height:44px; }
   .event-editor select { display:block; max-width:100%; padding:.6rem; }
 }
+.share-actions { display:inline-flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
+.share-actions button { background:none; color:var(--green); border:1px solid currentColor; margin:0; padding:.4rem .75rem; }
 .schedule strong { color:var(--green); }
 @media(max-width: 560px) {
   .slots { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -108,9 +110,14 @@ ${extraHead}
 }
 
 /** Public enquiry address, independent of the transactional mail sender. */
-export function contactLink(env) {
+export function contactAddress(env) {
   const configured = String(env.CONTACT_EMAIL || "").trim();
   const email = /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(configured)
     ? configured : "contact@villagehub.uk";
+  return email;
+}
+
+export function contactLink(env) {
+  const email = contactAddress(env);
   return `<a href="mailto:${email}">${email}</a>`;
 }
