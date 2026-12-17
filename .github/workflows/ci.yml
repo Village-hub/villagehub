@@ -7,7 +7,7 @@ name: CI
 
 on:
   push:
-    branches: [uat]
+    branches: [uat, main]
   pull_request:
     branches: [uat, main]
   workflow_dispatch: # manual run from the Actions tab (e.g. to verify uat HEAD after a merge)
@@ -98,3 +98,33 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.UAT_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.UAT_CLOUDFLARE_API_TOKEN }}
         run: node scripts/deploy-uat.mjs
+
+  deploy-production:
+    needs: smoke
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true'
+    environment: production
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - name: Verify approved promotion, migrate, deploy and check public pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKED_UP_UAT_SHA: ${{ vars.BACKED_UP_UAT_SHA }}
+          UAT_ACCOUNT_ID: ${{ vars.UAT_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.PRODUCTION_ACCOUNT_ID }}
+          PRODUCTION_DATABASE_ID: ${{ vars.PRODUCTION_DATABASE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PRODUCTION_CLOUDFLARE_API_TOKEN }}
+          PRODUCTION_OBSERVABILITY: ${{ vars.PRODUCTION_OBSERVABILITY }}
+          PRODUCTION_CONTACT_ROLLBACK: ${{ vars.PRODUCTION_CONTACT_ROLLBACK }}
+        run: node scripts/deploy-production.mjs
