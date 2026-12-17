@@ -22,6 +22,7 @@ These checks run without a server.
 node scripts/smoke-helpers.mjs
 node scripts/smoke-images.mjs
 node scripts/smoke-reporting.mjs
+node scripts/smoke-uat-deploy.mjs
 node scripts/smoke-production-config.mjs
 node scripts/smoke-production-seed.mjs
 ```

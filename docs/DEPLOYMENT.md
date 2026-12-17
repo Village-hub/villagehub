@@ -53,6 +53,16 @@ Notes:
 - **Local dev must leave `BREVO_API_KEY`, `RESEND_API_KEY` and `DISPLAY_MAGIC_LINKS` unset** in `.dev.vars`: the smoke suites read single-use tokens out of the `[mail:dev]` console blocks in `dev-server.log`, and some assert on the emailed-mode responses (e.g. the 302 → `/manage?sent=1` redirect).
 - Provider priority in `mail.js` is Brevo → Resend → console, switched purely on env-var presence; nothing outside that file knows which provider is active. Display mode lives in `routes/auth.js` and bypasses `sendMail` entirely.
 
+## Automated UAT delivery
+
+The CI workflow tests the merged commit on every push to `uat`. Only a successful push run can reach the deployment job. Manual test runs and pull requests never receive deployment credentials. The job is disabled until configured.
+
+1. Create a GitHub environment named `uat` with a deployment branch rule allowing only the permanent `uat` branch. Set its `UAT_ACCOUNT_ID` variable to the verified UAT account ID.
+2. Store a dedicated UAT-only Cloudflare token as the environment secret `UAT_CLOUDFLARE_API_TOKEN`. Grant D1 and Workers Scripts read/edit on that account only. Never reuse production credentials.
+3. Set the repository variable `UAT_DEPLOY_ENABLED` to `true` last. Use a reviewed change to exercise the next merge. Check the SHA, D1 migration list, Worker version ID and both probes in Actions. Disable the variable to pause deployment.
+
+If the Worker or database identity differs, fix the target before retrying. A post-deploy probe failure leaves the revision deployed. Inspect the deployment and roll back the Worker if required. Review migrations independently. Never rerun an older push over a newer deployment.
+
 ## First-time UAT deploy (existing account, no domain needed)
 
 Prerequisites: Node ≥ 18, `npm install`, a Cloudflare account with the Workers + D1 free tier.
