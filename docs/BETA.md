@@ -2,6 +2,16 @@
 
 Village Hub is already publicly readable. After v0.10.0 ships, invite a small group of friends to try the live site. Invitations identify who we ask for feedback. They do not restrict who can see listings or posts.
 
+## v0.10.0 candidate rehearsal
+
+Record the commit, environment, date, tester and result for each check. Keep backup locations and account details private.
+
+- [ ] Confirm the merged UAT commit passed CI and was deployed to the isolated UAT account. Verify version `0.10.0`, D1 migration `0014` and a Tideswell directory search. No new migration is required from v0.9.0.
+- [ ] On local village hosts, open an invitation while signed out. Check that signing in does not grant ownership. Submit competing claims, approve one and verify the other disappears. Check transfer, removal and the last-owner guard. Test notifications with `node scripts/smoke-claim-notices.mjs` using simulated mail.
+- [ ] Check the homepage, calendar and directory at phone and desktop widths with keyboard navigation. Confirm public posts hide author email addresses. Check the privacy and footer links point to `contact@villagehub.uk`.
+- [ ] Review alerts, backup restoration and rollback with the [release runbook](DEPLOYMENT.md). Record any unresolved issues, including the Brevo branded image certificate. Keep image uploads disabled.
+- [ ] Obtain UAT sign-off before a promotion PR and separate production approval before deploying. After deployment check HTTPS redirects, HSTS, the security contact, email delivery and cross-host sessions. Record the verified main commit and release notes before inviting testers.
+
 ## Before inviting friends
 
 Run `node scripts/check-beta.mjs 0.10.0` after promotion. This reads public production pages without credentials. It checks both versions, canonical and social tags, security headers, search, one listing, RSS and the sitemap. A failure returns a nonzero exit code after the other probes finish. Record the time and release alongside the manual checks below. CI uses fake responses only.
