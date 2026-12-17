@@ -20,6 +20,7 @@ These checks run without a server.
 
 ```sh
 node scripts/smoke-helpers.mjs
+node scripts/smoke-handover.mjs
 node scripts/smoke-beta.mjs
 node scripts/smoke-backup.mjs
 node scripts/smoke-docs.mjs

@@ -6,6 +6,7 @@ const standalone = new Set(['beta', 'helpers', 'images', 'production-config', 'p
 const files = readdirSync('scripts').filter(name => /^smoke-[a-z0-9-]+\.mjs$/.test(name)).sort();
 if (!files.length) throw Error('No smoke suites discovered');
 const rows = [];
+standalone.add('handover');
 standalone.add('claim-notices');
 standalone.add('docs');
 standalone.add('backup');
