@@ -14,6 +14,13 @@ async function deliver(env, recipients, subject, text) {
   return true;
 }
 
+export async function notifyClosedClaims(env, id, assignment) {
+  if (!live(env) || !assignment.closed.length) return true;
+  return deliver(env, assignment.closed, 'Village Hub listing claim closed',
+    'Your ownership request for listing #' + id + ' has closed because an owner was assigned.' +
+    '\n\nIf you think this was a mistake, email contact@villagehub.uk with the listing number.');
+}
+
 export async function notifyReviewers(env, village, kind) {
   if (!live(env)) return;
   try {

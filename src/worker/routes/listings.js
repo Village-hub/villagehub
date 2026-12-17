@@ -1,7 +1,7 @@
 import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
 import { sendMail } from '../lib/mail.js';
+import { notifyReviewers, notifyClosedClaims } from '../lib/review-mail.js';
 import { invitation } from '../lib/invitations.js';
-import { notifyReviewers } from '../lib/review-mail.js';
 import * as db from '../lib/db.js';
 import { escapeHtml as esc, layout } from '../lib/html.js';
 import { EMAIL_RE, isHttpUrl } from '../lib/validate.js';
@@ -186,8 +186,10 @@ export async function listingAction(env, email, form, slug, id, action) {
         if (queued.meta.changes) await notifyReviewers(env, village, 'claim');
         return queued.meta.changes ? ok('Claim sent for review.') : fail('Already requested or no longer available.');
       }
-      if (!await db.assignFirstOwner(env, l, { email })) return stale();
+      const assignment = await db.assignFirstOwner(env, l, { email });
+      if (!assignment) return stale();
       await audit(GA.listingClaimed, id);
+      await notifyClosedClaims(env, id, assignment);
       return ok('You now own this listing.');
     }
     if (!moderator) return fail('Only a village or site owner can review claims.');
@@ -196,12 +198,15 @@ export async function listingAction(env, email, form, slug, id, action) {
     if (!Number.isSafeInteger(claimId) || claimId < 1 || !['approve', 'reject'].includes(decision)) return stale();
     const claimant = await db.claimRecipient(env, id, claimId);
     if (!claimant) return stale();
+    let closureConfirmed = true;
     if (decision === 'reject') {
       if (!(await db.declineListingClaim(env, l, claimId)).meta.changes) return stale();
       await audit(GA.claimDeclined, id, 'Request ' + claimId);
     } else {
-      if (!await db.assignFirstOwner(env, l, { claimId })) return stale();
+      const assignment = await db.assignFirstOwner(env, l, { claimId });
+      if (!assignment) return stale();
       await audit(GA.claimApproved, id, 'Request ' + claimId);
+      closureConfirmed = await notifyClosedClaims(env, id, assignment);
     }
     const outcome = decision === 'approve' ? 'approved' : 'declined';
     const message = decision === 'approve'
@@ -219,7 +224,7 @@ export async function listingAction(env, email, form, slug, id, action) {
         return ok(message + ' The notification could not be confirmed.');
       }
     }
-    return ok(message);
+    return ok(closureConfirmed ? message : message + ' Some notifications could not be confirmed.');
   }
 
   if (!moderator && !await isListingOwner(env, email, id)) return fail('Listing unavailable.');

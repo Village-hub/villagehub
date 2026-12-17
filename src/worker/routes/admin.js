@@ -15,7 +15,7 @@ import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/au
 import { registryAction } from './registry.js';
 import { listingAction } from './listings.js';
 import { decideListing } from '../lib/db.js';
-import { notifyListingDecision } from '../lib/review-mail.js';
+import { notifyListingDecision, notifyClosedClaims } from '../lib/review-mail.js';
 import { parseVillageContent } from '../lib/village-content.js';
 import { getFirst, getAll, run, batch, changeListingOwners, assignFirstOwner, eraseClaimData, registryVillage, saveVillageSettings, saveVillageContent } from '../lib/db.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
@@ -268,8 +268,10 @@ export async function handleAdminAction(request, env) {
       return fail(`That listing already has an owner (${ownerRow?.email ?? 'unknown'}).`);
     }
     const user = await getFirst(env, 'SELECT id FROM users WHERE email = ?', [email]);
-    if (!user || !await assignFirstOwner(env, listing, { overrideId: user.id })) return fail('Listing unavailable.');
+    const assignment = user && await assignFirstOwner(env, listing, { overrideId: user.id });
+    if (!assignment) return fail('Listing unavailable.');
     await recordGovernanceEvent(env, email, GA.listingClaimed, { targetType: 'listing', targetId: id, villageSlug: slug });
+    await notifyClosedClaims(env, id, assignment);
     return redirect('/manage?ok=' + encodeURIComponent(`Claim recorded for listing #${id} in ${slug} — you are now its listed owner.`));
   }
 
@@ -304,8 +306,10 @@ export async function handleAdminAction(request, env) {
     if (!targetRow) return fail(`${target} has not signed in yet — v1 can only grant roles to people with an account.`);
 
     if (!listing.owner_user_id && (action === 'add' || action === 'transfer')) {
-      if (!await assignFirstOwner(env, listing, { overrideId: targetRow.id })) return fail('Listing unavailable.');
+      const assignment = await assignFirstOwner(env, listing, { overrideId: targetRow.id });
+      if (!assignment) return fail('Listing unavailable.');
       await recordGovernanceEvent(env, email, GA.listingClaimed, { targetType: 'listing', targetId: id, villageSlug: slug });
+      await notifyClosedClaims(env, id, assignment);
       return redirect('/manage?ok=' + encodeURIComponent('Listing owner appointed.'));
     }
 
