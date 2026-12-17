@@ -16,7 +16,7 @@
 
 ### Next releases
 
-Follow the [release checklist](docs/ROADMAP.md). The `uat` branch includes #76–86 through `c139fe6`, including [read-only beta checks](docs/BETA.md), gated production delivery and contributor checks. Automatic deployment and [monitoring](docs/DEPLOYMENT.md#worker-monitoring) still need live verification. The v0.10.0 public contact is `contact@villagehub.uk`. Personal replies come from the monitored Proton inbox.
+Follow the [release checklist](docs/ROADMAP.md). The `uat` branch includes #76–91 through `9755a38`, including [read-only beta checks](docs/BETA.md), gated production delivery, review alerts, atomic handover and HTTPS safeguards. Automatic deployment and [monitoring](docs/DEPLOYMENT.md#worker-monitoring) still need live verification. The v0.10.0 public contact is `contact@villagehub.uk`. Personal replies come from the monitored Proton inbox.
 
 | Milestone | Priorities |
 |---|---|
