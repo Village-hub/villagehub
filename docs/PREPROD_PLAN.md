@@ -56,10 +56,10 @@ Phase 8 growth set (organisations/claims/hours/badges), image upload → R2 (pla
 
 ## Track C — Release-day sequence (production week)
 
-Follows DEPLOYMENT.md "Production release" steps 1–6, with two refinements:
+Use the [current release runbook](DEPLOYMENT.md). The initial domain and Worker setup is complete. Start the Tideswell beta after v0.10.0 and continue with v0.11.0 and later 0.x releases before deciding on v1.0.0.
 
 - Keep the UAT binding in git on both branches. Follow `DEPLOYMENT.md` and the dedicated production helper to supply the production account and database separately. No main-only edit is needed.
-- **Verification checklist (post-deploy):** apex landing; `tideswell.villagehub.uk`; magic-link email end-to-end via Brevo; cookie domain-scoping (one sign-in works across subdomains); `/api/health`; branded 404; sitemap fetch; rate limits live (submit-flood probe). Promote the signed-off v1.0.0 candidate by PR, tag the resulting main commit and publish release notes before the separately approved deployment. Announce after live verification and invite first contributing villages (Phase 7 final items).
+- Run rate-limit and destructive fixture tests in isolated local storage. After a separately approved deployment, run the [read-only beta checks](BETA.md), verify real Brevo sign-in and shared logout across both hosts, and check a missing page. Publish release notes for the verified main commit. Reserve the formal launch announcement for v1.0.0.
 - Fresh `SESSION_SECRET` on production (never reuse UAT's); ensure `DISPLAY_MAGIC_LINKS` is **not set**; `SITE_OWNER_EMAILS` set before the first sign-in.
 
 ## Decisions needed from the maintainer

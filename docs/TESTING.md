@@ -20,12 +20,16 @@ These checks run without a server.
 
 ```sh
 node scripts/smoke-helpers.mjs
+node scripts/smoke-beta.mjs
+node scripts/smoke-docs.mjs
 node scripts/smoke-images.mjs
 node scripts/smoke-reporting.mjs
 node scripts/smoke-uat-deploy.mjs
 node scripts/smoke-production-config.mjs
 node scripts/smoke-production-seed.mjs
 ```
+
+The beta smoke suite uses simulated responses. The [live beta checks](BETA.md) are separate. Stage new documentation and linked files before running the docs check. It checks tracked relative paths and npm commands. Review external links and heading anchors manually.
 
 For migrations, test both a fresh install and an upgrade with existing fixtures. Run `npm run db:export` followed by `npm run exit:dry-run` to verify SQLite portability. Keep exports private.
 

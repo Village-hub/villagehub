@@ -16,7 +16,7 @@
 
 ### Next releases
 
-Follow the [release checklist](docs/ROADMAP.md). UAT includes #76–82. Automatic deployment and [monitoring](docs/DEPLOYMENT.md#worker-monitoring) still need live verification. The v0.10.0 public contact is `contact@villagehub.uk`. Personal replies come from the monitored Proton inbox.
+Follow the [release checklist](docs/ROADMAP.md). The `uat` branch includes #76–84 through `f5d7397`, including [read-only beta checks](docs/BETA.md) and the contact change. Automatic deployment and [monitoring](docs/DEPLOYMENT.md#worker-monitoring) still need live verification. The v0.10.0 public contact is `contact@villagehub.uk`. Personal replies come from the monitored Proton inbox.
 
 | Milestone | Priorities |
 |---|---|
