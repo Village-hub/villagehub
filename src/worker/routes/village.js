@@ -9,10 +9,11 @@
  * lib/village.js.
  */
 import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
+import { occurrences } from '../lib/recurrence.js';
 import { notifyReviewers } from '../lib/review-mail.js';
-import { getFirst, getAll, run, suggestListing, publicListing, publicPosts, publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent } from '../lib/db.js';
+import { getFirst, getAll, run, suggestListing, publicListing, publicPosts, publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent, ownedOrganisers, publishPost, managedEvents, deleteEvent } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE, upsertUser } from '../lib/auth.js';
-import { canModerateVillage } from '../lib/roles.js';
+import { isVillageOwner } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { villageWelcome } from '../lib/village-content.js';
 import { isHttpUrl, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
@@ -54,12 +55,12 @@ export async function handleVillageHost(request, env) {
   if (path === '/' || path === '') return renderVillagePage(village, env, url, email);
   const listing = path.match(/^\/listings\/([1-9]\d*)$/);
   if (listing && Number.isSafeInteger(+listing[1])) {
-    return renderListingPage(env, village, +listing[1]);
+    return renderListingPage(env, village, +listing[1], email);
   }
   if (path === '/events') return handleEventsRoute(request, env, village, url);
   const icsMatch = path.match(/^\/events\/(\d+)\/ics\.ics$/);
   if (icsMatch && Number.isSafeInteger(+icsMatch[1])) return handleEventIcs(env, village, +icsMatch[1]);
-  // Phase 6: event management UI — moderator-gated CRUD on the events table.
+  // Event management is scoped to the village or owned listings.
   if (path === '/events/manage' || /^\/events\/manage\/\d+$/.test(path)) {
     return handleEventsManage(request, env, village, url);
   }
@@ -71,7 +72,7 @@ export async function handleVillageHost(request, env) {
   // Phase 5: public group pages rendered from structured fields (/groups/<slug>).
   const groupMatch = path.match(/^\/groups\/([a-z0-9]+(-[a-z0-9]+)*)$/);
   if (groupMatch) return handleGroupPage(env, village, url, groupMatch[1]);
-  // Phase 5: feed posting — owner/editor only; everyone else gets the login nudge.
+  // Phase 5: feed posting — owners only; everyone else gets the login nudge.
   if (path === '/post' || path === '/api/posts/create') return handleFeedPost(request, env, village, url);
 
   // Unknown paths on a village subdomain → village-specific 404.
@@ -110,7 +111,7 @@ async function renderVillagePage(village, env, url, email) {
     `SELECT slug, title FROM group_pages WHERE village_id = ? ORDER BY sort_order ASC, title ASC`,
     [village.id],
   );
-  const canPost = email ? await canModerateVillage(env, email, village.id) : false;
+  const canPost = Boolean(await publisherAccess(env, village.id, email));
 
   const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
   const needle = query.toLowerCase();
@@ -168,11 +169,7 @@ async function renderVillagePage(village, env, url, email) {
     ${recentPosts.length ? `
     <section class="card">
       <h2>Village feed</h2>
-      ${recentPosts.map(p => `
-      <article style="border-bottom:1px solid #e3ddcf;padding:.75rem 0">
-        <div class="muted">${p.featured ? '📌 Pinned · ' : ''}${formatEventWhen(p.created_at)}</div>
-        <p style="margin:.25rem 0;white-space:pre-wrap">${escapeHtml(p.body)}</p>
-      </article>`).join('\n      ')}
+      ${activityCards(recentPosts, village)}
     </section>` : ''}
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
@@ -241,9 +238,33 @@ function claimLink(listing) {
   return listing.owner_user_id ? '' : `<p class="muted">Unclaimed · <a href="/manage?claim=${listing.id}">Claim this listing</a></p>`;
 }
 
-async function renderListingPage(env, village, id) {
+async function publisherAccess(env, villageId, email) {
+  if (!email) return null;
+  const owner = await isVillageOwner(env, email, villageId);
+  const choices = owner ? await eventOrganisers(env, villageId) : await ownedOrganisers(env, villageId, email);
+  return owner || choices.length ? { email, owner, choices } : null;
+}
+
+function canPublishAs(access, id) {
+  return Boolean(access && (id === null ? access.owner : access.choices.some(l => l.id === id)));
+}
+
+function activityCards(items, village) {
+  return items.map(p => `
+    <article class="activity">
+      <div class="muted">${p.featured ? '📌 Pinned · ' : ''}${p.publisher
+        ? `<a href="/listings/${p.listing_id}">${escapeHtml(p.publisher)}</a>`
+        : escapeHtml(village.name)} · ${p.starts_at ? 'Event · ' : ''}${formatEventWhen(p.starts_at || p.created_at)}</div>
+      ${p.starts_at ? `<p><strong><a href="/events/${p.id}">${escapeHtml(p.body)}</a></strong></p>`
+        : `<p style="white-space:pre-wrap">${escapeHtml(p.body)}</p>`}
+    </article>`).join('');
+}
+
+async function renderListingPage(env, village, id, email) {
   const listing = await publicListing(env, village.id, id);
   if (!listing) return missingPage('Listing');
+  const posts = await publicPosts(env, village.id, 20, id);
+  const publish = canPublishAs(await publisherAccess(env, village.id, email), id);
   return htmlPage(`${listing.title} · ${village.name}`, `
     <p><a href="/#directory">← ${escapeHtml(village.name)} directory</a></p>
     <article class="card public-listing">
@@ -254,7 +275,12 @@ async function renderListingPage(env, village, id) {
       ${publicProfile(listing)}
       ${claimLink(listing)}
     </article>
-    <p><a href="/events?listing_id=${id}">View events hosted by ${escapeHtml(listing.title)}</a></p>`,
+    <section class="card">
+      <h2>Updates &amp; events</h2>
+      ${publish ? `<p><a href="/post?listing_id=${id}">Post an update</a> · <a href="/events/manage?listing_id=${id}#add-event">Add or manage events</a></p>` : ''}
+      ${activityCards(posts, village) || '<p>No updates or upcoming events yet.</p>'}
+      <p><a href="/events?listing_id=${id}">View events hosted by ${escapeHtml(listing.title)}</a></p>
+    </section>`,
     { headMeta: '<link rel="stylesheet" href="/village.css">' });
 }
 
@@ -313,7 +339,7 @@ function calendarDescription(event) {
 
 function organiserSelect(choices, selected, empty) {
   return `<label for="organiser">Organiser</label>
-    <select class="organiser" id="organiser" name="listing_id"><option value="">${empty}</option>
+    <select class="organiser" id="organiser" name="listing_id">${empty ? `<option value="">${empty}</option>` : ''}
     ${choices.map(l => `<option value="${l.id}"${l.id === selected ? ' selected' : ''}>${escapeHtml(l.title)}</option>`).join('')}
     </select>`;
 }
@@ -324,7 +350,7 @@ async function handleEventsRoute(request, env, village, url) {
   if (!parsed) return redirect('/events'); // bad param → default month
 
   const email = await getSessionEmail(request, env);
-  const canManageEvents = email ? await canModerateVillage(env, email, village.id) : false;
+  const canManageEvents = Boolean(await publisherAccess(env, village.id, email));
 
   const choices = await eventOrganisers(env, village.id);
   const selected = Number(url.searchParams.get('listing_id')) || null;
@@ -402,7 +428,7 @@ async function handleEventDetailRoute(request, env, village, url, path) {
   if (!event) return missingPage('Event');
 
   const email = await getSessionEmail(request, env);
-  const canManageEvents = email ? await canModerateVillage(env, email, village.id) : false;
+  const canManageEvents = canPublishAs(await publisherAccess(env, village.id, email), event.listing_id);
 
   const body = `
     <h1>${escapeHtml(event.title)}</h1>
@@ -446,24 +472,22 @@ async function handleEventIcs(env, village, id) {
 /* ---------- Phase 6: event creation & management UI (moderator-gated) ---------- */
 
 /**
- * /events/manage — Village Owners and Editors manage the events table for their village.
- * GET renders list/new/edit forms; POST creates/updates/deletes then redirects back to the
- * list (PRG). The same canModerateVillage() gate as feed posting and group pages: editors get
- * content moderation, governance stays owner-only — event CRUD is content, so both tiers pass.
+ * /events/manage — Village Owners manage the calendar, listing owners only their events.
  */
 async function handleEventsManage(request, env, village, url) {
   const email = await getSessionEmail(request, env);
-  if (!email || !(await canModerateVillage(env, email, village.id))) {
+  const access = await publisherAccess(env, village.id, email);
+  if (!access) {
     return htmlPage('Sign in required', `
       <h1>Managing ${escapeHtml(village.name)} events</h1>
-      <div class="banner err">Only Village Owners and Editors can manage the events calendar. Sign in with an account that has one of those roles for this village.</div>
+      <div class="banner err">Only Village Owners and listing owners can manage events. Sign in with an account that has one of those roles for this village.</div>
       <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`);
   }
 
   if (request.method !== 'POST') {
     const editMatch = url.pathname.replace(/\/+$/, '').match(/^\/events\/manage\/(\d+)$/);
-    if (editMatch) return renderEventForm(village, await eventOrganisers(env, village.id), await getManagedEvent(env, village.id, +editMatch[1]), url.searchParams.get('err'));
-    return renderEventsManageList(env, village, url.searchParams.get('msg'), url.searchParams.get('err'));
+    if (editMatch) return renderEventForm(village, access, (await managedEvents(env, village.id, access, +editMatch[1]))[0], url.searchParams.get('err'));
+    return renderEventsManageList(env, village, access, Number(url.searchParams.get('listing_id')), url.searchParams.get('msg'), url.searchParams.get('err'));
   }
 
   // POST: create / update / delete. All mutations redirect back to the list with a status param.
@@ -474,7 +498,8 @@ async function handleEventsManage(request, env, village, url) {
   if (action === 'delete') {
     const id = Number(formData.get('id'));
     if (!Number.isInteger(id) || id <= 0) return redirect('/events/manage?err=missing-id');
-    await run(env, `DELETE FROM events WHERE id = ? AND village_id = ?`, [id, village.id]); // scoped to this village — no cross-village deletes
+    const result = await deleteEvent(env, village.id, id, access);
+    if (!result.meta.changes) return redirect('/events/manage?err=missing-id');
     return redirect('/events/manage?msg=deleted');
   }
 
@@ -496,21 +521,19 @@ async function handleEventsManage(request, env, village, url) {
   if (idField && (!Number.isSafeInteger(id) || id <= 0)) return redirect('/events/manage?err=missing-id');
   const raw = formData.get('listing_id');
   const organiser = raw ? Number(raw) : null;
-  if (raw && !(await eventOrganisers(env, village.id)).some(l => l.id === organiser)) {
+  if (!canPublishAs(access, organiser)) {
     return redirect('/events/manage?err=organiser');
   }
+  const repeat = formData.get('repeat');
+  const dates = occurrences(startsUtc, endsUtc || null, repeat, Number(formData.get('count')));
+  if (!dates || (id && repeat)) return redirect('/events/manage?err=repeat');
   const result = await saveEvent(env, village.id, id, {
-    title, description, location, start: startsUtc, end: endsUtc || null, organiser,
-  }, email);
+    title, description, location, start: startsUtc, end: endsUtc || null, organiser, dates,
+  }, access);
   if (!result.meta.changes) return redirect('/events/manage?err=missing-id');
   return redirect('/events/manage?msg=' + (id ? 'updated' : 'created'));
 }
 
-/** Fetch one event for the edit form; returns null when missing or belonging to another village. */
-async function getManagedEvent(env, villageId, id) {
-  if (!Number.isInteger(id) || id <= 0) return null;
-  return await getFirst(env, `SELECT * FROM events WHERE id = ? AND village_id = ?`, [id, villageId]);
-}
 
 /* ---------- Phase 6: subscription feeds (/feed RSS, /events.ics) ---------- */
 
@@ -519,11 +542,11 @@ async function handleFeedRss(env, village, url) {
   const posts = await publicPosts(env, village.id, 30);
   const base = `${url.protocol}//${url.host}`; // absolute self-referencing URLs — feeds are read cross-origin
   const items = posts.map((p) => ({
-    title: p.featured ? '📌 Village post (pinned)' : 'Village post',
-    link: `${base}/`,
-    guid: `post-${village.slug}-${p.id}`,
+    title: p.starts_at ? p.body : p.publisher || (p.featured ? '📌 Village post (pinned)' : 'Village post'),
+    link: p.starts_at ? `${base}/events/${p.id}` : p.publisher ? `${base}/listings/${p.listing_id}` : `${base}/`,
+    guid: `${p.starts_at ? 'event' : 'post'}-${village.slug}-${p.id}`,
     pubDate: toRfc822(parseUtc(p.created_at)),
-    description: p.body,
+    description: p.starts_at ? formatEventWhen(p.starts_at) : p.body,
   }));
 
   const xml = buildRssFeed({
@@ -677,23 +700,19 @@ async function handleGroupPage(env, village, url, gSlug) {
   return htmlPage(group.title, body);
 }
 
-/** POST /post — feed posting for Village Owners and Editors only (text-first v1). */
 async function handleFeedPost(request, env, village, url) {
-  if (request.method !== 'POST') return renderPostForm(village, url);
   const email = await getSessionEmail(request, env);
-  if (!email || !(await canModerateVillage(env, email, village.id))) {
-    return htmlPage('Sign in required', `
-      <h1>Posting to the ${escapeHtml(village.name)} feed</h1>
-      <div class="banner err">Only Village Owners and Editors can post here. Sign in with an account that has one of those roles for this village.</div>
-      <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`);
-  }
-
+  const access = await publisherAccess(env, village.id, email);
+  if (!access) return htmlPage('Sign in required', '<p>Only Village Owners and listing owners can post here.</p><a href="/manage">Sign in</a>');
+  if (request.method !== 'POST') return renderPostForm(village, access, Number(url.searchParams.get('listing_id')));
   const formData = await request.formData().catch(() => null);
   if (!formData) return invalidForm();
+  const raw = formData.get('listing_id');
+  const id = raw ? Number(raw) : null;
+  if (!canPublishAs(access, id)) return invalidForm();
   const body = String(formData.get('body') || '').trim().slice(0, 2000);
-  if (!body) return renderPostForm(village, url, 'Please write something first.');
-
-  await run(env, `INSERT INTO posts (village_id, author_email, body, featured) VALUES (?, ?, ?, 0)`, [village.id, email, body]);
+  if (!body) return renderPostForm(village, access, id, 'Please write something first.');
+  await publishPost(env, village.id, email, body, id);
   const bodyHtml = `
     <h1>Posted!</h1>
     <div class="banner ok">Your post is live on the ${escapeHtml(village.name)} feed.</div>
@@ -701,13 +720,14 @@ async function handleFeedPost(request, env, village, url) {
   return htmlPage('Posted', bodyHtml);
 }
 
-function renderPostForm(village, url, error) {
+function renderPostForm(village, access, selected, error) {
   const body = `
     <h1>Post to the ${escapeHtml(village.name)} feed</h1>
     <p>Anyone can read this post on the village page and in RSS. Only include contact details you have permission to share.</p>
     ${error ? `<div class="banner err" role="alert">${escapeHtml(error)}</div>` : ''}
     <div class="card">
       <form method="post" action="/post">
+        ${organiserSelect(access.choices, selected, access.owner ? 'Village announcement' : '')}
         <label for="body">Your post *</label>
         <textarea id="body" name="body" rows="6" required maxlength="2000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit"></textarea>
         <button type="submit">Publish to feed</button>
@@ -719,12 +739,8 @@ function renderPostForm(village, url, error) {
 }
 
 /** GET /events/manage — list every event with edit/delete actions + a "new event" form. */
-async function renderEventsManageList(env, village, msg, err) {
-  const events = await getAll(
-    env,
-    `SELECT * FROM events WHERE village_id = ? ORDER BY starts_at ASC`,
-    [village.id],
-  );
+async function renderEventsManageList(env, village, access, selected, msg, err) {
+  const events = await managedEvents(env, village.id, access);
 
   const banner = msg === 'created'
     ? `<div class="banner ok">Event created — it now appears on the calendar.</div>`
@@ -766,8 +782,8 @@ async function renderEventsManageList(env, village, msg, err) {
       <div class="table-scroll" role="region" aria-label="Calendar entries" tabindex="0">${rows}</div>
     </section>
     <section class="card">
-      <h2 style="margin-top:0">Add an event</h2>
-      ${eventFormInner(await eventOrganisers(env, village.id), null)}
+      <h2 id="add-event" style="margin-top:0">Add an event</h2>
+      ${eventFormInner(access, null, selected)}
     </section>
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
 
@@ -775,7 +791,7 @@ async function renderEventsManageList(env, village, msg, err) {
 }
 
 /** GET /events/manage/<id> — edit form pre-filled from the stored event (UK wall time). */
-function renderEventForm(village, choices, event, err) {
+function renderEventForm(village, access, event, err) {
   if (!event) {
     const body = `
       <h1>Event not found</h1>
@@ -788,7 +804,7 @@ function renderEventForm(village, choices, event, err) {
     <h1>Edit: ${escapeHtml(event.title)}</h1>
     ${err ? `<div class="banner err">${escapeHtml(eventErrorText(err))}</div>` : ''}
     <section class="card">
-      ${eventFormInner(choices, event)}
+      ${eventFormInner(access, event)}
     </section>
     <p><a href="/events/manage">← Back to all events</a></p>`;
 
@@ -796,7 +812,7 @@ function renderEventForm(village, choices, event, err) {
 }
 
 /** Shared form fields for create + edit. datetime-local values are naive UK wall time. */
-function eventFormInner(choices, event) {
+function eventFormInner(access, event, selected) {
   const startsValue = event ? utcToUkNaive(event.starts_at) : '';
   const endsValue = event && event.ends_at ? utcToUkNaive(event.ends_at) : '';
   return `
@@ -804,11 +820,22 @@ function eventFormInner(choices, event) {
       ${event ? `<input type="hidden" name="id" value="${event.id}">` : ''}
       <label for="title">Title *</label>
       <input id="title" name="title" type="text" required maxlength="200" autocomplete="off" value="${escapeHtml(event?.title ?? '')}" placeholder="e.g. Village litter pick">
-      ${organiserSelect(choices, event?.listing_id, 'No organiser listed')}
+      ${organiserSelect(access.choices, event?.listing_id ?? selected, access.owner ? 'No organiser listed' : '')}
       <label for="starts_at">Starts (UK time) *</label>
       <input id="starts_at" name="starts_at" type="datetime-local" required value="${escapeHtml(startsValue)}">
       <label for="ends_at">Ends (UK time — leave blank if open-ended)</label>
       <input id="ends_at" name="ends_at" type="datetime-local" value="${escapeHtml(endsValue)}">
+      ${event ? '<p>Changes apply to this date only.</p>' : `
+      <label>Repeat
+        <select name="repeat"><option value="">One-off event</option>
+          <option value="weekly">Weekly</option><option value="fortnightly">Fortnightly</option>
+          <option value="monthly">Monthly on the same date</option>
+        </select>
+      </label>
+      <label>Total dates if repeating (including the first)
+        <input type="number" name="count" min="2" max="52" value="4">
+      </label>
+      <p class="muted">Each date can be edited or cancelled separately. Monthly events skip months without that date.</p>`}
       <label for="location">Location</label>
       <input id="location" name="location" type="text" maxlength="300" autocomplete="off" value="${escapeHtml(event?.location ?? '')}" placeholder="e.g. St Mary's Church hall">
       <label for="description">Description</label>
@@ -825,6 +852,7 @@ function eventErrorText(code) {
     case 'ends-invalid': return 'The end date/time is invalid — check the format.';
     case 'ends-before-starts': return 'The end time must be after the start time.';
     case 'organiser': return 'Choose a published listing in this village.';
+    case 'repeat': return 'Choose 2–52 dates and check that every time exists across the UK clock change.';
     case 'missing-id': return 'That action was missing a valid event id.';
     default: return `Something went wrong (${escapeHtml(code)}).`;
   }

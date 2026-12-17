@@ -24,9 +24,55 @@ export function saveVillageSettings(env, id, level, facebook, instagram) {
 }
 
 // Both public surfaces share the same projection. Attribution stays in moderation queries.
-export function publicPosts(env, villageId, limit) {
-  return getAll(env, `SELECT id, body, featured, created_at FROM posts
-    WHERE village_id = ? ORDER BY featured DESC, created_at DESC, id DESC LIMIT ?`, [villageId, limit]);
+export function publicPosts(env, villageId, limit, listingId = null) {
+  return getAll(env, `WITH activity AS (
+    SELECT id, body, featured, created_at, listing_id, NULL AS starts_at FROM posts WHERE village_id = ?
+    UNION ALL
+    SELECT id, title, 0, created_at, listing_id, starts_at FROM events WHERE village_id = ?
+  ), visible AS (
+  SELECT a.*, l.title AS publisher FROM activity a
+    LEFT JOIN listings l ON l.id = a.listing_id AND l.village_id = ?
+    WHERE (a.listing_id IS NULL OR (l.status = 'published' AND l.archived_at IS NULL))
+      AND (? IS NULL OR a.listing_id = ?)
+  ), next_events AS (
+    SELECT * FROM visible WHERE starts_at >= datetime('now') ORDER BY starts_at, id LIMIT 5
+  ), timeline AS (
+    SELECT * FROM next_events UNION ALL
+    SELECT * FROM visible WHERE starts_at IS NULL OR starts_at < datetime('now')
+  )
+  SELECT * FROM timeline ORDER BY
+    CASE WHEN ? IS NULL THEN featured ELSE 0 END DESC,
+    CASE WHEN starts_at >= datetime('now') THEN starts_at END ASC NULLS LAST,
+    coalesce(starts_at, created_at) DESC, id DESC LIMIT ?`,
+  [villageId, villageId, villageId, listingId, listingId, listingId, limit]);
+}
+
+export function ownedOrganisers(env, villageId, email) {
+  return getAll(env, `SELECT l.id, l.title FROM listings l
+    JOIN listing_owners o ON o.listing_id = l.id JOIN users u ON u.id = o.user_id
+    WHERE u.email = ? AND l.village_id = ? AND l.status = 'published'
+      AND l.archived_at IS NULL ORDER BY l.title COLLATE NOCASE`, [email, villageId]);
+}
+
+export function publishPost(env, villageId, email, body, listingId) {
+  return run(env, `INSERT INTO posts (village_id, author_email, body, listing_id)
+    VALUES (?, ?, ?, ?)`, [villageId, email, body, listingId]);
+}
+
+// Restrict both the original event and its replacement organiser for listing owners.
+const eventScope = ` AND (? OR listing_id IN (
+  SELECT o.listing_id FROM listing_owners o JOIN users u ON u.id = o.user_id
+  JOIN listings l ON l.id = o.listing_id WHERE u.email = ? AND l.village_id = events.village_id
+  AND l.status = 'published' AND l.archived_at IS NULL))`;
+
+export function managedEvents(env, villageId, access, id = null) {
+  return getAll(env, `SELECT * FROM events WHERE village_id = ? AND (? IS NULL OR id = ?)
+    ${eventScope} ORDER BY starts_at ASC`, [villageId, id, id, +access.owner, access.email]);
+}
+
+export function deleteEvent(env, villageId, id, access) {
+  return run(env, 'DELETE FROM events WHERE village_id = ? AND id = ?' + eventScope,
+    [villageId, id, +access.owner, access.email]);
 }
 
 export function publicListing(env, villageId, id) {
@@ -307,12 +353,16 @@ export function eventOrganisers(env, villageId) {
     AND status = 'published' AND archived_at IS NULL ORDER BY title COLLATE NOCASE`, [villageId]);
 }
 
-export function saveEvent(env, villageId, id, event, email) {
+export function saveEvent(env, villageId, id, event, access) {
   const values = [event.title, event.description, event.location, event.start, event.end, event.organiser];
   if (id) return run(env, `UPDATE events SET title = ?, description = ?, location = ?, starts_at = ?,
-    ends_at = ?, listing_id = ? WHERE id = ? AND village_id = ?`, [...values, id, villageId]);
+    ends_at = ?, listing_id = ? WHERE id = ? AND village_id = ?` + eventScope,
+    [...values, id, villageId, +access.owner, access.email]);
+  // One SQLite statement keeps the series atomic and avoids a bind per occurrence.
   return run(env, `INSERT INTO events (title, description, location, starts_at, ends_at, listing_id, village_id, created_by_email)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [...values, villageId, email]);
+    SELECT ?, ?, ?, json_extract(value, '$.start'), json_extract(value, '$.end'), ?, ?, ?
+    FROM json_each(?)`, [event.title, event.description, event.location, event.organiser,
+    villageId, access.email, JSON.stringify(event.dates)]);
 }
 
 export function registryVillage(env, slug) {

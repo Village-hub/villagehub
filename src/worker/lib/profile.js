@@ -1,6 +1,8 @@
 import { ukParts } from './dates.js';
 import { escapeHtml as esc } from './html.js';
-import { isHttpUrl, isInstagramUrl } from './validate.js';
+import { isHttpUrl, isInstagramUrl, isFacebookUrl } from './validate.js';
+
+const validPhone = value => /^\+?[0-9 ()-]{7,30}$/.test(value) && /^\d{7,15}$/.test(value.replace(/\D/g, ''));
 
 const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -39,11 +41,15 @@ export function parseProfile(form) {
   }
   const instagram = read('instagram_url');
   if (instagram && !isInstagramUrl(instagram)) return { error: 'Use an Instagram profile URL like https://www.instagram.com/yourname/' };
-  return { json: JSON.stringify({ hours, links, instagram }) };
+  const phone = read('phone');
+  const facebook = read('facebook_url');
+  if (phone && !validPhone(phone)) return { error: 'Enter a public phone number with 7 to 15 digits.' };
+  if (facebook && (facebook.length > 500 || !isFacebookUrl(facebook))) return { error: 'Enter a Facebook page or group URL.' };
+  return { json: JSON.stringify({ hours, links, instagram, phone, facebook }) };
 }
 
 export function profileFields(json, form) {
-  const { hours, links, instagram } = json ? JSON.parse(json) : { hours: {}, links: [] };
+  const { hours, links, instagram, phone, facebook } = json ? JSON.parse(json) : { hours: {}, links: [] };
   if (form) {
     const read = key => String(form.get(key) || '').slice(0, 500);
     days.forEach((_, i) => {
@@ -70,6 +76,12 @@ export function profileFields(json, form) {
       </div></fieldset>`;
     }).join('')}
     </fieldset>
+    <label>Public phone number (optional, visible to everyone)
+      <input type="tel" name="phone" maxlength="30" value="${esc((form ? form.get('phone') : phone) || '')}">
+    </label>
+    <label>Facebook page or group URL (optional)
+      <input type="url" name="facebook_url" maxlength="500" value="${esc((form ? form.get('facebook_url') : facebook) || '')}">
+    </label>
     <label>Instagram profile URL (optional)
       <input type="url" name="instagram_url" maxlength="500" value="${esc((form ? form.get('instagram_url') : instagram) || '')}" placeholder="https://www.instagram.com/yourname/">
     </label>
@@ -83,7 +95,7 @@ export function profileFields(json, form) {
 
 export function publicProfile(listing, now = Date.now()) {
   if (!listing.profile_json) return '';
-  const { hours, links, instagram } = JSON.parse(listing.profile_json);
+  const { hours, links, instagram, phone, facebook } = JSON.parse(listing.profile_json);
   const parts = ukParts(now);
   const today = hours[days.findIndex(day => day.startsWith(parts.weekday))];
   const local = [parts.hour, parts.minute].map(n => String(n).padStart(2, '0')).join(':');
@@ -96,8 +108,10 @@ export function publicProfile(listing, now = Date.now()) {
       h.mode === 'arrange' ? 'By arrangement' : esc(h.start + '–' + h.end);
     return `<li>${days[i]} · ${slot}</li>`;
   });
-  return `<details class="schedule"><summary>${group ? 'Meeting times' : 'Opening hours'}${badge ? ' · <strong>' + badge + '</strong>' : ''}</summary>
+  return `<details class="schedule" open><summary>${group ? 'Meeting times' : 'Opening hours'}${badge ? ' · <strong>' + badge + '</strong>' : ''}</summary>
     <ul>${rows.join('')}</ul><small>All times are UK local time.</small></details>
+    ${phone && validPhone(phone) ? `<p>Call <a href="tel:${phone.replace(/[^+0-9]/g, '')}">${esc(phone)}</a></p>` : ''}
+    ${isFacebookUrl(facebook) ? `<p><a href="${esc(facebook)}" rel="noopener">Facebook ↗</a></p>` : ''}
     ${isInstagramUrl(instagram) ? `<p><a href="${esc(instagram)}" rel="noopener">Instagram ↗</a></p>` : ''}
     ${links.filter(l => isHttpUrl(l.url)).map(l => `<a href="${esc(l.url)}" rel="noopener">${esc(l.label)}</a>`).join(' · ')}`;
 }

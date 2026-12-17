@@ -20,6 +20,7 @@
 --   0012_profiles_and_registry.sql listings.profile_json, events.listing_id and villages.status
 --   0013_village_instagram.sql villages.instagram_url
 --   0014_village_content.sql villages.content_json (description, welcome, local resources)
+--   0015_listing_posts.sql posts.listing_id (nullable, cascades on listing deletion)
 -- Apply locally: npm run db:migrate:local · remotely: npm run db:migrate:remote
 --
 -- Model overview:
