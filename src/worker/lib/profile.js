@@ -7,6 +7,9 @@ const validPhone = value => /^\+?[0-9 ()-]{7,30}$/.test(value) && /^\d{7,15}$/.t
 const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const linkSlots = [0, 1, 2, 3, 4];
+const specialSlots = [0, 1, 2, 3, 4, 5];
+const validDate = value => /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) &&
+  new Date(value).toISOString().startsWith(value);
 
 export function parseProfile(form) {
   const read = key => String(form.get(key) || '').trim();
@@ -15,7 +18,13 @@ export function parseProfile(form) {
     const mode = read('mode_' + i);
     const start = read('start_' + i);
     const end = read('end_' + i);
-    if (!mode && !start && !end) continue;
+    const second = read('second_' + i);
+    const finish = read('finish_' + i);
+    if (second || finish) {
+      if (mode || !time.test(second) || !time.test(finish) || second <= end || finish <= second) {
+        return { error: `Enter a separate, later second session on ${day}.` };
+      }
+    } else if (!mode && !start && !end) continue;
     if (mode === 'closed' || mode === 'arrange') {
       if (start || end) return { error: `Clear the times for ${day} or choose “Set times”.` };
       hours[i] = { mode };
@@ -23,7 +32,7 @@ export function parseProfile(form) {
       if (mode || !time.test(start) || !time.test(end) || start >= end) {
         return { error: `Enter a start and later end time on ${day}.` };
       }
-      hours[i] = { start, end };
+      hours[i] = { start, end, second, finish };
     }
   }
   if (!Object.values(hours).some(h => h.mode !== 'closed')) {
@@ -45,11 +54,34 @@ export function parseProfile(form) {
   const facebook = read('facebook_url');
   if (phone && !validPhone(phone)) return { error: 'Enter a public phone number with 7 to 15 digits.' };
   if (facebook && (facebook.length > 500 || !isFacebookUrl(facebook))) return { error: 'Enter a Facebook page or group URL.' };
-  return { json: JSON.stringify({ hours, links, instagram, phone, facebook }) };
+  const address = read('address');
+  const postcode = read('postcode').toUpperCase();
+  if (address.length > 250 || postcode.length > 10 || (postcode && !/^[A-Z0-9 ]+$/.test(postcode))) {
+    return { error: 'Check the public address and postcode.' };
+  }
+  const exceptions = [];
+  for (const i of specialSlots) {
+    const from = read('fromDate_' + i);
+    const until = read('toDate_' + i) || from;
+    const start = read('specialStart_' + i);
+    const end = read('specialEnd_' + i);
+    if (!from && !until && !start && !end) continue;
+    if (!validDate(from) || !validDate(until) || until < from ||
+        exceptions.some(e => from <= e.until && until >= e.from)) {
+      return { error: 'Use valid special dates without overlapping ranges.' };
+    }
+    if ((start || end) && (!time.test(start) || !time.test(end) || start >= end)) {
+      return { error: 'Enter both special times in order, or clear both to mark a closure.' };
+    }
+    exceptions.push({ from, until, start, end });
+  }
+  return { json: JSON.stringify({ hours, links, instagram, phone, facebook, address, postcode, exceptions }) };
 }
 
 export function profileFields(json, form) {
-  const { hours, links, instagram, phone, facebook } = json ? JSON.parse(json) : { hours: {}, links: [] };
+  const { hours, links, instagram, phone, facebook, address, postcode, exceptions = [] } =
+    json ? JSON.parse(json) : { hours: {}, links: [] };
+  const value = (key, stored) => esc((form ? form.get(key) : stored) || '');
   if (form) {
     const read = key => String(form.get(key) || '').slice(0, 500);
     days.forEach((_, i) => {
@@ -73,9 +105,26 @@ export function profileFields(json, form) {
         </select></label>
         <label>From<input type="time" name="start_${i}" value="${esc(h.start || '')}"></label>
         <label>Until<input type="time" name="end_${i}" value="${esc(h.end || '')}"></label>
-      </div></fieldset>`;
+      </div>
+      <details${value('second_' + i, h.second) || value('finish_' + i, h.finish) ? ' open' : ''}>
+        <summary>Second session</summary><div class="slots">
+          <label>From<input type="time" name="second_${i}" value="${value('second_' + i, h.second)}"></label>
+          <label>Until<input type="time" name="finish_${i}" value="${value('finish_' + i, h.finish)}"></label>
+        </div></details></fieldset>`;
     }).join('')}
     </fieldset>
+    <details class="profile"${exceptions.length || specialSlots.some(i => form?.get('fromDate_' + i)) ? ' open' : ''}>
+      <summary>Holiday closures and special hours</summary>
+      <p>Leave the last date blank for one day. Leave both times blank for a closure. These dates override normal hours. Clear a row to remove it.</p>
+      ${specialSlots.map(i => `<fieldset><legend>Exception ${i + 1}</legend>
+        <div class="slots"><label>First date<input type="date" name="fromDate_${i}" value="${value('fromDate_' + i, exceptions[i]?.from)}"></label>
+        <label>Last date<input type="date" name="toDate_${i}" value="${value('toDate_' + i, exceptions[i]?.until)}"></label></div>
+        <div class="slots"><label>From<input type="time" name="specialStart_${i}" value="${value('specialStart_' + i, exceptions[i]?.start)}"></label>
+        <label>Until<input type="time" name="specialEnd_${i}" value="${value('specialEnd_' + i, exceptions[i]?.end)}"></label></div></fieldset>`).join('')}
+    </details>
+    <label>Public venue address (optional)<input name="address" maxlength="250" value="${value('address', address)}"></label>
+    <label>Public postcode (optional)<input name="postcode" maxlength="10" value="${value('postcode', postcode)}"></label>
+    <p class="muted">Only enter a location you have permission to publish.</p>
     <label>Public phone number (optional, visible to everyone)
       <input type="tel" name="phone" maxlength="30" value="${esc((form ? form.get('phone') : phone) || '')}">
     </label>
@@ -95,21 +144,30 @@ export function profileFields(json, form) {
 
 export function publicProfile(listing, now = Date.now()) {
   if (!listing.profile_json) return '';
-  const { hours, links, instagram, phone, facebook } = JSON.parse(listing.profile_json);
+  const { hours, links, instagram, phone, facebook, address, postcode, exceptions = [] } = JSON.parse(listing.profile_json);
+  const place = [address, postcode].filter(Boolean).join(', ');
   const parts = ukParts(now);
-  const today = hours[days.findIndex(day => day.startsWith(parts.weekday))];
+  const date = [parts.year, parts.month, parts.day].map(n => String(n).padStart(2, '0')).join('-');
+  const upcoming = exceptions.filter(e => e.until >= date).sort((a, b) => a.from.localeCompare(b.from));
+  const override = upcoming.find(e => e.from <= date);
+  const today = override || hours[days.findIndex(day => day.startsWith(parts.weekday))];
   const local = [parts.hour, parts.minute].map(n => String(n).padStart(2, '0')).join(':');
   const group = listing.kind === 'group';
-  const active = today?.start && today.start <= local && local < today.end;
+  const active = (today?.start && today.start <= local && local < today.end) ||
+    (today?.second && today.second <= local && local < today.finish);
   const badge = active ? (group ? 'Meeting now' : 'Open now') :
+    override ? (override.start ? 'Special hours today' : 'Closed today') :
     today?.mode === 'arrange' ? 'By arrangement today' : '';
   const rows = Object.entries(hours).map(([i, h]) => {
     const slot = h.mode === 'closed' ? (group ? 'No meeting' : 'Closed') :
       h.mode === 'arrange' ? 'By arrangement' : esc(h.start + '–' + h.end);
-    return `<li>${days[i]} · ${slot}</li>`;
+    return `<li>${days[i]} · ${slot}${h.second ? ', ' + esc(h.second + '–' + h.finish) : ''}</li>`;
   });
   return `<details class="schedule" open><summary>${group ? 'Meeting times' : 'Opening hours'}${badge ? ' · <strong>' + badge + '</strong>' : ''}</summary>
+    ${upcoming.length ? `<h3>Special hours</h3><ul>${upcoming.map(e =>
+      `<li>${esc(e.from === e.until ? e.from : e.from + ' to ' + e.until)} · ${e.start ? esc(e.start + '–' + e.end) : 'Closed'}</li>`).join('')}</ul><strong>Regular hours</strong>` : ''}
     <ul>${rows.join('')}</ul><small>All times are UK local time.</small></details>
+    ${place ? `<p>${esc(place)}<br><a href="https://www.google.com/maps/dir/?api=1&amp;destination=${encodeURIComponent(place)}" rel="noopener noreferrer">Directions in Google Maps ↗</a></p>` : ''}
     ${phone && validPhone(phone) ? `<p>Call <a href="tel:${phone.replace(/[^+0-9]/g, '')}">${esc(phone)}</a></p>` : ''}
     ${isFacebookUrl(facebook) ? `<p><a href="${esc(facebook)}" rel="noopener">Facebook ↗</a></p>` : ''}
     ${isInstagramUrl(instagram) ? `<p><a href="${esc(instagram)}" rel="noopener">Instagram ↗</a></p>` : ''}
