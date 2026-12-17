@@ -1,3 +1,4 @@
+import { discoveryWindow } from '../src/worker/lib/dates.js';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -86,6 +87,19 @@ const duplicate = await visit('/submit', { title: 'CH ESS', kind: 'group', mode_
 assert.match(duplicate, /Is this already listed/);
 assert.equal(db.prepare('SELECT count(*) n FROM listings').get().n, 2);
 const event = { title: 'Chess night', listing_id: 1, starts_at: '2090-05-10T19:00' };
+assert.deepEqual(discoveryWindow('today', Date.parse('2027-03-28T12:00Z')), ['2027-03-28 00:00:00','2027-03-28 23:00:00']);
+assert.deepEqual(discoveryWindow('weekend', Date.parse('2027-10-31T12:00Z')), ['2027-10-29 23:00:00','2027-11-01 00:00:00']);
+const eventPreview = await visit('/events/manage', { ...event, action: 'preview', repeat: 'weekly', count: 3 });
+assert.match(eventPreview, /Preview only/);
+assert.match(eventPreview, /value="weekly" selected/);
+assert.equal(db.prepare('SELECT count(*) n FROM events').get().n, 0);
+const retry = await visit('/events/manage', { ...event, editor: 1, ends_at: '2090-05-09T12:00', description: 'A & B' });
+assert.match(retry, /Check your event/);
+assert.match(retry, /A &amp; B/);
+assert.match(retry, /value="2090-05-10T19:00"/);
+for (const range of ['today','tomorrow','weekend','upcoming']) {
+  assert.match(await visit('/events?range=' + range + '&listing_id=1'), /aria-current="page"/);
+}
 const manage = fields => visit('/events/manage', fields, 302);
 await manage({ ...event, repeat: 'weekly', count: 3 });
 await manage({ ...event, title: 'Earlier', starts_at: '2090-05-01T19:00' });

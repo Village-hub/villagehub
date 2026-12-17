@@ -78,7 +78,13 @@ form, fieldset, input, select, textarea { min-width:0; max-width:100%; }
   main { padding:1.25rem .85rem 3rem; }
   .card { padding:1rem; }
   input:not([type=radio]):not([type=checkbox]), select, textarea { font-size:1rem !important; }
-  .table-scroll button, .table-scroll a { display:inline-block; min-height: 2rem; }
+  .table-scroll button, .table-scroll a, .manage-nav a { display:inline-flex; align-items:center; min-height:44px; }
+  .event-list :is(table,tbody,tr,td) { display:block; width:100%; white-space:normal !important; }
+  .event-list thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .event-list td:last-child { text-align:left !important; }
+  .event-list select, input[type="datetime-local"] { width:100%; }
+  .event-editor button { width:100%; margin-top:.75rem; min-height:44px; }
+  .event-editor select { display:block; max-width:100%; padding:.6rem; }
 }
 .schedule strong { color:var(--green); }
 @media(max-width: 560px) {
