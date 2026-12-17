@@ -48,6 +48,10 @@ assert.doesNotMatch(editor, /Cafe/);
 await visit('/post', { body: 'Forbidden' }, 400);
 await visit('/post', { body: 'Forbidden', listing_id: 2 }, 400);
 await visit('/post', { body: 'Club news', listing_id: 1 });
+assert.match(await visit('/listings/1'), /mailto:contact@villagehub.uk\?subject=Listing/);
+assert.match(await visit('/posts/2'), /data-share href="\/posts\/2"/);
+assert.doesNotMatch(await visit('/posts/2'), /club@example.org/);
+assert.match(await visit('/feed'), /hill.localhost\/posts\/2/);
 const finder = await visit('/manage?organisation=1&village=hill&kind=group&name=Chess', null, 200, true);
 assert.match(finder, /Already claimed/);
 assert.match(finder, /submit\?kind=group&amp;title=Chess/);
@@ -61,6 +65,7 @@ const event = { title: 'Chess night', listing_id: 1, starts_at: '2090-05-10T19:0
 const manage = fields => visit('/events/manage', fields, 302);
 await manage({ ...event, repeat: 'weekly', count: 3 });
 await manage({ ...event, title: 'Earlier', starts_at: '2090-05-01T19:00' });
+assert.match(await visit('/events/1'), /data-share href="\/events\/1"/);
 await manage({ ...event, listing_id: 2 });
 await manage({ ...event, listing_id: '' });
 await manage({ ...event, repeat: 'daily', count: 1000 });
@@ -100,6 +105,7 @@ await visit('/post', { listing_id: 1, body: 'Temporary update' });
 await visit(mine, { action: 'delete', post_id: 4 }, 302);
 assert.doesNotMatch(await visit('/'), /Temporary update/);
 db.exec("UPDATE listings SET archived_at=datetime('now') WHERE id=1");
+await visit('/posts/2', null, 404);
 // Existing calendar entries survive archive without organiser attribution.
 await visit(mine, change, 200); // no publishing access after archive
 assert.doesNotMatch((await visit('/')).split('<h2>Village feed</h2>')[1].split('</section>')[0], /Club news|Chess night/);

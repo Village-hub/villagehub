@@ -464,3 +464,11 @@ export function changeAuthorPost(env, villageId, access, id, body) {
     ? run(env, 'DELETE FROM posts' + where, params)
     : run(env, 'UPDATE posts SET body = ?' + where, [body, ...params]);
 }
+
+
+export function publicPostById(env, villageId, id) {
+  return getFirst(env, `SELECT p.id,p.listing_id,p.body,p.created_at,p.featured,l.title AS publisher
+    FROM posts p LEFT JOIN listings l ON l.id=p.listing_id AND l.village_id=p.village_id
+    WHERE p.id=? AND p.village_id=? AND (p.listing_id IS NULL OR
+      (l.status='published' AND l.archived_at IS NULL))`, [id, villageId]);
+}
