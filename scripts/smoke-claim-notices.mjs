@@ -170,6 +170,27 @@ try {
   assert.ok(ownerOnly.includes('Hidden from visitors') && !ownerOnly.includes('Edit published listing'));
   db.exec("UPDATE listings SET archived_at=datetime('now') WHERE id=2");
   assert.ok((await manage(2)).includes('Edit published listing #1'));
+  db.exec("INSERT INTO villages (slug,name,moderation_level) VALUES ('dale','Dale','approve_all'), ('wood','Wood','auto')");
+  const actor = db.prepare('SELECT u.email FROM listings l JOIN users u ON u.id=l.owner_user_id WHERE l.id=1').get().email;
+  const share = async (sender, fields) => {
+    const res = await listingAction({ ...env, DISPLAY_MAGIC_LINKS: '1' }, sender, new URLSearchParams(fields), village.slug, 1, 'share');
+    return res.headers.get('Location');
+  };
+  const dale = { destination: 'dale' };
+  assert.match(await share('unrelated@example.org', dale), /err=/);
+  assert.match(await share(actor, dale), /ok=/);
+  assert.match(await share(actor, dale), /err=/);
+  const copy = db.prepare("SELECT l.* FROM listings l JOIN villages v ON v.id=l.village_id WHERE v.slug='dale'").get();
+  assert.equal(copy.status, 'pending');
+  assert.ok(!copy.contact_email && copy.organisation_key);
+  assert.equal(db.prepare('SELECT user_id FROM listing_owners WHERE listing_id=?').get(copy.id).user_id, copy.owner_user_id);
+  db.exec("UPDATE listings SET title='Updated' WHERE id=1");
+  assert.match(await share(actor, { ...dale, refresh: copy.id, confirm: 'yes' }), /ok=/);
+  assert.equal(db.prepare('SELECT title FROM listings WHERE id=?').get(copy.id).title, 'Updated');
+  assert.match(await share(actor, { destination: 'wood' }), /ok=/);
+  assert.equal(db.prepare("SELECT l.status FROM listings l JOIN villages v ON l.village_id=v.id WHERE v.slug='wood'").get().status,'published');
+  const linked = await listingPage(env, actor, new URLSearchParams({ listings: village.slug, share: 1 }));
+  assert.match(await linked.text(), /Update in Dale/);
 } finally {
   console.error = log;
   globalThis.fetch = original;

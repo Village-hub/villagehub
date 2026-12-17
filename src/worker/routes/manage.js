@@ -326,6 +326,7 @@ function renderMyListingsCard(listings, env) {
         <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}">${l.archived_at ? 'Restore listing' : 'Edit or archive'} #${l.id}</a>
         ${l.status === 'published' && !l.archived_at ? `<nav class="manage-nav" aria-label="Manage ${escapeHtml(l.title)}">
           <a href="${home}/listings/${l.id}">View listing</a>
+          <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;share=${l.id}">Manage other villages</a>
           <a href="${home}/post?listing_id=${l.id}">Post an update</a>
           <a href="${home}/post?manage=1&amp;listing_id=${l.id}">My posts</a>
           <a href="${home}/events/manage?listing_id=${l.id}#add-event">Add event</a>
