@@ -53,7 +53,7 @@ UAT includes CI reporting, private diagnostics, beta guidance, feed privacy, gat
 ### Support and beta checks
 
 - [ ] **Domain contact.** Inbound delivery to `contact@villagehub.uk` and a threaded Brevo reply passed. Routine replies use Proton. Check a second alias and confirm the new footer and privacy notice after promotion.
-- [ ] **Ownership and notifications.** Improve invitations, handover and claim decisions. Notify the right owners of submissions, approvals and claims. Test duplicate delivery, failure handling and contact privacy.
+- [ ] **Ownership and notifications.** Reviewed claim decisions send one production email attempt to the selected claimant after a successful decision. A failed delivery leaves the decision intact and warns the reviewer. UAT uses no real mail. Remaining work includes invitations, handover, owner alerts for new submissions and claims, listing approvals and handling other requests closed by assignment.
 - [ ] **Documentation audit.** Review every tracked guide, including README, project plan, CONTRIBUTING, community files, examples, deployment, preproduction and exit plans. Reconcile commands, permissions, branch rules and automation with current code. Have a new contributor follow the instructions from a clean checkout and check links.
 - [ ] **Beta rehearsal.** Check SEO and social previews, accessibility, performance, security, feed author email exposure, privacy and ICO decisions. Restore a backup in scratch storage. Verify real sign-in, logout across hosts, moderation and recovery. Record risks and who handles feedback.
 
