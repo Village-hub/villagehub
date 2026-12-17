@@ -7,6 +7,7 @@ const files = readdirSync('scripts').filter(name => /^smoke-[a-z0-9-]+\.mjs$/.te
 if (!files.length) throw Error('No smoke suites discovered');
 const rows = [];
 standalone.add('docs');
+standalone.add('backup');
 for (const file of files) {
   const suite = file.slice(6, -4);
   let result = 'SKIP (local setup failed)';

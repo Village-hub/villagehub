@@ -138,7 +138,8 @@ npm run db:export:remote   # → exports/remote-dump.sql (schema + data, plain S
 - The command above is UAT only. For production create the ignored `exports/` directory and run `node scripts/production.mjs backup` with the production environment below. It writes a timestamped production dump.
 - `exports/` is gitignored, so dumps never enter the repo. Copy them off-machine once real user emails exist (UAT testing onward); they are personal-data backups under UK GDPR like everything else in D1.
 - Also take a dump immediately **before** each uat → main release merge: it's the rollback reference for "what production looked like before this release".
-- Restore rehearsal (never against live data without a plan): replay a dump into a scratch database with `npx wrangler d1 execute <scratch-db> --remote --file=exports/remote-dump.sql`. The dump being plain SQL is itself an EXIT_PLAN portability check — do it once per release cycle so the path stays proven.
+- Verify each trusted export locally with `node scripts/verify-backup.mjs exports/production-<timestamp>.sql` using the actual file name and current Node 24. The check restores into memory, checks SQLite integrity, foreign keys, core tables, Tideswell and listing ownership, then prints a SHA-256 digest. It does not establish freshness or prove that every row was exported. Check the source account, database and export time separately.
+- Keep the file and digest private. Store an encrypted copy off the development machine, then verify that copy against the original digest. Never attach a dump to a PR or Actions run. UAT exports reuse the same filename, so preserve a dated copy before the next export. Neither CI nor the production deployment job transfers backups.
 
 ## UAT sign-off criteria (before merging uat → main)
 
