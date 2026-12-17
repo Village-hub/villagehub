@@ -14,8 +14,10 @@
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
 import { registryAction } from './registry.js';
 import { listingAction } from './listings.js';
+import { decideListing } from '../lib/db.js';
+import { notifyListingDecision, notifyClosedClaims } from '../lib/review-mail.js';
 import { parseVillageContent } from '../lib/village-content.js';
-import { getFirst, getAll, run, batch, assignFirstOwner, eraseClaimData, registryVillage, saveVillageSettings, saveVillageContent } from '../lib/db.js';
+import { getFirst, getAll, run, batch, changeListingOwners, assignFirstOwner, eraseClaimData, registryVillage, saveVillageSettings, saveVillageContent } from '../lib/db.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
 import { EMAIL_RE, SLUG_RE, isVillageSlug, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { GOVERNANCE_ACTIONS as GA, governanceEvent, recordGovernanceEvent } from '../lib/governance.js';
@@ -266,8 +268,10 @@ export async function handleAdminAction(request, env) {
       return fail(`That listing already has an owner (${ownerRow?.email ?? 'unknown'}).`);
     }
     const user = await getFirst(env, 'SELECT id FROM users WHERE email = ?', [email]);
-    if (!user || !await assignFirstOwner(env, listing, { overrideId: user.id })) return fail('Listing unavailable.');
+    const assignment = user && await assignFirstOwner(env, listing, { overrideId: user.id });
+    if (!assignment) return fail('Listing unavailable.');
     await recordGovernanceEvent(env, email, GA.listingClaimed, { targetType: 'listing', targetId: id, villageSlug: slug });
+    await notifyClosedClaims(env, id, assignment);
     return redirect('/manage?ok=' + encodeURIComponent(`Claim recorded for listing #${id} in ${slug} — you are now its listed owner.`));
   }
 
@@ -302,29 +306,25 @@ export async function handleAdminAction(request, env) {
     if (!targetRow) return fail(`${target} has not signed in yet — v1 can only grant roles to people with an account.`);
 
     if (!listing.owner_user_id && (action === 'add' || action === 'transfer')) {
-      if (!await assignFirstOwner(env, listing, { overrideId: targetRow.id })) return fail('Listing unavailable.');
+      const assignment = await assignFirstOwner(env, listing, { overrideId: targetRow.id });
+      if (!assignment) return fail('Listing unavailable.');
       await recordGovernanceEvent(env, email, GA.listingClaimed, { targetType: 'listing', targetId: id, villageSlug: slug });
+      await notifyClosedClaims(env, id, assignment);
       return redirect('/manage?ok=' + encodeURIComponent('Listing owner appointed.'));
     }
 
     if (action === 'add') {
-      await run(env, `INSERT OR IGNORE INTO listing_owners (listing_id, user_id) VALUES (?, ?)`, [id, targetRow.id]);
+      if (!await changeListingOwners(env, listing, email, targetRow.id, action)) {
+        return fail('Already an owner or the listing has changed.');
+      }
       return redirect('/manage?ok=' + encodeURIComponent(`${target} is now an owner of listing #${id} in ${slug}.`));
     }
 
     if (action === 'remove') {
       const membership = await getFirst(env, `SELECT 1 AS ok FROM listing_owners WHERE listing_id = ? AND user_id = ?`, [id, targetRow.id]);
       if (!membership) return fail(`${target} is not currently an owner of that listing.`);
-      // Last-owner guard (mirrors "Cannot remove the last Site Owner"): succession happens by
-      // adding a replacement first, then removing the old owner — ownership never empties.
-      const remaining = await getFirst(env, `SELECT COUNT(*) AS n FROM listing_owners WHERE listing_id = ?`, [id]);
-      if (Number(remaining?.n ?? 0) <= 1) return fail('Cannot remove the last owner of that listing — add a replacement first.');
-      await run(env, `DELETE FROM listing_owners WHERE listing_id = ? AND user_id = ?`, [id, targetRow.id]);
-      // Invariant: if the removed user was the primary pointer, re-point it at the earliest-added remaining owner.
-      const after = await getFirst(env, `SELECT owner_user_id FROM listings WHERE id = ?`, [id]);
-      if (Number(after?.owner_user_id ?? -1) === Number(targetRow.id)) {
-        const next = await getFirst(env, `SELECT user_id FROM listing_owners WHERE listing_id = ? ORDER BY added_at ASC, user_id ASC LIMIT 1`, [id]);
-        await run(env, `UPDATE listings SET owner_user_id = ?, updated_at = datetime('now') WHERE id = ?`, [next?.user_id ?? null, id]);
+      if (!await changeListingOwners(env, listing, email, targetRow.id, action)) {
+        return fail('Cannot remove the last owner of that listing or change a stale listing. Refresh and check the owners.');
       }
       return redirect('/manage?ok=' + encodeURIComponent(`${target} is no longer an owner of listing #${id} in ${slug}.`));
     }
@@ -336,11 +336,8 @@ export async function handleAdminAction(request, env) {
     if (!selfServeTransfer && !callerIsGovernance) {
       return fail('Only the current primary owner of that listing (or its Village Owner / a Site Owner) can transfer ownership.');
     }
-    await run(env, `INSERT OR IGNORE INTO listing_owners (listing_id, user_id) VALUES (?, ?)`, [id, targetRow.id]);
-    const oldPrimary = Number(listing.owner_user_id ?? -1);
-    await run(env, `UPDATE listings SET owner_user_id = ?, updated_at = datetime('now') WHERE id = ?`, [targetRow.id, id]);
-    if (oldPrimary > 0 && oldPrimary !== Number(targetRow.id)) {
-      await run(env, `DELETE FROM listing_owners WHERE listing_id = ? AND user_id = ?`, [id, oldPrimary]);
+    if (!await changeListingOwners(env, listing, email, targetRow.id, action)) {
+      return fail('Choose a different primary owner or refresh the listing before transferring.');
     }
     return redirect('/manage?ok=' + encodeURIComponent(`Primary ownership of listing #${id} in ${slug} transferred to ${target}.`));
   }
@@ -362,23 +359,15 @@ export async function handleAdminAction(request, env) {
     if (listing.archived_at) return fail('Restore the listing before reviewing it.');
     if (listing.status !== 'pending') return fail(`That listing has already been reviewed (${listing.status}).`);
 
-    if (action === 'reject') {
-      await run(env, `UPDATE listings SET status = 'rejected', updated_at = datetime('now') WHERE id = ?`, [id]);
-      // Governance audit trail (migration 0009).
-      await recordGovernanceEvent(env, email, GA.listingRejected, { targetType: 'listing', targetId: String(id), villageSlug: slug });
-      return redirect('/manage?ok=' + encodeURIComponent(`Rejected listing #${id} in ${slug}.`));
-    }
-    // approve: publish. In an approve_featured_only village, approval also features the listing
-    // (Decision Log 2026-12-09) — featured ordering pays off once pinning lands.
-    const feature = village.moderation_level === 'approve_featured_only' ? 1 : 0;
-    await run(
-      env,
-      `UPDATE listings SET status = 'published', featured = ?, updated_at = datetime('now') WHERE id = ?`,
-      [feature, id],
-    );
-    // Governance audit trail (migration 0009).
-    await recordGovernanceEvent(env, email, GA.listingApproved, { targetType: 'listing', targetId: String(id), villageSlug: slug });
-    return redirect('/manage?ok=' + encodeURIComponent(`Approved listing #${id} in ${slug}${feature ? ' (featured)' : ''}.`));
+    const approved = action === 'approve';
+    const feature = approved && village.moderation_level === 'approve_featured_only';
+    const change = await decideListing(env, village.id, id, approved, feature);
+    if (!change.meta.changes) return fail('That listing has already changed.');
+    await recordGovernanceEvent(env, email, approved ? GA.listingApproved : GA.listingRejected,
+      { targetType: 'listing', targetId: String(id), villageSlug: slug });
+    const sent = await notifyListingDecision(env, village, id, approved);
+    const message = `${approved ? 'Approved' : 'Rejected'} listing #${id} in ${slug}${feature ? ' (featured)' : ''}.`;
+    return redirect('/manage?ok=' + encodeURIComponent(sent ? message : message + ' Some notifications could not be confirmed.'));
   }
 
   // POST /api/manage/villages/:slug/settings — Village Owner moderation-level setting.
@@ -516,7 +505,7 @@ export async function handleAdminAction(request, env) {
     // village.js's "Posted!"/"Thank you!" pages. The cleared-cookie header still rides along.
     const body = `
       <h1>Account deleted</h1>
-      <div class="banner ok">Your account has been permanently erased — your identity, memberships and listing ownership are gone. Content you created stays visible under your email as an attribution record.</div>
+      <div class="banner ok">Your account has been permanently erased — your identity, memberships and listing ownership are gone. Published content remains public. Internal attribution and moderation records can retain your email.</div>
       <p><a href="/">← Back to the start page</a></p>`;
     return new Response(layout({ title: 'Account deleted', body }), {
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Set-Cookie': clearedSessionCookie(SESSION_COOKIE, secure, domain) },

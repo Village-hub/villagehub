@@ -105,6 +105,6 @@ ${extraHead}
 export function contactLink(env) {
   const configured = String(env.CONTACT_EMAIL || "").trim();
   const email = /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(configured)
-    ? configured : "villagehub@proton.me";
+    ? configured : "contact@villagehub.uk";
   return `<a href="mailto:${email}">${email}</a>`;
 }

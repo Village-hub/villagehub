@@ -11,6 +11,8 @@ Thanks for helping build a free, community-owned platform for villages. 🏡
 
 ## How to pick work
 
+After v0.10.0, use the [beta guide](docs/BETA.md) to turn feedback into reproducible issues for v0.11.0 and later 0.x releases. Keep personal details out of the public tracker.
+
 Start with the [release checklist](docs/ROADMAP.md) and [phase backlog](docs/PHASES.md).
 
 1. Browse the phases and find something that interests you.

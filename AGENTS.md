@@ -17,15 +17,15 @@
 
 ## Handover · 16 December 2026
 
-- Village Hub is an AGPL community directory. Tideswell is the first village. Prioritise a safe public launch before expanding Phase 8.
-- Production is v0.8.0 (#61, schema 0012). UAT at b4e627b includes #63-71 and schema 0013. Apply 0014 before deploying the #72 welcome editor. Keep `uat` permanent and protected against deletion, including after promotion. Reserve `v1.0.0` for public launch.
+- Village Hub is an AGPL community directory. After v0.10.0, follow `docs/BETA.md` for Tideswell testing with friends and real business listings. Continue 0.x development during beta from v0.11.0. Defer v1.0.0 until after beta and explicit launch approval.
+- Production v0.9.0 (#75, main db24d15) was promoted from c170426. UAT includes #92 at e5ae4dc. The v0.10.0 candidate and production both use schema 0014. The image experiment remains local only. Keep `uat` permanent and protected against deletion, including after promotion. Reserve `v1.0.0` for public launch.
 - Read the dashboard in `project.md`, relevant phase in `docs/PHASES.md` and latest decisions in `docs/DECISIONS.md`, Tracks B/C in `docs/PREPROD_PLAN.md` and the matching section of `docs/DEPLOYMENT.md`. Some checkboxes, migration numbers and suite counts predate #41. Check current code, tags, migrations and CI before planning. Update the dashboard when completing a phase item.
 - Already implemented through migration `0010` are directory search, village pages, listings and moderation, onboarding, roles, account deletion, group pages, posts, events, RSS/ICS, abuse controls, governance audit, privacy and discovery routes. Facebook settings and host validation already shipped.
 
 ## Next steps for Tideswell
 
 1. **Prepare real content and ownership.** Keep `seed.sql` for local and isolated UAT fixtures. The production baseline in `seed-production.sql` uses `approve_all` and adds no sample content or owner. Review existing roles and settings separately. Visits grant no roles. A Site Owner can assign a signed-in account from the vacancies section of `/manage`. Confirm the intended owner before opening access.
-2. **Confirm launch prerequisites.** Check the production account, D1 binding, apex and wildcard routing, verified Brevo sender and DNS, ICO fee decision, monitoring and backup arrangements. The public enquiry address is `villagehub@proton.me`. Verify the inbox and confirm controller details, lawful basis, retention and provider arrangements before launch.
+2. **Confirm launch prerequisites.** Check the production account, D1 binding, apex and wildcard routing, verified Brevo sender and DNS, ICO fee decision, monitoring and backup arrangements. The public enquiry address is `contact@villagehub.uk`. Verify the inbox and confirm controller details, lawful basis, retention and provider arrangements before launch.
 3. **Rehearse the release.** Verify the exact commit on UAT and applied migrations. `workers.dev` covers path routes only. Exercise village hosts locally and verify real email, shared sign-in/logout across hosts, content, moderation, feeds, sitemap, robots, 404 and rate limits on the configured domain. `/api/health` reports Worker version only. Check a DB-backed page too.
 4. **After launch**, revisit image uploads (client resize, server validation, storage adapter). Remaining Phase 8 work includes recurring meetings and badges. Include privacy and permission tests as each lands. Keep cross-village normalisation deferred until duplication warrants it.
 
@@ -38,7 +38,7 @@
 - Under `src/worker/`, pair `routes/manage.js` (forms) with `routes/admin.js` (POST and redirect). Check permissions server-side via `lib/roles.js` and scope writes by village. Editors manage content. Village or Site Owners govern claims. Keep `lib/governance.js` audit events consistent with mutations.
 - Maintain `listings.owner_user_id` as a member of `listing_owners` or NULL only for an empty set. Preserve last-owner guards and explicit atomic account erasure. Keep magic-link GET preview and POST consumption separate, and validate signed sessions against the live user ID.
 - Use `lib/validate.js` for HTTP(S) and Facebook URLs at write and render time. Reuse the shared email and village slug checks there. Keep hostname and cookie rules in `lib/village.js`, UTC storage and Europe/London display in `lib/dates.js`. Keep both ICS outputs within 75 UTF-8 bytes per line.
-- Use bound parameters through `lib/db.js`. Existing routes also contain SQL strings. Keep new SQL in the adapter. Use additive, numbered SQLite migrations (`0014` reserved for village content, check the latest files before numbering). `schema.sql` is a summary. Follow `EXIT_PLAN.md` for portability, including `lib/mail.js`, and record any Cloudflare lock-in there and in the Decision Log.
+- Use bound parameters through `lib/db.js`. Existing routes also contain SQL strings. Keep new SQL in the adapter. Use additive, numbered SQLite migrations (check the latest files before numbering, 0014 added village content). `schema.sql` is a summary. Follow `EXIT_PLAN.md` for portability, including `lib/mail.js`, and record any Cloudflare lock-in there and in the Decision Log.
 
 ## Local verification
 

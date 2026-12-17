@@ -1,4 +1,7 @@
 import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
+import { sendMail } from '../lib/mail.js';
+import { notifyReviewers, notifyClosedClaims } from '../lib/review-mail.js';
+import { invitation } from '../lib/invitations.js';
 import * as db from '../lib/db.js';
 import { escapeHtml as esc, layout } from '../lib/html.js';
 import { EMAIL_RE, isHttpUrl } from '../lib/validate.js';
@@ -78,6 +81,7 @@ async function overview(env, village) {
     ${rows.map(l => `<div class="listing-row">
       <h3><a href="${panel(village.slug)}&amp;edit=${l.id}">${esc(l.title)}</a></h3>
       <span class="muted">${l.kind === 'group' ? 'Group' : 'Business'} · ${l.archived_at ? 'Archived' : esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</span>
+      ${invitation(env, l, true)}
     </div>`).join('') || '<p>No listings yet.</p>'}</section>`);
 }
 
@@ -179,24 +183,48 @@ export async function listingAction(env, email, form, slug, id, action) {
     if (action === 'request-claim') {
       if (env.DISPLAY_MAGIC_LINKS || l.contact_email !== email) {
         const queued = await db.queueListingClaim(env, l, email);
+        if (queued.meta.changes) await notifyReviewers(env, village, 'claim');
         return queued.meta.changes ? ok('Claim sent for review.') : fail('Already requested or no longer available.');
       }
-      if (!await db.assignFirstOwner(env, l, { email })) return stale();
+      const assignment = await db.assignFirstOwner(env, l, { email });
+      if (!assignment) return stale();
       await audit(GA.listingClaimed, id);
+      await notifyClosedClaims(env, id, assignment);
       return ok('You now own this listing.');
     }
     if (!moderator) return fail('Only a village or site owner can review claims.');
     const claimId = Number(form.get('claim_id'));
     const decision = form.get('decision');
-    if (!Number.isSafeInteger(claimId) || claimId < 1) return stale();
+    if (!Number.isSafeInteger(claimId) || claimId < 1 || !['approve', 'reject'].includes(decision)) return stale();
+    const claimant = await db.claimRecipient(env, id, claimId);
+    if (!claimant) return stale();
+    let closureConfirmed = true;
     if (decision === 'reject') {
       if (!(await db.declineListingClaim(env, l, claimId)).meta.changes) return stale();
       await audit(GA.claimDeclined, id, 'Request ' + claimId);
-      return ok('Claim declined.');
+    } else {
+      const assignment = await db.assignFirstOwner(env, l, { claimId });
+      if (!assignment) return stale();
+      await audit(GA.claimApproved, id, 'Request ' + claimId);
+      closureConfirmed = await notifyClosedClaims(env, id, assignment);
     }
-    if (decision !== 'approve' || !await db.assignFirstOwner(env, l, { claimId })) return stale();
-    await audit(GA.claimApproved, id, 'Request ' + claimId);
-    return ok('Claim approved. Other requests for this listing have been closed.');
+    const outcome = decision === 'approve' ? 'approved' : 'declined';
+    const message = decision === 'approve'
+      ? 'Claim approved. Other requests for this listing have been closed.' : 'Claim declined.';
+    // Only the successful mutation sends. Delivery failure must never undo a decision.
+    if (env.DEPLOYMENT_ENV === 'production' && env.DISPLAY_MAGIC_LINKS === undefined) {
+      try {
+        await sendMail(env, {
+          to: claimant.email,
+          subject: 'Village Hub listing claim ' + outcome,
+          text: `Your claim for listing #${id} was ${outcome}.\n\nView the listing at https://${slug}.villagehub.uk/listings/${id}\n\nQuestions? Email contact@villagehub.uk.`,
+        });
+      } catch {
+        console.error('mail_delivery_failed');
+        return ok(message + ' The notification could not be confirmed.');
+      }
+    }
+    return ok(closureConfirmed ? message : message + ' Some notifications could not be confirmed.');
   }
 
   if (!moderator && !await isListingOwner(env, email, id)) return fail('Listing unavailable.');
@@ -213,6 +241,7 @@ export async function listingAction(env, email, form, slug, id, action) {
   if (!(await db.updateListing(env, l, data, moderator)).meta.changes) return fail('The listing has changed.');
   await audit(GA.listingEdited, id);
   const visible = l.status === 'published' && (moderator || village.moderation_level === 'auto');
+  if (!visible && !moderator) await notifyReviewers(env, village, 'listing');
   return ok(visible ? 'Listing updated.' : moderator
     ? 'Changes saved. The listing is still ' + l.status + '.'
     : 'Listing sent for review.');

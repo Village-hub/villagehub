@@ -11,6 +11,7 @@ import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } f
 import { getFirst, getAll, villagesWithoutOwners, registryRows, listingQueues, myPendingClaims } from '../lib/db.js';
 import { isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { villageContentForm } from '../lib/village-content.js';
+import { invitation } from '../lib/invitations.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { loginQuery } from './auth.js';
 import { registry } from './registry.js';
@@ -25,7 +26,7 @@ export async function handleManage(request, env) {
   try {
     email = await verifySession(env, cookies[SESSION_COOKIE]);
   } catch (err) {
-    console.error('[manage] session verification failed:', err.message);
+    console.error('session_verification_failed:manage');
   }
   if (!email) return renderLogin(url, env);
   if (url.searchParams.has('listings') || url.searchParams.has('claim')) return listingPage(env, email, url.searchParams);
@@ -221,7 +222,7 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
   const ownerCards = owned
     .map((v) => renderOwnerCard(v, pendingListings.filter((p) => p.village_slug === v.slug), recentPosts.filter((p) => p.village_slug === v.slug), groupPages.filter((g) => g.village_slug === v.slug)))
     .join('');
-  const listingCards = myListings.length ? renderMyListingsCard(myListings) : '';
+  const listingCards = myListings.length ? renderMyListingsCard(myListings, env) : '';
   const dangerCard = renderDangerZone(email);
   const body = `
     <h1>Manage</h1>
@@ -254,7 +255,7 @@ function renderDangerZone(email) {
   return `
     <div class="card" style="border:1px solid #8f3a2e">
       <h2 style="margin-top:0;color:#8f3a2e">Danger zone</h2>
-      <p class="muted">Deleting your account removes your sign-in identity, village memberships and listing ownership. It cannot be undone — content you created (feed posts, events, listings) stays visible under your email as an attribution record.</p>
+      <p class="muted">Deleting your account permanently removes your sign-in identity, village memberships and listing ownership. Published content remains public. Internal attribution and moderation records can retain your email.</p>
       <form method="get" action="/manage"><input type="hidden" name="confirm-delete" value="1"><button type="submit" class="reject">Delete my account…</button></form>
     </div>`;
 }
@@ -266,7 +267,7 @@ function renderConfirmDelete(email, notice) {
     ${notice && !notice.ok ? `<div class="banner err">${escapeHtml(notice.msg)}</div>` : ''}
     <div class="card">
       <p>This will permanently erase your account: your sign-in identity, village memberships and listing ownership. It cannot be undone.</p>
-      <p class="muted">Content you created (feed posts, events, listings) stays visible under your email as an attribution record — deletion removes <em>you</em>, not the village's history.</p>
+      <p class="muted">Published content remains public, including any contact details in the text. Internal attribution and moderation records can retain your email.</p>
       <form method="post" action="/api/manage/account/delete">
         <label for="confirm-email">Type your email address to confirm</label>
         <input id="confirm-email" name="confirm_email" type="email" required autocomplete="off" placeholder="${escapeHtml(email)}">
@@ -283,13 +284,14 @@ function renderConfirmDelete(email, notice) {
  * remove them, or transfer primary ownership when organisers change over time. v1 rule: targets
  * must already have signed in once (same as village role grants).
  */
-function renderMyListingsCard(listings) {
+function renderMyListingsCard(listings, env) {
   const items = listings
     .map((l) => {
       const owners = l.owner_emails.join(', ');
       return `<li><strong>${escapeHtml(l.title)}</strong> <span class="muted">(${escapeHtml(l.village_slug)} · ${l.archived_at ? 'archived' : escapeHtml(l.status)})</span>
         <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}">${l.archived_at ? 'Restore listing' : 'Edit or archive'}</a>
         <p class="muted" style="margin:.25rem 0">Owners: ${escapeHtml(owners)}${l.is_primary ? ' — you are the primary owner' : ''}</p>
+        ${invitation(env, l, false)}
         <form method="post" action="/api/manage/villages/${encodeURIComponent(l.village_slug)}/listings/owners" style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.25rem 0">
           <input type="hidden" name="listing_id" value="${l.id}">
           <input type="email" name="email" required autocomplete="off" placeholder="person@example.org" aria-label="Email of the person to manage" style="flex:1;min-width:12rem;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px">

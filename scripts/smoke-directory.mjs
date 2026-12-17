@@ -213,9 +213,9 @@ const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)
   const privHtml = await priv.text();
   check('GET /privacy renders a privacy notice', priv.status === 200 && privHtml.includes('Privacy notice') && privHtml.includes('Erase your account yourself'));
 
-  check('privacy notice includes a direct contact and retained records', privHtml.includes('href="mailto:villagehub@proton.me"') && privHtml.includes('no automatic deletion date') && privHtml.includes('IP address'));
+  check('privacy notice includes a direct contact and retained records', privHtml.includes('href="mailto:contact@villagehub.uk"') && privHtml.includes('no automatic deletion date') && privHtml.includes('IP address'));
   const landing = await (await fetch(`${BASE}/`)).text();
-  check('landing page has the same public contact', landing.includes('href="mailto:villagehub@proton.me"'));
+  check('landing page has the same public contact', landing.includes('href="mailto:contact@villagehub.uk"'));
   const sm = await fetch(`${BASE}/sitemap.xml`);
   const smXml = await sm.text();
   check('GET /sitemap.xml is valid XML listing the apex', sm.status === 200 && (sm.headers.get('content-type') || '').includes('xml') && smXml.includes('<urlset') && smXml.includes(`<loc>${BASE}/</loc>`));

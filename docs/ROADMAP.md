@@ -6,12 +6,12 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ## v0.9.0 — Reliable listings and easier browsing
 
-### UAT status
+### Release evidence
 
-- #68-71 merged at `b4e627b` and deployed to Cloudflare UAT with migration `0013` (deployment 673e1d5b-96b1-4e22-b138-d32848846586). Health and the database-backed homepage passed. Production remains on v0.8.0.
+- [v0.9.0](https://github.com/Village-hub/villagehub/releases/tag/v0.9.0) shipped through #75. [CI passed](https://github.com/Village-hub/villagehub/actions/runs/49888168812) on signed-off UAT `c170426`. Main `db24d15` has the same tree. Production backup restored to scratch SQLite before migrations 0013 and 0014. Both hosts reported 0.9.0. Search, public listings, events, sign-in page and privacy returned HTTP 200.
 - #68 local browser check with #72 at 360 and 1280 pixels used 36 extra listings, cleared filters, keyboard search and a signed-out business profile. #69 passed owner settings and profile checks. #70 validated local documentation links and test commands. #71 passed roles, organisations, onboarding and account deletion.
 - #72 adds optional village content and requires migration `0014`. Local fresh setup, upgrade, restore and public content checks passed. #73 is a local image experiment with no public upload endpoint.
-- Before sign-off, deploy the reviewed combined candidate, verify version and database reads, and exercise owner edits, mobile management and sign-in on village hosts. Record the exact tested commit. Keep unverified items open.
+- Keep unverified checks open. Live email delivery, cross-host session and logout were not repeated during this deployment.
 
 ### Fix the Tideswell reports first
 
@@ -37,18 +37,36 @@ Merged into UAT at `29b633b`: #64 community files, #65 listing feedback and opti
 - [x] **Shorten the entry points.** Keep setup and first steps in the README. Replace duplicated role and smoke-test prose with links to a single role table and testing guide. Keep the project dashboard brief, move the Decision Log to a separate file and repair inbound links.
 - [ ] **Community files.** Add SECURITY.md with a working private reporting route, a code of conduct with a reporting contact, bug and feature issue templates, and a PR template covering tests, privacy, migrations and documentation. Check the forms from a contributor’s perspective.
 
-## v0.10.0 — Operations and launch readiness
+## v0.10.0 — Operations and beta readiness
+
+Use the [Tideswell beta guide](BETA.md) after v0.10.0 ships. This release prepares for feedback. The formal launch remains deferred.
 
 ### Deployment and diagnostics
+
+UAT includes CI reporting, private diagnostics, beta guidance, feed privacy, gated UAT delivery, monitoring configuration and contact settings (#76–82). Verify deployed behaviour separately before marking operational items complete.
 
 - [ ] **Report all test failures before deployment automation.** Remove the first-failure break in the CI smoke loop. Continue independent cases within suites, preserve sequential fixture isolation and identify dependent checks skipped after setup failures. Summarise every failure and exit unsuccessfully if any failed. Demonstrate two failures and a later passing test. Redact tokens and personal data from diagnostics.
 - [ ] **Cloudflare observability.** Enable and verify Worker logs and metrics separately in UAT and production. Track errors, latency, database and mail failures. Test alert delivery and document triage, retention and cost limits. Exclude magic links, cookies, personal addresses and request bodies.
 - [ ] **GitHub to UAT.** Run tests on PRs targeting the permanent `uat` branch. After merge, automatically deploy the tested revision to the UAT Worker and check health and a database-backed page. Keep deployment secrets away from untrusted PR code.
 - [ ] **GitHub to production.** Test promotion PRs into `main`. After UAT sign-off, merge and explicit production approval, automatically deploy the approved main commit using protected production credentials. Verify account, D1, backup, migrations, both hosts and public listings. Record the revision, tag and release notes. Rehearse rollback and prove failed checks block deployment.
 
-### Support and launch checks
+### Support and beta checks
 
-- [ ] **Domain contact.** The domain exists. Choose a monitored `@villagehub.uk` mailbox or forwarding address and verify inbound delivery and replies before replacing `villagehub@proton.me` in contact settings, fallbacks, privacy notice, footer, tests and docs. Keep the transactional sender separate.
-- [ ] **Ownership and notifications.** Improve invitations, handover and claim decisions. Notify the right owners of submissions, approvals and claims. Test duplicate delivery, failure handling and contact privacy.
+- [ ] **Domain contact.** Inbound delivery to `contact@villagehub.uk` and a threaded Brevo reply passed. Routine replies use Proton. Check a second alias and confirm the new footer and privacy notice after promotion.
+- [ ] **Ownership and notifications.** Production sends review alerts to village owners, falling back to site owners for vacancies. The first pending listing or claim in each UTC hour triggers a separate alert for that queue. Later requests remain in Manage without another reminder that hour. Listing owners and selected claimants receive decisions individually. Delivery failures leave decisions intact. UAT sends no mail. When ownership is assigned, other pending claimants receive separate closure notices without owner details. Test invitations, transfer and competing claims on isolated fixtures before sign-off.
 - [ ] **Documentation audit.** Review every tracked guide, including README, project plan, CONTRIBUTING, community files, examples, deployment, preproduction and exit plans. Reconcile commands, permissions, branch rules and automation with current code. Have a new contributor follow the instructions from a clean checkout and check links.
-- [ ] **Launch rehearsal.** Check SEO and social previews, accessibility, performance, security, feed author email exposure, privacy and ICO decisions. Restore a backup in scratch storage. Verify real sign-in, logout across hosts, moderation and recovery. Record remaining risks and operator ownership before v1.0.0 sign-off.
+- [ ] **Beta rehearsal.** Check SEO and social previews, accessibility, performance, security, feed author email exposure, privacy and ICO decisions. Restore a backup in scratch storage. Verify real sign-in, logout across hosts, moderation and recovery. Record risks and who handles feedback.
+
+## After v0.10.0 — Tideswell beta
+
+- [ ] Add accurate, unclaimed local business listings and verify their public pages on mobile and desktop.
+- [ ] Invite friends to try discovery, sign-in and suggestions. Collect feedback privately and record anonymised issues.
+
+## v0.11.0 and later 0.x releases — Active beta
+
+- [ ] Prioritise feedback, ship improvements through UAT and ask participants to retest. Repeat as needed.
+- [ ] Review outstanding issues, listing accuracy, support and recovery with the maintainer.
+
+## v1.0.0 — Deferred until after beta
+
+- [ ] Record the beta outcome and resolve launch blockers. Obtain separate launch approval before tagging v1.0.0 or making a public announcement.

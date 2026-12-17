@@ -30,6 +30,7 @@ const env = {
       return { bind: (...args) => ({
         first: () => statement.get(...args),
         all: () => ({ results: statement.all(...args) }),
+        run: () => ({ meta: statement.run(...args) }),
       }) };
     },
   },
@@ -46,10 +47,33 @@ for (const [host, path, status] of [
   assert.equal(response.status, status, url);
   const body = await response.text();
   assert.ok(!body.includes('[demo]'), url);
+  if (!host && path === '/') assert.ok(body.includes('href="mailto:contact@villagehub.uk"'));
   if (host === 'missing.') assert.ok(body.includes('href="https://villagehub.uk/"'));
   if (path === '/sitemap.xml') assert.ok(body.includes('https://tideswell.villagehub.uk'));
 }
 assert.equal(count('village_members'), 0);
+
+// No network calls. Exercise remote display mode and a failed provider configuration.
+const logs = [];
+const { log, error } = console;
+try {
+  console.log = console.error = (...args) => logs.push(args.join(' '));
+  const login = (email, settings) => worker.fetch(new Request('https://test.workers.dev/api/auth/request-link', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }),
+  }), { DB: env.DB, ...settings });
+  const display = await login('display@example.org', { DISPLAY_MAGIC_LINKS: '1' });
+  assert.equal(display.status, 200);
+  assert.ok((await display.json()).magicLink);
+  assert.equal((await login('missing@example.org', {})).status, 502);
+  const failure = await worker.fetch(new Request('https://villagehub.uk/?q=private'), {
+    ...env, DB: { prepare() { throw Error('D1_ERROR: private@example.org'); } },
+  });
+  assert.equal(failure.status, 500);
+} finally {
+  console.log = log;
+  console.error = error;
+}
+assert.ok(JSON.stringify(logs) === JSON.stringify(['mail_delivery_failed', 'database_error']), 'Unexpected diagnostic output');
 
 db.exec("UPDATE villages SET moderation_level = 'approve_featured_only'");
 db.exec("UPDATE categories SET name = 'Local clubs' WHERE slug = 'clubs'");

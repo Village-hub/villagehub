@@ -1,5 +1,7 @@
 # Production Readiness Plan — first release
 
+This document records the original rollout plan. The domain and production site are live. Follow the [current roadmap](ROADMAP.md) and [beta guide](BETA.md) for release timing.
+
 Formed 2026-12-13 on branch `docs/preprod-plan`. Anchor: the maintainer expects a new Cloudflare account + the `villagehub.uk` domain around mid-to-late December → production release target shortly after. Everything below is sequenced so **nothing in Tracks A/B depends on the domain**; only Track C's release-day steps do.
 
 Companion docs: [DEPLOYMENT.md](./DEPLOYMENT.md) (runbook), [backlog](PHASES.md), [Decision Log](DECISIONS.md), EXIT_PLAN.md (portability rules).
@@ -46,18 +48,18 @@ Phase 8 growth set (organisations/claims/hours/badges), image upload → R2 (pla
 1. **Domain:** buy `villagehub.uk` via Cloudflare Registrar (~£10/yr); the zone joins the CF account automatically. Immediately after: verify the sender in Brevo (SPF/DKIM from the dashboard) and add a DMARC record (start `p=quarantine`, monitor, tighten later).
 2. **Production account** is being arranged by the operator. Verify the separate account and database IDs with the release runbook.
 3. **Brevo:** free account now; sender identity — recommend `hello@villagehub.uk`; note the free daily quota (magic links are low-volume by nature).
-4. **Privacy** — verify delivery to `villagehub@proton.me`. Confirm the controller identity, lawful basis, retention periods for audit records and backups, processor agreements and any international transfers. Check the [ICO guidance](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-be-informed/) and fee position before launch. Record decisions and update the notice as needed.
-5. **Versioning** — `v0.5.0` is tagged. UAT received v0.6.0 at `80913be`. The launch hardening candidate is `v0.7.0`. Keep `v1.0.0` for the approved public launch.
+4. **Privacy** — verify delivery to `contact@villagehub.uk`. Confirm the controller identity, lawful basis, retention periods for audit records and backups, processor agreements and any international transfers. Check the [ICO guidance](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-be-informed/) and fee position before launch. Record decisions and update the notice as needed.
+5. **Versioning** — Beta follows v0.10.0. Keep developing through v0.11.0 and later 0.x releases until beta ends and v1.0.0 receives separate approval.
 6. **Monitoring** — configure a free uptime check on `/api/health` and check a D1-backed route independently.
 - [x] **Backups — weekly manual D1 export** *(shipped 2026-12-15, PR #38: `npm run db:export:remote` script + DEPLOYMENT.md "Backups (weekly, manual)" section; cron→R2 export stays a later optional enhancement — verify free-tier Cron Trigger limits when the production account exists)*
 8. **Repo optics for public launch:** README/CONTRIBUTING polish, GitHub social-preview image upload (manual, repo settings), topics/tags, Discussions decision (Decision 7).
 
 ## Track C — Release-day sequence (production week)
 
-Follows DEPLOYMENT.md "Production release" steps 1–6, with two refinements:
+Use the [current release runbook](DEPLOYMENT.md). The initial domain and Worker setup is complete. Start the Tideswell beta after v0.10.0 and continue with v0.11.0 and later 0.x releases before deciding on v1.0.0.
 
 - Keep the UAT binding in git on both branches. Follow `DEPLOYMENT.md` and the dedicated production helper to supply the production account and database separately. No main-only edit is needed.
-- **Verification checklist (post-deploy):** apex landing; `tideswell.villagehub.uk`; magic-link email end-to-end via Brevo; cookie domain-scoping (one sign-in works across subdomains); `/api/health`; branded 404; sitemap fetch; rate limits live (submit-flood probe). Promote the signed-off v1.0.0 candidate by PR, tag the resulting main commit and publish release notes before the separately approved deployment. Announce after live verification and invite first contributing villages (Phase 7 final items).
+- Run rate-limit and destructive fixture tests in isolated local storage. After a separately approved deployment, run the [read-only beta checks](BETA.md), verify real Brevo sign-in and shared logout across both hosts, and check a missing page. Publish release notes for the verified main commit. Reserve the formal launch announcement for v1.0.0.
 - Fresh `SESSION_SECRET` on production (never reuse UAT's); ensure `DISPLAY_MAGIC_LINKS` is **not set**; `SITE_OWNER_EMAILS` set before the first sign-in.
 
 ## Decisions needed from the maintainer

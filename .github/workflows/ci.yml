@@ -1,18 +1,20 @@
 name: CI
 
-# Runs every smoke suite against a local-mode Worker + D1 on each PR into uat.
+# Exercise feature and promotion PRs against local fixtures.
 # Linux runners also sidestep the Windows-specific flakiness seen in batch runs
 # (libuv crash -1073740791, D1 SQLITE_BUSY contention) — docs/PREPROD_PLAN.md Track A PR 1.
 # Suites are auto-discovered (scripts/smoke-*.mjs), so new suites join CI with no workflow edit.
 
 on:
+  push:
+    branches: [uat, main]
   pull_request:
-    branches: [uat]
+    branches: [uat, main]
   workflow_dispatch: # manual run from the Actions tab (e.g. to verify uat HEAD after a merge)
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read
@@ -22,6 +24,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - name: Require same-repository UAT for promotion
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && (github.head_ref != 'uat' || github.event.pull_request.head.repo.full_name != github.repository)
+        run: |
+          echo "::error::Only the permanent uat branch may promote to main."
+          exit 1
+
       - uses: actions/checkout@v7
 
       - name: Set up Node (same major as local dev)
@@ -31,6 +39,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
+        id: install
         run: npm ci
 
       - name: Write local dev secrets (smoke identities only — mirrors .dev.vars)
@@ -46,6 +55,7 @@ jobs:
           npm run db:seed
 
       - name: Start wrangler dev (local mode) and wait for readiness
+        id: server
         run: |
           npx wrangler dev --ip 127.0.0.1 --port 8787 > dev-server.log 2>&1 &
           echo $! > dev-server.pid
@@ -56,29 +66,65 @@ jobs:
           done
           if [ "$ready" != "1" ]; then
             echo "::error::wrangler dev did not become ready within 90s"
-            tail -n 80 dev-server.log || true
             exit 1
           fi
 
       - name: Run smoke suites (sequential — each isolates its own state)
-        run: |
-          status=0
-          for f in scripts/smoke-*.mjs; do
-            echo "::group::$(basename "$f")"
-            if ! node "$f"; then
-              echo "::endgroup::"
-              status=1
-              break
-            fi
-            echo "::endgroup::"
-            sleep 2
-          done
-          exit $status
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        env:
+          SERVER_READY: ${{ steps.server.outcome == 'success' }}
+        run: node scripts/run-smoke.mjs
 
-      - name: Upload dev-server log on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
+  deploy-uat:
+    needs: smoke
+    if: github.event_name == 'push' && github.ref == 'refs/heads/uat' && vars.UAT_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: uat
+    steps:
+      - uses: actions/checkout@v7
         with:
-          name: dev-server-log
-          path: dev-server.log
-          if-no-files-found: ignore
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - name: Reject a superseded revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/uat" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Verify target, migrate, deploy and probe UAT
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.UAT_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.UAT_CLOUDFLARE_API_TOKEN }}
+        run: node scripts/deploy-uat.mjs
+
+  deploy-production:
+    needs: smoke
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true'
+    environment: production
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - name: Verify approved promotion, migrate, deploy and check public pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKED_UP_UAT_SHA: ${{ vars.BACKED_UP_UAT_SHA }}
+          UAT_ACCOUNT_ID: ${{ vars.UAT_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.PRODUCTION_ACCOUNT_ID }}
+          PRODUCTION_DATABASE_ID: ${{ vars.PRODUCTION_DATABASE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PRODUCTION_CLOUDFLARE_API_TOKEN }}
+          PRODUCTION_OBSERVABILITY: ${{ vars.PRODUCTION_OBSERVABILITY }}
+          PRODUCTION_CONTACT_ROLLBACK: ${{ vars.PRODUCTION_CONTACT_ROLLBACK }}
+        run: node scripts/deploy-production.mjs

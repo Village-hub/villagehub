@@ -1,0 +1,38 @@
+# Tideswell beta
+
+Village Hub is already publicly readable. After v0.10.0 ships, invite a small group of friends to try the live site. Invitations identify who we ask for feedback. They do not restrict who can see listings or posts.
+
+## v0.10.0 candidate rehearsal
+
+Record the commit, environment, date, tester and result for each check. Keep backup locations and account details private.
+
+- [ ] Confirm the merged UAT commit passed CI and was deployed to the isolated UAT account. Verify version `0.10.0`, D1 migration `0014` and a Tideswell directory search. No new migration is required from v0.9.0.
+- [ ] On local village hosts, open an invitation while signed out. Check that signing in does not grant ownership. Submit competing claims, approve one and verify the other disappears. Check transfer, removal and the last-owner guard. Test notifications with `node scripts/smoke-claim-notices.mjs` using simulated mail.
+- [ ] Check the homepage, calendar and directory at phone and desktop widths with keyboard navigation. Confirm public posts hide author email addresses. Check the privacy and footer links point to `contact@villagehub.uk`.
+- [ ] Review alerts, backup restoration and rollback with the [release runbook](DEPLOYMENT.md). Record any unresolved issues, including the Brevo branded image certificate. Keep image uploads disabled.
+- [ ] Obtain UAT sign-off before a promotion PR and separate production approval before deploying. After deployment check HTTPS redirects, HSTS, the security contact, email delivery and cross-host sessions. Record the verified main commit and release notes before inviting testers.
+
+## Before inviting friends
+
+Run `node scripts/check-beta.mjs 0.10.0` after promotion. This reads public production pages without credentials. It checks both versions, canonical and social tags, security headers, search, one listing, RSS and the sitemap. A failure returns a nonzero exit code after the other probes finish. Record the time and release alongside the manual checks below. CI uses fake responses only.
+
+- Verify the signed-off v0.10.0 build on [Village Hub](https://villagehub.uk/) and [Tideswell](https://tideswell.villagehub.uk/). Check sign-in, sign-out, privacy, public attribution and the backup and recovery procedure. Confirm who monitors feedback and handles corrections.
+- Use the live site for real businesses. Keep invented listings, destructive tests and simulated identities in isolated UAT. Never share the UAT display-link environment with beta participants.
+- In **Manage → Village administration**, choose Tideswell and **Add an unclaimed business or group**. Use accurate, publicly shareable details. Check category, website, opening hours and claim status while signed out. Keep a listing unclaimed until the business confirms who should manage it.
+
+## Ask friends to try
+
+1. Find Tideswell from the homepage on a phone or computer. Find a café by name and another business by category. Check hours and follow a website link.
+2. Find the next event and a useful local resource. Open a listing and return to the village. Note anything hard to find.
+3. If comfortable, sign in from the village, check where you land and sign out. Suggest a missing real listing only if you have accurate details. Leave it unclaimed unless you represent the business.
+4. Tell us what you tried, what you expected, what happened, your device and browser, and what would make you use the site again.
+
+Use the contact on the [privacy page](https://villagehub.uk/privacy) for private feedback. Contributors can file [public issues](https://github.com/Village-hub/villagehub/issues/new/choose) with anonymised steps. Remove personal data, inbox screenshots and sign-in links. Follow the [security policy](../SECURITY.md) for vulnerabilities.
+
+## During beta
+
+Develop v0.11.0 and subsequent 0.x releases during beta. Record each finding with the affected version, impact, reproducible steps and a retest outcome. Prioritise privacy, access, data loss and incorrect business information. Ask the reporter to retry changes where practical. Keep the [normal release process](DEPLOYMENT.md) for each increment.
+
+## Deciding on v1.0.0
+
+Review feedback with the maintainer after a round of real use. Check that ordinary visitors can find businesses and events, owners can update listings, and moderation and recovery work. Resolve launch blockers, document remaining issues and confirm support, privacy and monitoring responsibilities. Record an explicit decision to end beta before tagging or announcing v1.0.0. Continue with 0.x releases if more testing is needed. There is no fixed launch date.

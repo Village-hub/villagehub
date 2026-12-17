@@ -90,7 +90,7 @@ function d1(sql) {
 }
 
 // --- 2. request-link (JSON) creates a token --------------------------------
-{
+tokenJourney: {
   const email = `smoke-${Date.now()}@example.org`;
   const before = logLen();
   const res = await fetch(`${BASE}/api/auth/request-link`, {
@@ -122,7 +122,8 @@ function d1(sql) {
   check('magic link token found in dev-server.log', Boolean(token));
   if (!token) {
     console.error(`No token captured — is ${LOG} being written? (start wrangler dev with output redirection)`);
-    process.exit(1);
+    console.error('SKIP token journey');
+    break tokenJourney;
   }
 
   // Issue #13 hardening: GET verify renders a confirmation interstitial; the token is
@@ -214,7 +215,7 @@ function d1(sql) {
 }
 
 // --- 7b. D1 hygiene (PREPROD_PLAN PR-3a): migration 0008 index + dead-row purges ----
-{
+hygiene: {
   // Precheck: idx_village_members_user must exist (migration 0008_d1_hygiene.sql applied).
   let hasIndex = false;
   try {
@@ -223,7 +224,8 @@ function d1(sql) {
   check('migration 0008 applied (idx_village_members_user exists)', hasIndex);
   if (!hasIndex) {
     console.error('Run `npm run db:migrate:local` first (migration 0008_d1_hygiene.sql).');
-    process.exit(1);
+    console.error('SKIP database hygiene');
+    break hygiene;
   }
 
   // Seed dead rows directly in D1: an expired + a used magic_link (old created_at so the

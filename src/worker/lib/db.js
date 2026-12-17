@@ -4,6 +4,9 @@
  * changes this module (and the binding config), never business logic.
  */
 
+// Deployment preflight reads Wrangler's migration ledger through the D1 API.
+export const migrationHistorySql = 'SELECT name FROM d1_migrations ORDER BY id';
+
 export function getDb(env) {
   if (!env.DB) {
     throw new Error('D1 binding "DB" is not configured — check wrangler.jsonc');
@@ -18,6 +21,12 @@ export function saveVillageContent(env, villageId, content) {
 export function saveVillageSettings(env, id, level, facebook, instagram) {
   return run(env, `UPDATE villages SET moderation_level = ?, facebook_url = ?,
     instagram_url = COALESCE(?, instagram_url) WHERE id = ?`, [level, facebook, instagram, id]);
+}
+
+// Both public surfaces share the same projection. Attribution stays in moderation queries.
+export function publicPosts(env, villageId, limit) {
+  return getAll(env, `SELECT id, body, featured, created_at FROM posts
+    WHERE village_id = ? ORDER BY featured DESC, created_at DESC, id DESC LIMIT ?`, [villageId, limit]);
 }
 
 export function publicListing(env, villageId, id) {
@@ -138,11 +147,77 @@ export function setListingArchive(env, listing, archive, actor, moderator) {
   ]);
 }
 
+// D1 executes this batch atomically. Recheck both authority and the observed primary
+// inside the transaction, including when a queued request races a previous transfer.
+export async function changeListingOwners(env, listing, actor, targetId, action) {
+  const { id, village_id: villageId, owner_user_id: primary } = listing;
+  if (!primary || !['add', 'remove', 'transfer'].includes(action) ||
+      (action === 'transfer' && primary === targetId)) return false;
+  const scope = `SELECT l.id FROM listings l JOIN villages v ON v.id=l.village_id
+    JOIN users a ON a.email=? JOIN users t ON t.id=?
+    WHERE l.id=? AND v.id=? AND v.status='active' AND l.owner_user_id=?
+      AND (a.is_site_owner=1 OR EXISTS (SELECT 1 FROM village_members m
+        WHERE m.user_id=a.id AND m.village_id=v.id AND m.role='owner')
+        OR EXISTS (SELECT 1 FROM listing_owners o WHERE o.listing_id=l.id
+          AND o.user_id=a.id AND (? <> 'transfer' OR a.id=l.owner_user_id)))`;
+  const params = [actor, targetId, id, villageId, primary, action];
+  const add = { sql: `INSERT OR IGNORE INTO listing_owners (listing_id,user_id)
+    SELECT id, ? FROM (${scope})`, params: [targetId, ...params] };
+  if (action === 'add') return Boolean((await batch(env, [add]))[0].meta.changes);
+
+  const transfer = action === 'transfer';
+  const removed = transfer ? primary : targetId;
+  const remove = { sql: `DELETE FROM listing_owners WHERE listing_id IN (${scope})
+    AND user_id=? AND EXISTS (SELECT 1 FROM listing_owners WHERE listing_id=? AND user_id<>?)`,
+    params: [...params, removed, id, removed] };
+  // Only a successful removal of the primary can leave its pointer without a row.
+  const repoint = { sql: `UPDATE listings SET owner_user_id=(
+      SELECT user_id FROM listing_owners WHERE listing_id=?
+      ORDER BY (user_id=?) DESC, added_at, user_id LIMIT 1
+    ), updated_at=datetime('now') WHERE id=? AND village_id=? AND owner_user_id=?
+      AND NOT EXISTS (SELECT 1 FROM listing_owners WHERE listing_id=? AND user_id=?)`,
+    params: [id, transfer ? targetId : null, id, villageId, removed, id, removed] };
+  const results = await batch(env, transfer ? [add, remove, repoint] : [remove, repoint]);
+  return results.at(-2).meta.changes === 1;
+}
+
 export function queueListingClaim(env, listing, email) {
   return run(env, `INSERT INTO listing_claims (listing_id, user_id)
     SELECT l.id, u.id FROM listings l CROSS JOIN users u WHERE l.id = ? AND l.village_id = ?
       AND u.email = ? AND l.owner_user_id IS NULL AND l.archived_at IS NULL AND l.status = 'published'
     ON CONFLICT(listing_id, user_id) DO NOTHING`, [listing.id, listing.village_id, email]);
+}
+
+export function reserveReviewAlert(env, villageId, kind) {
+  return run(env, `INSERT OR IGNORE INTO rate_limits (bucket, window_key, count)
+    VALUES (?, strftime('%Y-%m-%dT%H','now'), 1)`, ['review:' + villageId + ':' + kind]);
+}
+
+export function reviewRecipients(env, villageId) {
+  return getAll(env, `WITH owners AS (
+      SELECT u.email FROM village_members m JOIN users u ON m.user_id = u.id
+      WHERE m.village_id = ? AND m.role = 'owner'
+    )
+    SELECT email FROM owners
+    UNION SELECT email FROM users WHERE is_site_owner = 1 AND NOT EXISTS (SELECT 1 FROM owners)`,
+    [villageId]);
+}
+
+export function listingRecipients(env, villageId, listingId) {
+  return getAll(env, `SELECT DISTINCT u.email FROM listing_owners o
+    JOIN users u ON u.id = o.user_id JOIN listings l ON l.id = o.listing_id
+    WHERE l.village_id = ? AND l.id = ?`, [villageId, listingId]);
+}
+
+export function decideListing(env, villageId, id, approved, featured) {
+  return run(env, `UPDATE listings SET status = ?, featured = ?, updated_at = datetime('now')
+    WHERE id = ? AND village_id = ? AND archived_at IS NULL AND status = 'pending'`,
+    [approved ? 'published' : 'rejected', approved && featured ? 1 : 0, id, villageId]);
+}
+
+export function claimRecipient(env, listingId, claimId) {
+  return getFirst(env, `SELECT u.email FROM listing_claims c JOIN users u ON u.id = c.user_id
+    WHERE c.listing_id = ? AND c.id = ?`, [listingId, claimId]);
 }
 
 export function declineListingClaim(env, listing, claimId) {
@@ -152,7 +227,7 @@ export function declineListingClaim(env, listing, claimId) {
 // Atomic first-owner assignment. A competing claim cannot add a second owner.
 // The legacy governance override can also assign an unpublished listing.
 export async function assignFirstOwner(env, listing, { claimId = null, email = null, overrideId = null }) {
-  const [result] = await batch(env, [
+  const [result, , closed] = await batch(env, [
     { sql: `UPDATE listings AS l SET owner_user_id = u.id, contact_email = '', updated_at = datetime('now')
       FROM users AS u
       WHERE l.id = ? AND l.village_id = ? AND l.archived_at IS NULL AND l.owner_user_id IS NULL
@@ -164,10 +239,15 @@ export async function assignFirstOwner(env, listing, { claimId = null, email = n
       params: [listing.id, listing.village_id, overrideId, email, claimId] },
     { sql: `INSERT OR IGNORE INTO listing_owners (listing_id, user_id)
       SELECT id, owner_user_id FROM listings WHERE id = ? AND owner_user_id IS NOT NULL`, params: [listing.id] },
+    // Capture only competing claimants in the same transaction that closes their requests.
+    { sql: `SELECT u.email FROM listing_claims c JOIN users u ON u.id = c.user_id
+      JOIN listings l ON l.id = c.listing_id
+      WHERE l.id = ? AND l.village_id = ? AND c.user_id <> l.owner_user_id`,
+      params: [listing.id, listing.village_id] },
     { sql: `DELETE FROM listing_claims WHERE listing_id = ? AND EXISTS
       (SELECT 1 FROM listings WHERE id = ? AND owner_user_id IS NOT NULL)`, params: [listing.id, listing.id] },
   ]);
-  return result.meta.changes === 1;
+  return result.meta.changes === 1 ? { closed: closed.results } : null;
 }
 
 export function eraseClaimData(userId, email) {

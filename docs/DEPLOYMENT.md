@@ -10,7 +10,7 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
                                 │
                                 │  merge only after extensive UAT testing passes
                                 ▼
-                              main   production-ready mirror — deploys to the future production account + villagehub.uk domain
+                              main   production release branch for villagehub.uk
 ```
 
 - All feature/fix branches are cut from `uat` and PR'd into `uat`. Never branch straight off `main`, never PR against it (except release merges, below).
@@ -22,7 +22,7 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
 - **One tag stream, no UAT/prod split.** The environments differ by config/secrets/domain, not code — tagged history on `main` *is* the production record ("what shipped / what to roll back to"), while `uat` HEAD is simply the in-flight integration state. Separate version streams would double ceremony for zero information gain.
 - Every uat → main release merge gets an annotated tag **`v<package.json version>`** on the resulting `main` commit, published as a GitHub Release whose notes list the merged PRs. Bump `package.json` on `uat` during sign-off prep when the release warrants it; baseline: **v0.1.0** = `f969bcd` (2026-12-11).
 - For rollback, verify the target tag and D1 compatibility, then redeploy with the approved production configuration. Older tags can lack the production helper. Never use the default UAT deploy command for rollback.
-- `v1.0.0` is reserved for first public launch (Tideswell live on `villagehub.uk`).
+- After v0.10.0 ships, follow the [beta guide](BETA.md). Use the same UAT, sign-off, production approval and tagging process for v0.11.0 and later beta releases. Public pages remain accessible throughout. Reserve `v1.0.0` for a separate formal launch decision after beta.
 - Per-deploy UAT markers (lightweight `uat-<date>` tags, or a `/api/version` endpoint returning the build SHA) stay backlog — add only if external testers make UAT deploys frequent.
 
 ## Environments
@@ -34,16 +34,22 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
 | Branch deployed from | `uat` | `main` |
 | D1 database | `village-hub-db` (UAT account) | `village-hub-production-db` (production account) |
 | Village subdomains | ❌ not routable on workers.dev — see limitations below | ✅ wildcard routing |
-| Magic-link delivery | On-page display mode (`DISPLAY_MAGIC_LINKS` secret) — link rendered after requesting sign-in; also console-logged for `wrangler tail` | Real emails via Brevo once `villagehub.uk` exists (sender verification needs DNS control of the sender's domain, so a free `@proton.me` address can't be used until then) |
+| Magic-link delivery | On-page display mode (`DISPLAY_MAGIC_LINKS` secret) — link rendered after requesting sign-in | Verified Brevo sender |
 
 The checked-in `wrangler.jsonc` and default npm commands always target local development or UAT, including on main. Use `node scripts/production.mjs` for production. It writes a temporary config with separate Worker, account and D1 identifiers, disables workers.dev and preview URLs, and removes the file after Wrangler exits.
 
 ## Magic-link delivery: UAT display mode, production email (Brevo)
 
-**Why the split:** Brevo sender verification requires DNS control of the sender's domain — a free `@proton.me` address can't be verified as a sending identity. Real magic-link emails therefore wait for `villagehub.uk` (production). Until then:
+### Incoming mail and public contact
 
-- **UAT (workers.dev): on-page display mode.** Set the `DISPLAY_MAGIC_LINKS` secret on the deployed Worker (`npx wrangler secret put DISPLAY_MAGIC_LINKS`, any value). `/api/auth/request-link` then renders the single-use sign-in link directly on the page instead of emailing it — testers click straight through. The link is still console-logged as a `[mail:dev]` block, so `wrangler tail` works as a backup collection path. ⚠️ **Never enable this in production**: anyone who can reach the page could sign in as any address, including Site Owner emails.
-- **Production (future, with `villagehub.uk`): Brevo transactional API v3.** A plain HTTPS POST (`https://api.brevo.com/v3/smtp/email`, `api-key` header) that slots into the existing `mail.js` adapter seam with no new dependency and no Cloudflare lock-in. Once the domain is live:
+Use `contact@villagehub.uk` for enquiries and privacy requests. Cloudflare forwards unmatched addresses to `villagehub@proton.me`. On 17 December 2026 the contact test reached Proton and a Brevo test reply reached Gmail in the original thread. The Site Owner chose to reply manually from Proton, so recipients will see the Proton address. Keep automated sign-in mail on `hello@villagehub.uk`.
+
+After deployment, verify the footer and privacy notice on both hosts. Test a fresh unmatched alias from an independent inbox and check spam. If forwarding fails, set `PRODUCTION_CONTACT_ROLLBACK=proton` for an approved redeploy to publish the direct inbox. Remove the setting once forwarding is restored.
+
+### Sign-in delivery
+
+- **UAT (workers.dev): on-page display mode.** Set the `DISPLAY_MAGIC_LINKS` secret on the deployed Worker (`npx wrangler secret put DISPLAY_MAGIC_LINKS`, any value). `/api/auth/request-link` then renders the single-use sign-in link directly on the page instead of emailing it — testers click straight through. Treat displayed links as private. ⚠️ **Never enable this in production**: anyone who can reach the page could sign in as any address, including Site Owner emails.
+- **Production (`villagehub.uk`): Brevo transactional API v3.** A plain HTTPS POST (`https://api.brevo.com/v3/smtp/email`, `api-key` header) that slots into the existing `mail.js` adapter seam with no new dependency and no Cloudflare lock-in. For recovery or rotation follow these steps.
   1. **Verify the sender:** add the domain (or an individual sender address on it) in the Brevo dashboard → complete DNS verification. Until this is done, API sends fail with a sender-not-verified error.
   2. **Create an API key:** Brevo → SMTP & API → API keys (v3), permission to send transactional emails; looks like `xkeysib-…`. Treat it like a password — never commit it.
   3. Use the production secret commands below to set `BREVO_API_KEY` and the verified `MAIL_FROM`. Never set `DISPLAY_MAGIC_LINKS` in production.
@@ -52,6 +58,16 @@ Notes:
 - The free plan has a daily sending quota (check the dashboard for the current limit) — ample at village scale, and magic links are low-volume by nature. PR-2 adds an app-level backstop on top of it: `RATE_LIMIT_LINK_PER_DAY_GLOBAL` (default 200/day site-wide) caps magic-link requests before they ever reach Brevo; override via a plain var in wrangler.jsonc if the plan's quota differs.
 - **Local dev must leave `BREVO_API_KEY`, `RESEND_API_KEY` and `DISPLAY_MAGIC_LINKS` unset** in `.dev.vars`: the smoke suites read single-use tokens out of the `[mail:dev]` console blocks in `dev-server.log`, and some assert on the emailed-mode responses (e.g. the 302 → `/manage?sent=1` redirect).
 - Provider priority in `mail.js` is Brevo → Resend → console, switched purely on env-var presence; nothing outside that file knows which provider is active. Display mode lives in `routes/auth.js` and bypasses `sendMail` entirely.
+
+## Automated UAT delivery
+
+The CI workflow tests the merged commit on every push to `uat`. Only a successful push run can reach the deployment job. Manual test runs and pull requests never receive deployment credentials. The job is disabled until configured.
+
+1. Create a GitHub environment named `uat` with a deployment branch rule allowing only the permanent `uat` branch. Set its `UAT_ACCOUNT_ID` variable to the verified UAT account ID.
+2. Store a dedicated UAT-only Cloudflare token as the environment secret `UAT_CLOUDFLARE_API_TOKEN`. Grant D1 and Workers Scripts read/edit on that account only. Never reuse production credentials.
+3. Set the repository variable `UAT_DEPLOY_ENABLED` to `true` last. Use a reviewed change to exercise the next merge. Check the SHA, D1 migration list, Worker version ID and both probes in Actions. Disable the variable to pause deployment.
+
+If the Worker or database identity differs, fix the target before retrying. A post-deploy probe failure leaves the revision deployed. Inspect the deployment and roll back the Worker if required. Review migrations independently. Never rerun an older push over a newer deployment.
 
 ## First-time UAT deploy (existing account, no domain needed)
 
@@ -83,12 +99,7 @@ Prerequisites: Node ≥ 18, `npm install`, a Cloudflare account with the Workers
    npm run deploy
    ```
    Wrangler prints the live URL: `https://village-hub.<account-subdomain>.workers.dev`.
-6. **Collect magic links while testing.** With `DISPLAY_MAGIC_LINKS` set (step 4), testers get the sign-in link **on the page** immediately after requesting it — click straight through, nothing to collect manually. The Worker also console-logs each link as a `[mail:dev]` block; tail it live if you ever need the raw URLs:
-   ```powershell
-   npx wrangler tail village-hub            # watch everything, or filter:
-   npx wrangler tail village-hub | Select-String "mail:dev" -Context 0,8
-   ```
-   Tokens are single-use and consumed by POST only (issue #13), so link-scanning prefetchers can't burn them.
+6. **Test with synthetic identities.** Open the link displayed in UAT directly. Keep links out of logs and screenshots. Tokens are single-use and consumed by POST only (issue #13), so link-scanning prefetchers can't burn them.
 
 ## What workers.dev UAT covers — and what it doesn't
 
@@ -127,7 +138,8 @@ npm run db:export:remote   # → exports/remote-dump.sql (schema + data, plain S
 - The command above is UAT only. For production create the ignored `exports/` directory and run `node scripts/production.mjs backup` with the production environment below. It writes a timestamped production dump.
 - `exports/` is gitignored, so dumps never enter the repo. Copy them off-machine once real user emails exist (UAT testing onward); they are personal-data backups under UK GDPR like everything else in D1.
 - Also take a dump immediately **before** each uat → main release merge: it's the rollback reference for "what production looked like before this release".
-- Restore rehearsal (never against live data without a plan): replay a dump into a scratch database with `npx wrangler d1 execute <scratch-db> --remote --file=exports/remote-dump.sql`. The dump being plain SQL is itself an EXIT_PLAN portability check — do it once per release cycle so the path stays proven.
+- Verify each trusted export locally with `node scripts/verify-backup.mjs exports/production-<timestamp>.sql` using the actual file name and current Node 24. The check restores into memory, checks SQLite integrity, foreign keys, core tables, Tideswell and listing ownership, then prints a SHA-256 digest. It does not establish freshness or prove that every row was exported. Check the source account, database and export time separately.
+- Keep the file and digest private. Store an encrypted copy off the development machine, then verify that copy against the original digest. Never attach a dump to a PR or Actions run. UAT exports reuse the same filename, so preserve a dated copy before the next export. Neither CI nor the production deployment job transfers backups.
 
 ## UAT sign-off criteria (before merging uat → main)
 
@@ -154,7 +166,18 @@ Record the commit, CI run, UAT deployment ID, migration state, tester and date f
 - Keep account tokens, recovery codes, passwords and mail keys out of chat, issues and Git. Supply the scoped deployment token in the dedicated local shell. Enter Worker secrets through the interactive prompts below.
 - Confirm the controller and privacy decisions in Track B of `PREPROD_PLAN.md`. Check the contact inbox, approved content, backups and monitoring before opening traffic.
 
-## First production release
+## Production delivery from main
+
+Leave the repository variable `PRODUCTION_DEPLOY_ENABLED` unset until the following controls have been reviewed. The manual procedure remains available. Use one deployment path per release.
+
+1. Protect `main` against direct pushes. Require the CI smoke check and a reviewed promotion from this repository's permanent `uat` branch. Use a merge commit to preserve the candidate revision.
+2. Create a GitHub `production` environment restricted to `main` with required reviewer approval. Store the dedicated production token only there as `PRODUCTION_CLOUDFLARE_API_TOKEN`. Configure environment variables `PRODUCTION_DATABASE_ID`, `PRODUCTION_ACCOUNT_ID` and `UAT_ACCOUNT_ID`. Check the existing Worker has four secret bindings and the correct D1 database. Production requires a separate approval for each deployment. Keep automation off if these protections are unavailable.
+3. After UAT sign-off, export the production database following the backup procedure. Verify the export in isolated storage and record its private location, time and SHA-256 digest. Set the production environment variable `BACKED_UP_UAT_SHA` to the complete 40-character signed-off UAT commit. This records operator confirmation. CI cannot check the off-machine backup itself. Repeat if the candidate changes.
+4. Enable `PRODUCTION_DEPLOY_ENABLED=true` at repository level only after setup. Merge the promotion. CI reruns the smoke suites on the merged commit. Before approving the production job, check the source revision, backup evidence, migration changes and rollback plan. PRs and manual workflow runs cannot start this job.
+5. The job checks the current main revision, matching merged PR and identical Git trees, production bindings and migration history. It bundles locally, applies pending migrations, verifies the ledger, deploys and runs the public beta checks. It never seeds a database. A failed check after migration or deployment requires manual investigation before retrying. See launch verification below.
+6. Record the Worker version ID and commit, verify real sign-in and publish the tag and release notes for that exact commit. Clear the backup confirmation. Disable the repository variable to pause future deployments. Review pending jobs separately.
+
+## Initial production setup and recovery
 
 1. Buy `villagehub.uk` and add the zone to the production Cloudflare account (registrar nameservers → CF).
 2. Verify both account IDs and create `village-hub-production-db` in the production account. Use a dedicated shell with `UAT_ACCOUNT_ID`, `CLOUDFLARE_ACCOUNT_ID` (production), `PRODUCTION_DATABASE_ID` and a production-only `CLOUDFLARE_API_TOKEN`. Compare the IDs with the dashboard. Run `node scripts/production.mjs check` for a local bundle check. It cannot verify remote ownership.
@@ -175,3 +198,22 @@ Record the commit, CI run, UAT deployment ID, migration state, tester and date f
 4. Enable monitoring for health and a database-backed page. Record a weekly backup owner and test the first export in scratch storage. Announce only after sign-off.
 
 The v0.7.0 local rehearsal switched to v0.6.0 (80913be) and back on schema 0012. No migration is needed between those versions. This exercise covers Worker compatibility only. Live routing, secrets and provider recovery still need verification.
+
+## Worker monitoring
+
+### Transport and security contact
+
+Before promotion, confirm valid certificates on the apex and village hosts. After approved deployment, check HTTP and HTTPS for both homepages and a static asset. Worker-handled production GET and HEAD requests redirect to HTTPS except for sign-in verification. The Worker refuses insecure verification requests and writes. Static assets can bypass the Worker. Review Cloudflare edge redirect coverage separately, including the effect of redirects on HTTP POST requests.
+
+The initial HSTS lifetime is one day per host. Do not extend it to subdomains or preload while separate email service hosts need TLS review. To clear the policy, serve `max-age=0` over valid HTTPS. Check `/.well-known/security.txt` against SECURITY.md and renew before 30 November 2027.
+
+Review Brevo branded image and tracking host certificates in Brevo before changing DNS proxy settings. Verify real mail links and images separately from website checks.
+
+### Diagnostics
+
+UAT enables live diagnostics with log persistence, automatic invocation logs and traces disabled. Production defaults to disabled. Set `PRODUCTION_OBSERVABILITY=live` only for an approved production deploy after the UAT privacy check. Omit it on a subsequent approved deploy to disable again.
+
+1. Select the correct account and Worker. Compare request volume, errors and duration against the previous release in Metrics. Check D1 query latency separately. Time both `/api/health` and a directory search from the same client to distinguish network delays from database problems.
+2. Use synthetic UAT traffic to check live output. Inspect metadata as well as messages for URL queries, cookies, addresses and bodies. If sensitive data appears, stop the session and keep production diagnostics disabled. Never export raw events or capture real sign-in traffic.
+3. For `database_error` check the binding, migrations and D1 status. For `mail_delivery_failed` check Brevo delivery status and sender verification. For `worker_error` compare the deployment time and reproduce in UAT. Hand repeated failures to the Site Owner for rollback review.
+4. Before beta, record the operator, UTC check time, environment and result. Test a notification to the monitored inbox and confirm receipt separately. Until then the Site Owner should check metrics manually after releases and daily during beta. No paid alerts or external log storage are configured. Check free usage before enabling additional features.
