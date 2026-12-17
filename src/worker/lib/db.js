@@ -154,6 +154,33 @@ export function queueListingClaim(env, listing, email) {
     ON CONFLICT(listing_id, user_id) DO NOTHING`, [listing.id, listing.village_id, email]);
 }
 
+export function reserveReviewAlert(env, villageId, kind) {
+  return run(env, `INSERT OR IGNORE INTO rate_limits (bucket, window_key, count)
+    VALUES (?, strftime('%Y-%m-%dT%H','now'), 1)`, ['review:' + villageId + ':' + kind]);
+}
+
+export function reviewRecipients(env, villageId) {
+  return getAll(env, `WITH owners AS (
+      SELECT u.email FROM village_members m JOIN users u ON m.user_id = u.id
+      WHERE m.village_id = ? AND m.role = 'owner'
+    )
+    SELECT email FROM owners
+    UNION SELECT email FROM users WHERE is_site_owner = 1 AND NOT EXISTS (SELECT 1 FROM owners)`,
+    [villageId]);
+}
+
+export function listingRecipients(env, villageId, listingId) {
+  return getAll(env, `SELECT DISTINCT u.email FROM listing_owners o
+    JOIN users u ON u.id = o.user_id JOIN listings l ON l.id = o.listing_id
+    WHERE l.village_id = ? AND l.id = ?`, [villageId, listingId]);
+}
+
+export function decideListing(env, villageId, id, approved, featured) {
+  return run(env, `UPDATE listings SET status = ?, featured = ?, updated_at = datetime('now')
+    WHERE id = ? AND village_id = ? AND archived_at IS NULL AND status = 'pending'`,
+    [approved ? 'published' : 'rejected', approved && featured ? 1 : 0, id, villageId]);
+}
+
 export function claimRecipient(env, listingId, claimId) {
   return getFirst(env, `SELECT u.email FROM listing_claims c JOIN users u ON u.id = c.user_id
     WHERE c.listing_id = ? AND c.id = ?`, [listingId, claimId]);

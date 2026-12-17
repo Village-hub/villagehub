@@ -14,6 +14,8 @@
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
 import { registryAction } from './registry.js';
 import { listingAction } from './listings.js';
+import { decideListing } from '../lib/db.js';
+import { notifyListingDecision } from '../lib/review-mail.js';
 import { parseVillageContent } from '../lib/village-content.js';
 import { getFirst, getAll, run, batch, assignFirstOwner, eraseClaimData, registryVillage, saveVillageSettings, saveVillageContent } from '../lib/db.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
@@ -362,23 +364,15 @@ export async function handleAdminAction(request, env) {
     if (listing.archived_at) return fail('Restore the listing before reviewing it.');
     if (listing.status !== 'pending') return fail(`That listing has already been reviewed (${listing.status}).`);
 
-    if (action === 'reject') {
-      await run(env, `UPDATE listings SET status = 'rejected', updated_at = datetime('now') WHERE id = ?`, [id]);
-      // Governance audit trail (migration 0009).
-      await recordGovernanceEvent(env, email, GA.listingRejected, { targetType: 'listing', targetId: String(id), villageSlug: slug });
-      return redirect('/manage?ok=' + encodeURIComponent(`Rejected listing #${id} in ${slug}.`));
-    }
-    // approve: publish. In an approve_featured_only village, approval also features the listing
-    // (Decision Log 2026-12-09) — featured ordering pays off once pinning lands.
-    const feature = village.moderation_level === 'approve_featured_only' ? 1 : 0;
-    await run(
-      env,
-      `UPDATE listings SET status = 'published', featured = ?, updated_at = datetime('now') WHERE id = ?`,
-      [feature, id],
-    );
-    // Governance audit trail (migration 0009).
-    await recordGovernanceEvent(env, email, GA.listingApproved, { targetType: 'listing', targetId: String(id), villageSlug: slug });
-    return redirect('/manage?ok=' + encodeURIComponent(`Approved listing #${id} in ${slug}${feature ? ' (featured)' : ''}.`));
+    const approved = action === 'approve';
+    const feature = approved && village.moderation_level === 'approve_featured_only';
+    const change = await decideListing(env, village.id, id, approved, feature);
+    if (!change.meta.changes) return fail('That listing has already changed.');
+    await recordGovernanceEvent(env, email, approved ? GA.listingApproved : GA.listingRejected,
+      { targetType: 'listing', targetId: String(id), villageSlug: slug });
+    const sent = await notifyListingDecision(env, village, id, approved);
+    const message = `${approved ? 'Approved' : 'Rejected'} listing #${id} in ${slug}${feature ? ' (featured)' : ''}.`;
+    return redirect('/manage?ok=' + encodeURIComponent(sent ? message : message + ' Some notifications could not be confirmed.'));
   }
 
   // POST /api/manage/villages/:slug/settings — Village Owner moderation-level setting.
