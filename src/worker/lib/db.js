@@ -407,3 +407,30 @@ export function applyRegistryChange(env, village, change, audit) {
     : { sql: 'UPDATE villages SET moderation_level = ? WHERE id = ?', params: [change.level, village.id] };
   return batch(env, [update, audit]);
 }
+
+
+// Editing a post requires both its original author and current publishing access.
+const authorScope = `village_id = ? AND author_email = ? AND
+  ((listing_id IS NULL AND ?) OR listing_id IN (
+    SELECT l.id FROM listings l WHERE l.village_id = posts.village_id
+    AND l.status = 'published' AND l.archived_at IS NULL AND (? OR EXISTS (
+      SELECT 1 FROM listing_owners o JOIN users u ON u.id = o.user_id
+      WHERE o.listing_id = l.id AND u.email = ?))))`;
+
+function authorParams(villageId, access) {
+  return [villageId, access.email, +access.owner, +access.owner, access.email];
+}
+
+export function authorPosts(env, villageId, access, listingId, offset) {
+  return getAll(env, `SELECT id, body, created_at, listing_id FROM posts WHERE ${authorScope}
+    AND (? IS NULL OR listing_id = ?) ORDER BY created_at DESC, id DESC LIMIT 11 OFFSET ?`,
+    [...authorParams(villageId, access), listingId, listingId, offset]);
+}
+
+export function changeAuthorPost(env, villageId, access, id, body) {
+  const where = ' WHERE id = ? AND ' + authorScope;
+  const params = [id, ...authorParams(villageId, access)];
+  return body === null
+    ? run(env, 'DELETE FROM posts' + where, params)
+    : run(env, 'UPDATE posts SET body = ?' + where, [body, ...params]);
+}

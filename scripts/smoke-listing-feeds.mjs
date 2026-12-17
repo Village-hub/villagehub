@@ -83,8 +83,25 @@ assert.ok(timeline.indexOf('Chess night') < timeline.indexOf('Club news'));
 assert.ok(timeline.indexOf('Club news') < timeline.indexOf('Past meeting'));
 await manage({ action: 'delete', id: 1 });
 assert.equal(db.prepare('SELECT count(*) n FROM events WHERE listing_id=1').get().n, 4);
+const dashboard = await visit('/manage', null, 200, true);
+assert.match(dashboard, /hill\.localhost\/post\?manage=1&amp;listing_id=1/);
+assert.match(dashboard, /Manage ownership/);
+const mine = '/post?manage=1&listing_id=1';
+assert.match(await visit(mine, null, 200, true), /Club news/);
+db.exec("INSERT INTO posts (village_id, listing_id, body, author_email) VALUES (1,1,'Other author','other@example.org')");
+assert.doesNotMatch(await visit(mine, null, 200, true), /Other author/);
+const change = { action: 'save', body: 'Updated news', post_id: 2 };
+await visit(mine, { ...change, post_id: 3 }, 404);
+await visit(mine, { action: 'delete', post_id: 3 }, 404);
+await visit(mine, change, 302);
+assert.match(await visit('/listings/1'), /Updated news/);
+assert.match(await visit('/feed'), /Updated news/);
+await visit('/post', { listing_id: 1, body: 'Temporary update' });
+await visit(mine, { action: 'delete', post_id: 4 }, 302);
+assert.doesNotMatch(await visit('/'), /Temporary update/);
 db.exec("UPDATE listings SET archived_at=datetime('now') WHERE id=1");
 // Existing calendar entries survive archive without organiser attribution.
+await visit(mine, change, 200); // no publishing access after archive
 assert.doesNotMatch((await visit('/')).split('<h2>Village feed</h2>')[1].split('</section>')[0], /Club news|Chess night/);
 assert.doesNotMatch(await visit('/feed'), /Club news|Chess night/);
 assert.equal(occurrences('2027-03-21 10:00:00', null, 'weekly', 2)[1].start, '2027-03-28 09:00:00');

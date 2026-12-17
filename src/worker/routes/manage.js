@@ -9,6 +9,7 @@
  */
 import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } from '../lib/auth.js';
 import { getFirst, getAll, villagesWithoutOwners, registryRows, listingQueues, myPendingClaims } from '../lib/db.js';
+import { villageHref as organisationHost } from '../lib/village.js';
 import { isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { villageContentForm } from '../lib/village-content.js';
 import { invitation } from '../lib/invitations.js';
@@ -121,6 +122,7 @@ export async function handleManage(request, env) {
     }
     myListings = rows.map((row) => ({
       ...row,
+      home: organisationHost(row.village_slug, url, env),
       owner_emails: ownersByListing.get(row.id) ?? [],
       is_primary: row.primary_email === email,
     }));
@@ -260,6 +262,7 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     <nav class="manage-nav" aria-label="Manage sections">
       ${listingAdmin || ownerCards ? '<a href="#village-admin">Village administration</a>' : ''}
       ${adminCard ? '<a href="#site-admin">Site administration</a>' : ''}
+      ${listingCards ? '<a href="#my-listings">Your listings</a>' : ''}
       <a href="#my-account">My account</a>
       <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
     </nav>
@@ -317,9 +320,18 @@ function renderMyListingsCard(listings, env) {
   const hidden = listings.filter(l => l.archived_at || l.status === 'rejected');
   const items = rows => rows
     .map((l) => {
+      const home = escapeHtml(l.home);
       const owners = l.owner_emails.join(', ');
       return `<li><strong>${escapeHtml(l.title)}</strong> <span class="muted">(${escapeHtml(l.village_slug)} · ${l.archived_at ? 'archived' : escapeHtml(l.status)})</span>
         <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}">${l.archived_at ? 'Restore listing' : 'Edit or archive'} #${l.id}</a>
+        ${l.status === 'published' && !l.archived_at ? `<nav class="manage-nav" aria-label="Manage ${escapeHtml(l.title)}">
+          <a href="${home}/listings/${l.id}">View listing</a>
+          <a href="${home}/post?listing_id=${l.id}">Post an update</a>
+          <a href="${home}/post?manage=1&amp;listing_id=${l.id}">My posts</a>
+          <a href="${home}/events/manage?listing_id=${l.id}#add-event">Add event</a>
+          <a href="${home}/events/manage?listing_id=${l.id}">Manage events</a>
+        </nav>` : ''}
+        <details><summary>Manage ownership</summary>
         <p class="muted" style="margin:.25rem 0">Owners: ${escapeHtml(owners)}${l.is_primary ? ' — you are the primary owner' : ''}</p>
         ${invitation(env, l, false)}
         <form method="post" action="/api/manage/villages/${encodeURIComponent(l.village_slug)}/listings/owners" style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.25rem 0">
@@ -328,12 +340,12 @@ function renderMyListingsCard(listings, env) {
           <button type="submit" name="action" value="add">Add owner</button>
           <button type="submit" name="action" value="remove" class="reject">Remove owner</button>
           ${l.is_primary ? '<button type="submit" name="action" value="transfer">Transfer ownership to them</button>' : ''}
-        </form></li>`;
+        </form></details></li>`;
     })
     .join('\n        ');
   return `
     <div class="card">
-      <h2 style="margin-top:0">Your listings (business/group identity)</h2>
+      <h2 id="my-listings" tabindex="-1" style="margin-top:0">Your listings</h2>
       <p class="muted">Listings you own. Add or remove co-owners by email — they must have signed in at least once (v1 rule). Transferring primary ownership hands the listing to a new organiser and removes you from its owner set.</p>
       <ul style="padding-left:1.2rem;margin:.5rem 0">
         ${items(listings.filter(l => !l.archived_at && l.status !== 'rejected'))}
