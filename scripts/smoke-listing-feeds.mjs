@@ -91,6 +91,8 @@ assert.match(profile, /tel:01234567890/);
 assert.match(profile, /facebook.com\/club/);
 form.set('phone', 'bad');
 assert.ok(parseProfile(form).error);
+// Give pagination a deterministic data set in this in-memory SQLite fixture.
+db.exec('DELETE FROM events; DELETE FROM posts;');
 for (let i = 1; i <= 8; i++) {
   db.prepare('INSERT INTO posts(village_id, body) VALUES (1,?)').run('Village update ' + i);
   db.prepare("INSERT INTO events(village_id,title,starts_at) VALUES (1,?,?)")
