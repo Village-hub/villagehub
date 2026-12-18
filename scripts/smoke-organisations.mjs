@@ -92,6 +92,11 @@ for (const bad of [{ start_0: '', end_0: '', mode_2: '' }, { end_0: '08:30' }, {
 for (const bad of [{ kind: 'x' }, { category_id: '-1' }, { contact_email: 'invalid' }]) {
   await action('create', admin, { ...details, ...bad }, false);
 }
+const preview = await (await post(prefix + 'create', admin, { ...details, preview: 'yes' })).text();
+const summary = preview.split('Public preview')[1].split('</article>')[0];
+assert.ok(summary.includes('Hill &amp; Dale') && summary.includes('Meeting times'));
+assert.ok(!summary.toLowerCase().includes(email('match')));
+assert.ok(!(await home()).includes('Hill &amp; Dale'));
 await action('create', admin, details);
 const first = await home();
 assert.ok(first.includes('Hill &amp; Dale') && first.includes('&lt;Club&gt;') && first.includes('Societies'));
@@ -112,6 +117,16 @@ assert.ok(!(await home('/', '', null, 200, 'tideswell')).includes(publicPath + '
 assert.equal((await post(prefix + id + '/unpin', site, {})).headers.get('location'), panel);
 assert.ok(!(await home()).includes('Pinned by the village'));
 const cafe = { ...details, kind: 'business', start_0: '08:00', end_0: '16:00', url: 'https://example.org/cafe' };
+const editedPreview = await (await post(prefix + id + '/edit', admin, { ...cafe, preview: 'yes', title: 'New draft' })).text();
+assert.match(editedPreview, /Public preview[\s\S]*New draft/);
+assert.ok(!(await home()).includes('New draft'));
+assert.match(await get(panel + '&kind=group&status=published&ownership=unclaimed&category=' + category + '&q=hill', admin), /1 of 1 listings/);
+assert.match(await get(panel + '&kind=business', admin), /0 of 1 listings/);
+const history = await get(panel + '&history=1', admin);
+assert.match(history, /listing pinned/);
+assert.ok(!history.includes(email('match')));
+const denied = await fetch(new URL(panel + '&history=1', base), { headers: { cookie: editor }, redirect: 'manual' });
+assert.equal(denied.status, 302);
 const badWebsite = await post(prefix + id + '/edit', admin, { ...cafe, url: 'javascript:void(0)' });
 const retryHtml = await badWebsite.text();
 assert.ok(retryHtml.includes('Changes were not saved') && retryHtml.includes('value="16:00"'));
@@ -194,6 +209,14 @@ assert.ok((await home()).includes('New name'));
 
 await action('create', admin, { ...hours, title: 'Café', kind: 'business' });
 const second = (await home()).match(/manage\?claim=(\d+)/)[1];
+for (const n of [id, second]) assert.equal((await post(prefix + n + '/pin', admin, {})).headers.get('location'), panel);
+const pinned = async () => (await home()).split('Pinned by the village')[1].split('</nav>')[0];
+assert.match(await pinned(), /New name.*Café/s);
+await action(second + '/move-pin', editor, { move: 'up' }, false);
+const moved = await post(prefix + second + '/move-pin', admin, { move: 'up' });
+assert.equal(moved.headers.get('location'), panel + '#pins');
+assert.match(await pinned(), /Café.*New name/s);
+for (const n of [id, second]) await post(prefix + n + '/unpin', admin, {});
 await action(second + '/request-claim', other);
 assert.ok((await get('/manage', other)).includes('Claims awaiting review'));
 const requestId = async () => (await get(panel, admin)).match(/name="claim_id" value="(\d+)"/)[1];

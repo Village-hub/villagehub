@@ -22,6 +22,7 @@ export const GOVERNANCE_ACTIONS = Object.freeze({
   registryChanged: 'village_registry_changed',
   listingCreated: 'listing_created',
   listingPinned: 'listing_pinned',
+  pinMoved: 'listing_pin_moved',
   listingUnpinned: 'listing_unpinned',
   listingEdited: 'listing_edited',
   listingArchived: 'listing_archived',

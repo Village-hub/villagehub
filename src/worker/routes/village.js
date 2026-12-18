@@ -8,7 +8,7 @@
  * test overrides DNS lookup per-request — see scripts/smoke-village.mjs) and
  * lib/village.js.
  */
-import { openBusiness, profileFields, parseProfile, publicProfile } from '../lib/profile.js';
+import { openBusiness, profileFields, parseProfile, listingSummary } from '../lib/profile.js';
 import { occurrences } from '../lib/recurrence.js';
 import { authorPosts, changeAuthorPost } from '../lib/db.js';
 import { notifyReviewers } from '../lib/review-mail.js';
@@ -108,7 +108,7 @@ async function getSessionEmail(request, env) {
 async function renderVillagePage(village, env, url, email) {
   const listings = await getAll(
     env,
-    `SELECT l.id, l.title, l.description, l.kind, l.featured, l.pinned, l.profile_json, l.owner_user_id, c.name AS category_name
+    `SELECT l.id, l.title, l.description, l.kind, l.featured, l.pinned, l.pin_order, l.profile_json, l.owner_user_id, c.name AS category_name
        FROM listings l
        LEFT JOIN categories c ON c.id = l.category_id AND c.village_id = l.village_id
       WHERE l.village_id = ? AND l.status = 'published' AND l.archived_at IS NULL
@@ -116,7 +116,7 @@ async function renderVillagePage(village, env, url, email) {
     [village.id],
   );
   const calendar = await villageCalendar(env, village.id, url.searchParams.get('month'));
-  const pins = listings.filter(l => l.pinned);
+  const pins = listings.filter(l => l.pinned).sort((a, b) => a.pin_order - b.pin_order || a.id - b.id);
   const feed = await villageFeed(env, village, url);
   // Phase 5: group pages for this village (public /groups/<slug> routes) + viewer's moderation rights.
   const groups = await getAll(
@@ -328,11 +328,7 @@ async function renderListingPage(env, village, id, email) {
   return htmlPage(`${listing.title} · ${village.name}`, `
     <p><a href="/#directory">← ${escapeHtml(village.name)} directory</a></p>
     <article class="card public-listing">
-      <span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${escapeHtml(village.name)}</span>
-      <h1>${escapeHtml(listing.title)}</h1>
-      ${listing.description ? `<p>${escapeHtml(listing.description)}</p>` : ''}
-      ${isHttpUrl(listing.url) ? `<p><a href="${escapeHtml(listing.url)}" rel="noopener">Visit website</a></p>` : ''}
-      ${publicProfile(listing)}
+      ${listingSummary(listing, village)}
       ${claimLink(listing)}
       <p>${shareLink('/listings/' + id, 'Listing')}</p>
       <p><a href="mailto:${contactAddress(env)}?subject=${encodeURIComponent('Listing correction: ' + village.slug + ' #' + id)}">Report incorrect information by email</a></p>

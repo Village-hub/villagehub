@@ -41,7 +41,7 @@ export function parseVillageContent(form) {
 
 export function villageContentForm(v) {
   const { description, welcome, announcement, expires, resources = [] } = JSON.parse(v.content_json || '{}');
-  return `<details class="profile"><summary>Welcome and local resources · Announcement</summary>
+  return `<details class="profile" id="welcome-${esc(v.slug)}"><summary>Welcome and local resources · Announcement</summary>
     <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/content">
       <p>These details are public. Leave a field blank to remove it.</p>
       <label>Announcement above the village feed

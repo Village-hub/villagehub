@@ -246,6 +246,7 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
   const listingAdmin = queues.length ? `<section class="card"><h2>Manage listings</h2>
     <p>Select a village to edit listings, review suggestions and handle ownership requests. New listings you add here are public and unclaimed.</p>
     ${queues.map(v => `<div class="listing-row"><a href="/manage?listings=${encodeURIComponent(v.slug)}">${escapeHtml(v.name)}</a> · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'}
+      <p>${v.published} published · ${v.upcoming} upcoming events · <a href="/manage?listings=${encodeURIComponent(v.slug)}&amp;history=1">Recent activity</a></p>
       <p><a class="quick-add" href="/manage?listings=${encodeURIComponent(v.slug)}&amp;edit=new">Add an unclaimed business or group<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
     </div>`).join('')}
   </section>` : '';
@@ -261,11 +262,11 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     ${notice ? `<div class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
     <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
     <div class="manage-sections">
-      ${listingAdmin ? `<details id="village-admin"><summary>Manage listings and pins</summary>${listingAdmin}</details>` : ''}
+      ${listingAdmin ? `<details id="village-admin"><summary>Manage listings and pins · ${queues.reduce((n, v) => n + v.pending + v.requests, 0)} awaiting review</summary>${listingAdmin}</details>` : ''}
       ${ownerCards}
       ${adminCard ? `<details id="site-admin"><summary>Site administration</summary>${adminCard}</details>` : ''}
-      ${listingCards ? `<details><summary>Your listings</summary>${listingCards}</details>` : ''}
-      ${pendingClaims ? `<details><summary>Claims awaiting review (${claims.length})</summary>${pendingClaims}</details>` : ''}
+      ${listingCards ? `<details id="owned-pages"><summary>Your listings</summary>${listingCards}</details>` : ''}
+      ${pendingClaims ? `<details id="my-claims"><summary>Claims awaiting review (${claims.length})</summary>${pendingClaims}</details>` : ''}
       <details id="my-account"><summary>My account</summary>
         <div class="card"><h2>Your villages</h2>${villageLinks}</div>
         ${renderOnboardingCard(roleIntent)}${dangerCard}
@@ -478,7 +479,7 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
       </form>` : '';
 
   return `
-    <details>
+    <details id="manage-${escapeHtml(v.slug)}">
       <summary>Village management — ${escapeHtml(v.name)}${pending.length ? ' · ' + pending.length + ' pending' : ''}</summary>
       <div class="card">
       <h3>Businesses, clubs and groups</h3>

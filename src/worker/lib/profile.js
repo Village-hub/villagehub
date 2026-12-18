@@ -175,6 +175,15 @@ function nextMeeting(profile, now) {
   return '';
 }
 
+export function listingSummary(listing, village, preview = false) {
+  const heading = preview ? 'h2' : 'h1';
+  return `<span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${esc(village.name)}</span>
+    <${heading}>${esc(listing.title)}</${heading}>
+    ${listing.description ? `<p>${esc(listing.description)}</p>` : ''}
+    ${isHttpUrl(listing.url) ? `<p><a href="${esc(listing.url)}" rel="noopener">Visit website</a></p>` : ''}
+    ${publicProfile(listing)}`;
+}
+
 export function publicProfile(listing, now = Date.now()) {
   if (!listing.profile_json) return '';
   const profile = JSON.parse(listing.profile_json);
