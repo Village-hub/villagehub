@@ -6,6 +6,8 @@ name: CI
 # Suites are auto-discovered (scripts/smoke-*.mjs), so new suites join CI with no workflow edit.
 
 on:
+  schedule:
+    - cron: '23 3 * * *'
   push:
     branches: [uat, main]
   pull_request:
@@ -14,13 +16,14 @@ on:
 
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   smoke:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -101,7 +104,10 @@ jobs:
 
   deploy-production:
     needs: smoke
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY_ENABLED == 'true'
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && needs.smoke.result == 'success' && vars.PRODUCTION_DEPLOY_ENABLED == 'true') ||
+      (github.event_name == 'schedule' && vars.PRODUCTION_BACKUPS_ENABLED == 'true'))
     environment: production
     permissions:
       contents: read
@@ -117,10 +123,11 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts
-      - name: Verify approved promotion, migrate, deploy and check public pages
+      - name: Back up production and deploy only on approved promotions
         env:
           GH_TOKEN: ${{ github.token }}
-          BACKED_UP_UAT_SHA: ${{ vars.BACKED_UP_UAT_SHA }}
+          BACKUP_REPO_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+          BACKUP_PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
           UAT_ACCOUNT_ID: ${{ vars.UAT_ACCOUNT_ID }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.PRODUCTION_ACCOUNT_ID }}
           PRODUCTION_DATABASE_ID: ${{ vars.PRODUCTION_DATABASE_ID }}
