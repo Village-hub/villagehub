@@ -6,7 +6,7 @@
 
 ## Contributor handover · 17 December 2026
 
-[Production v0.11.0](https://github.com/Village-hub/villagehub/releases/tag/v0.11.0) is in beta on schema 0017. Work on v0.12.0 starts with collapsible management sections and local village pins. Apply 0018 before deploying this change. Village and site owners can pin published business or club/group pages above the feed. Existing standalone group pages remain editable.
+[Production v0.11.0](https://github.com/Village-hub/villagehub/releases/tag/v0.11.0) is in beta on schema 0017. The v0.12.0 candidate requires 0018 and 0019. It adds collapsible panels, review counts, listing filters, preview, completeness hints, pin ordering and village activity. Public pages gain quick navigation, announcements, open business filtering and the next weekly meeting. Village and site owners can pin published business or club/group pages above the feed. Existing standalone group pages remain editable.
 
 ### Start here
 
