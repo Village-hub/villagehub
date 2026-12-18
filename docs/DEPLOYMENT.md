@@ -3,6 +3,12 @@
 How code travels from idea to production, and the exact commands for each deploy.
 Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
+## v0.12.0 beta checks
+
+Apply 0018 (village pins) then 0019 (pin order) before deploying the candidate. Check the migration ledger first. Both changes are additive. Existing pins start in listing ID order. For rollback, restore the previous Worker and preserve both columns.
+
+On isolated UAT, open /tideswell and test the village shortcuts and open business filter. Preview an edited listing and verify the published page stays unchanged. As an owner, move two pins, check their public order and confirm a second village stays unchanged. Check notice expiry at UK midnight and verify that an ordinary account cannot read management history. Check the management forms on a narrow screen with JavaScript on and off.
+
 ## Branching model
 
 ```

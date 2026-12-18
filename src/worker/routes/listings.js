@@ -1,16 +1,17 @@
-import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
+import { profileFields, parseProfile, publicProfile, listingSummary } from '../lib/profile.js';
 import { sendMail } from '../lib/mail.js';
 import { notifyReviewers, notifyClosedClaims } from '../lib/review-mail.js';
 import { invitation } from '../lib/invitations.js';
 import * as db from '../lib/db.js';
-import { escapeHtml as esc, layout } from '../lib/html.js';
+import { formatUkDateTime } from '../lib/dates.js';
+import { escapeHtml as esc, layout, redirect } from '../lib/html.js';
 import { EMAIL_RE, isHttpUrl } from '../lib/validate.js';
 import { isListingOwner, isVillageOwner, isSiteOwner } from '../lib/roles.js';
 import { GOVERNANCE_ACTIONS as GA, recordGovernanceEvent } from '../lib/governance.js';
 
 const panel = slug => '/manage?listings=' + encodeURIComponent(slug);
 const endpoint = slug => '/api/manage/villages/' + encodeURIComponent(slug) + '/listings';
-const redirect = location => new Response(null, { status: 302, headers: { Location: location } });
+
 const fail = message => redirect('/manage?err=' + encodeURIComponent(message));
 const ok = message => redirect('/manage?ok=' + encodeURIComponent(message));
 const governs = async (env, email, village) =>
@@ -19,7 +20,7 @@ const governs = async (env, email, village) =>
 function page(title, content) {
   const body = `<p><a href="/manage">← Manage</a></p><h1>${esc(title)}</h1>${content}`;
   const extraHead = `
-    .listing-form :is(input,textarea,select) { width:100%; font:inherit; padding:.6rem; border:1px solid #85917d; border-radius:6px }
+    .listing-form :is(input:not([type="checkbox"]),textarea,select) { width:100%; font:inherit; padding:.6rem; border:1px solid #85917d; border-radius:6px }
     .listing-actions { display:flex; flex-wrap:wrap; align-items:baseline; gap:.75rem }
     .listing-row { padding:.9rem 0; border-top:1px solid #e3ddcf }
     .listing-row h3 { margin:0 }
@@ -56,10 +57,49 @@ function reviewRow(c, slug) {
     </form></div>`;
 }
 
-async function overview(env, village) {
-  const [rows, claims] = await Promise.all([
-    db.villageListings(env, village.id), db.listingClaims(env, village.id),
+function completeness(l) {
+  const profile = JSON.parse(l.profile_json || '{}');
+  const missing = [];
+  if (!l.description?.trim()) missing.push('description');
+  if (!profile.phone) missing.push('phone');
+  if (!l.url && !profile.facebook && !profile.instagram && !profile.links?.length) missing.push('website or social link');
+  if (!Object.keys(profile.hours || {}).length) missing.push(l.kind === 'group' ? 'meeting times' : 'opening hours');
+  return missing.length ? `<p class="muted">Optional details to add · ${missing.join(' · ')}</p>` : '';
+}
+
+function pinOrder(pins, slug) {
+  if (pins.length < 2) return '';
+  return `<section class="card" id="pins"><h2>Order above the feed</h2>
+    ${pins.map((l, i) => `<form class="listing-row listing-actions" action="${endpoint(slug)}/${l.id}/move-pin" method="post">
+      <strong>${i+1}. ${esc(l.title)}</strong>
+      ${i ? `<button name="move" value="up" aria-label="Move ${esc(l.title)} up">Move up</button>` : ''}
+      ${i < pins.length - 1 ? `<button name="move" value="down" aria-label="Move ${esc(l.title)} down">Move down</button>` : ''}
+    </form>`).join('')}</section>`;
+}
+
+async function activity(env, village) {
+  const events = await db.villageActivity(env, village.slug);
+  return page('Recent activity in ' + village.name, `
+    <a href="${panel(village.slug)}">Back to listings</a>
+    <section class="card"><h2>Latest 30 actions</h2>
+    ${events.map(e => `<p>${esc(formatUkDateTime(e.created_at))} · ${esc(e.action.replaceAll('_', ' '))}
+      ${/^\d+$/.test(e.listing_id) ? `<a href="${panel(village.slug)}&amp;edit=${e.listing_id}">Listing #${e.listing_id}</a>` : ''}</p>`).join('') || 'No activity recorded yet.'}</section>`);
+}
+
+async function overview(env, village, params) {
+  const [all, claims, categories] = await Promise.all([
+    db.villageListings(env, village.id), db.listingClaims(env, village.id), db.listingCategories(env, village.id),
   ]);
+  const pins = all.filter(l => l.pinned && !l.archived_at && l.status === 'published')
+    .sort((a, b) => a.pin_order - b.pin_order || a.id - b.id);
+  const query = (params.get('q') || '').trim().slice(0, 100);
+  const select = (key, label, options) => `<label>${label}<select name="${key}"><option value="">All</option>
+    ${options.map(([value, text]) => `<option value="${esc(String(value))}"${params.get(key) === String(value) ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select></label>`;
+  const matches = (key, value) => !params.get(key) || params.get(key) === String(value);
+  const rows = all.filter(l => l.title.toLowerCase().includes(query.toLowerCase()) &&
+    matches('kind', l.kind) && matches('category', l.category_id ?? 'other') &&
+    matches('status', l.archived_at ? 'archived' : l.status) &&
+    matches('ownership', l.owner_user_id ? 'claimed' : 'unclaimed'));
   const pending = rows.filter(l => l.status === 'pending' && !l.archived_at);
   const published = rows.filter(l => l.status === 'published' && !l.archived_at);
   const hidden = rows.filter(l => l.archived_at || l.status === 'rejected');
@@ -70,10 +110,26 @@ async function overview(env, village) {
       <form method="post" action="${endpoint(village.slug)}/${l.id}/${l.pinned ? 'unpin' : 'pin'}">
         <button>${l.pinned ? 'Unpin from village page' : 'Pin above village feed'}<span class="sr-only"> · ${esc(l.title)}</span></button>
       </form>` : ''}
+    ${l.archived_at ? '' : completeness(l)}
     ${invitation(env, l, true)}
   </div>`;
   return page('Listings in ' + village.name, `
     <p><a href="${panel(village.slug)}&amp;edit=new">Add a business or group</a></p>
+    ${pinOrder(pins, village.slug)}
+    <form class="card listing-form" action="/manage" method="get">
+      <input type="hidden" name="listings" value="${esc(village.slug)}">
+      <label>Search by name<input type="search" name="q" maxlength="100" value="${esc(query)}"></label>
+      <div class="slots">
+        ${select('kind','Type',[['business','Business'],['group','Club or group']])}
+        ${select('category','Category',[...categories.map(c => [c.id,c.name]),['other','Other']])}
+      </div>
+      <div class="slots">
+        ${select('ownership','Ownership',[['claimed','Claimed'],['unclaimed','Unclaimed']])}
+        ${select('status','Status',['published','pending','rejected','archived'].map(s => [s,s]))}
+      </div>
+      <button>Filter listings</button> <a href="${panel(village.slug)}">Reset</a>
+      <p>${rows.length} of ${all.length} listings</p>
+    </form>
     ${pending.length ? `<section class="card"><h2>Pending listings</h2>
       ${pending.map(l => `<article class="listing-row">
         <h3><a href="${panel(village.slug)}&amp;edit=${l.id}">${esc(l.title)} · #${l.id}</a></h3>
@@ -89,7 +145,7 @@ async function overview(env, village) {
       <p>Confirm that each person represents the organisation before granting access.</p>
       ${claims.map(c => reviewRow(c, village.slug)).join('')}</section>` : ''}
     <section class="card"><h2>Published listings</h2>
-    ${published.map(row).join('') || '<p>No published listings yet.</p>'}</section>
+    ${published.map(row).join('') || '<p>No published listings match this view.</p>'}</section>
     ${hidden.length ? `<details class="card"><summary>Rejected and archived (${hidden.length})</summary>
       <p>These listings are hidden from visitors. Editing one will not update a published listing with the same name.</p>
       ${hidden.map(row).join('')}</details>` : ''}`);
@@ -109,7 +165,9 @@ function editor(village, l, categories, moderator, form, matches = []) {
     </form></section>` : '';
   const alternatives = matches.map(other => `<p><a href="${panel(village.slug)}&amp;edit=${other.id}">Edit published listing #${other.id} · ${esc(other.title)}</a></p>`).join('');
   if (l.archived_at) return page(title, back + `<p>Listing #${l.id} is archived and hidden from visitors.</p>` + alternatives + archive);
-  return page(title, `${back}${l.error ? `<p class="banner err">${esc(l.error)}</p>` : ''}<section class="card"><h2>${esc(village.name)}</h2>
+  return page(title, `${back}${l.preview ? `<article class="card public-listing">
+    <strong>Public preview · No changes saved</strong>${listingSummary(l, village, true)}</article>` : ''}
+    ${l.error ? `<p class="banner err">${esc(l.error)}</p>` : ''}<section class="card"><h2>${esc(village.name)}</h2>
     ${l.id ? `<p class="muted">Listing #${l.id} · ${esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</p>` : ''}
     ${l.id && l.status !== 'published' ? `<p class="banner err">Hidden from visitors. Changes here only affect listing #${l.id}.
       ${moderator ? `<a href="${panel(village.slug)}">Check published listings</a> before editing.` : ''}</p>` : ''}
@@ -135,6 +193,7 @@ function editor(village, l, categories, moderator, form, matches = []) {
       ${review ? '<p>Saving sends the listing for review. It will be hidden until approved.</p>' : ''}
       ${!l.id && matches.length ? '<label><input type="checkbox" name="distinct" value="yes" required> This is a different organisation</label>' : ''}
       <button>${!l.id ? 'Publish listing' : review ? 'Send for review' : 'Save changes'}</button>
+      <button name="preview" value="yes">Preview public details</button>
     </form></section>${archive}`);
 }
 
@@ -167,7 +226,7 @@ export async function listingPage(env, email, params) {
       </section>`).join('') || '<p>No other villages are available yet.</p>'}`);
   }
   const edit = params.get('edit');
-  if (!edit && moderator) return overview(env, village);
+  if (!edit && moderator) return params.has('history') ? activity(env, village) : overview(env, village, params);
   if (edit !== 'new' && !/^[1-9][0-9]{0,15}$/.test(edit)) return fail('Invalid listing.');
   const l = edit === 'new' ? (moderator ? {} : null) : await db.managedListing(env, village.id, Number(edit));
   if (!l || (!moderator && !await isListingOwner(env, email, l.id))) return fail('Listing unavailable.');
@@ -207,6 +266,7 @@ export async function listingAction(env, email, form, slug, id, action) {
     const data = await fields(env, village, form, email);
     if (!data) return invalid();
     if (data.error) return retry(data);
+    if (form.get('preview') === 'yes') return retry({ ...data, preview: true, profile_json: data.profile });
     const matches = await db.publishedNamesakes(env, village.id, data.title);
     if (matches.length && form.get('distinct') !== 'yes') return retry(data, {}, matches);
     const created = await db.createUnownedListing(env, village.id, data);
@@ -217,6 +277,14 @@ export async function listingAction(env, email, form, slug, id, action) {
   if (!Number.isSafeInteger(id) || id < 1) return fail('Invalid listing.');
   const l = await db.managedListing(env, village.id, id);
   if (!l) return fail('Listing unavailable.');
+  if (action === 'move-pin') {
+    const move = form.get('move');
+    if (!moderator || !['up', 'down'].includes(move)) return fail('Cannot move this pin.');
+    const result = await db.movePin(env, village.id, id, move === 'up' ? -1 : 1);
+    if (result.meta?.changes !== 2) return fail('Check the current pin order and try again.');
+    await audit(GA.pinMoved, id, move);
+    return redirect(panel(slug) + '#pins');
+  }
   if (action === 'pin' || action === 'unpin') {
     if (!moderator) return fail('Only village or site owners can pin listings.');
     const pinned = action === 'pin';
@@ -303,6 +371,7 @@ export async function listingAction(env, email, form, slug, id, action) {
   const data = await fields(env, village, form, email);
   if (!data || (data.contact && (!moderator || l.owner_user_id))) return invalid();
   if (data.error) return retry(data, l);
+  if (form.get('preview') === 'yes') return retry({ ...data, preview: true, profile_json: data.profile }, l);
   if (!(await db.updateListing(env, l, data, moderator)).meta.changes) return fail('The listing has changed.');
   await audit(GA.listingEdited, id);
   const visible = l.status === 'published' && (moderator || village.moderation_level === 'auto');
