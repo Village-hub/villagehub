@@ -6,7 +6,7 @@
 
 ## Contributor handover · 17 December 2026
 
-[Production v0.11.0](https://github.com/Village-hub/villagehub/releases/tag/v0.11.0) is in beta on schema 0017. The v0.12.0 candidate requires 0018 and 0019. It adds collapsible panels, review counts, listing filters, preview, completeness hints, pin ordering and village activity. Public pages gain quick navigation, announcements, open business filtering and the next weekly meeting. Village and site owners can pin published business or club/group pages above the feed. Existing standalone group pages remain editable.
+[Production v0.12.0](https://github.com/Village-hub/villagehub/releases/tag/v0.12.0) is live in beta on schema 0019. [v0.13.0](docs/ROADMAP.md#v0130--resident-membership-and-village-layout) focuses on joining villages as a resident. The village directory will also use the full width below the feed and calendar.
 
 ### Start here
 
@@ -16,14 +16,14 @@
 
 ### Next releases
 
-Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only beta checks](docs/BETA.md), gated production delivery, review alerts, atomic handover, owner invitations and HTTPS safeguards. Automatic deployment and [monitoring](docs/DEPLOYMENT.md#worker-monitoring) still need live verification. The v0.10.0 public contact is `contact@villagehub.uk`. Personal replies come from the monitored Proton inbox.
+Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only beta checks](docs/BETA.md), gated production delivery, review alerts, atomic handover, owner invitations and HTTPS safeguards. The [v0.12.0 workflow](https://github.com/Village-hub/villagehub/actions/runs/50263303029) verified automatic production backup and deployment. The public contact is `contact@villagehub.uk`. Personal replies come from the monitored Proton inbox.
 
 | Milestone | Priorities |
 |---|---|
 | v0.9.0 | Released. Village search and filters, public profiles, welcome text and resources, social links, owner shortcuts and contributor guides. |
 | v0.10.0 | Released with privacy checks, CI reporting, deployment safeguards, monitoring, contact arrangements and documentation. |
-| After v0.10.0 | Start the [Tideswell beta](docs/BETA.md). Gather feedback in person and add real local businesses to exercise the directory. |
-| v0.11.0 onward | Beta work includes public contact details, club and business feeds, village aggregation and one-off or repeating events. Test the organisation finder, duplicate warnings, owner dashboard, author controls, series edits and village feed filters in UAT. Test public directions, special hours, event previews and discovery, sharing and linked listings. |
+| v0.11.0–v0.12.0 | Released during the [Tideswell beta](docs/BETA.md). Includes linked listings, feeds, recurring events, owner tools, pins and village discovery. |
+| v0.13.0 | Resident membership, home village, personalised updates, favourites and saved events. Wider business and group directory below the feed and calendar. |
 | v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
 
 **Later backlog** · Add per-listing hero image uploads for clubs and businesses. Explore a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
