@@ -66,6 +66,10 @@ async function overview(env, village) {
   const row = l => `<div class="listing-row">
     <h3><a href="${panel(village.slug)}&amp;edit=${l.id}">${esc(l.title)} · #${l.id}</a></h3>
     <span class="muted">${l.kind === 'group' ? 'Group' : 'Business'} · ${l.archived_at ? 'Archived' : esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</span>
+    ${l.status === 'published' && !l.archived_at ? `
+      <form method="post" action="${endpoint(village.slug)}/${l.id}/${l.pinned ? 'unpin' : 'pin'}">
+        <button>${l.pinned ? 'Unpin from village page' : 'Pin above village feed'}<span class="sr-only"> · ${esc(l.title)}</span></button>
+      </form>` : ''}
     ${invitation(env, l, true)}
   </div>`;
   return page('Listings in ' + village.name, `
@@ -213,6 +217,14 @@ export async function listingAction(env, email, form, slug, id, action) {
   if (!Number.isSafeInteger(id) || id < 1) return fail('Invalid listing.');
   const l = await db.managedListing(env, village.id, id);
   if (!l) return fail('Listing unavailable.');
+  if (action === 'pin' || action === 'unpin') {
+    if (!moderator) return fail('Only village or site owners can pin listings.');
+    const pinned = action === 'pin';
+    const result = await db.setListingPin(env, village.id, id, pinned);
+    if (!result.meta?.changes) return fail('Only published listings can be pinned.');
+    await audit(pinned ? GA.listingPinned : GA.listingUnpinned, id);
+    return redirect(panel(slug));
+  }
   if (action === 'share') {
     const destination = await db.listingVillage(env, String(form.get('destination') || ''));
     if (!destination || destination.id === village.id || l.archived_at || l.status !== 'published' ||

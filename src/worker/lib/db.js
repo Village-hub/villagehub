@@ -219,8 +219,14 @@ export function findOrganisations(env, villageId, title) {
     AND instr(lower(title),lower(?)) > 0 ORDER BY title COLLATE NOCASE LIMIT 20`, [villageId, title]);
 }
 
+export function setListingPin(env, villageId, id, pinned) {
+  return run(env, `UPDATE listings SET pinned = ?
+    WHERE village_id = ? AND id = ? AND status = 'published' AND archived_at IS NULL`,
+    [Number(pinned), villageId, id]);
+}
+
 export function villageListings(env, villageId) {
-  return getAll(env, `SELECT id, title, kind, status, archived_at, owner_user_id, description, url, profile_json
+  return getAll(env, `SELECT id, title, kind, status, pinned, archived_at, owner_user_id, description, url, profile_json
     FROM listings WHERE village_id = ? ORDER BY archived_at IS NOT NULL, title COLLATE NOCASE`, [villageId]);
 }
 
@@ -262,7 +268,7 @@ export function updateListing(env, listing, data, moderator) {
 
 export function setListingArchive(env, listing, archive, actor, moderator) {
   return batch(env, [
-    { sql: `UPDATE listings SET archived_at = CASE WHEN ? THEN datetime('now') ELSE NULL END,
+    { sql: `UPDATE listings SET pinned = 0, archived_at = CASE WHEN ? THEN datetime('now') ELSE NULL END,
       updated_at = datetime('now') WHERE id = ? AND village_id = ? AND (archived_at IS NULL) = ?
       AND (? OR EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON u.id = o.user_id
         WHERE o.listing_id = listings.id AND u.email = ?))`,
