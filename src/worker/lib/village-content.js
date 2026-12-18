@@ -1,6 +1,16 @@
 import { isHttpUrl } from './validate.js';
 import { escapeHtml as esc } from './html.js';
 
+import { ukParts } from './dates.js';
+
+export function villageNotice({ announcement, expires }, now = Date.now()) {
+  const { year, month, day } = ukParts(now);
+  const date = [year, month, day].map(n => String(n).padStart(2, '0')).join('-');
+  if (!announcement || (expires && expires < date)) return '';
+  return `<aside class="card bulletin"><h2>Village announcement</h2><p>${esc(announcement)}</p>
+    ${expires ? `<small>Until ${esc(expires)} inclusive</small>` : ''}</aside>`;
+}
+
 const slots = [0, 1, 2, 3, 4];
 
 export function parseVillageContent(form) {
@@ -9,6 +19,12 @@ export function parseVillageContent(form) {
   const welcome = read('welcome');
   if (description.length > 160 || welcome.length > 800) {
     return { error: 'Use up to 160 characters for the description and 800 for the welcome.' };
+  }
+  const announcement = read('announcement');
+  const expires = read('expires');
+  if (announcement.length > 400 || (expires && (!/^\d{4}-\d{2}-\d{2}$/.test(expires) ||
+      !Number.isFinite(Date.parse(expires)) || new Date(expires).toISOString().slice(0, 10) !== expires))) {
+    return { error: 'Use a valid expiry date and up to 400 characters for the announcement.' };
   }
   const resources = [];
   for (const i of slots) {
@@ -20,14 +36,18 @@ export function parseVillageContent(form) {
     }
     resources.push({ label, url });
   }
-  return { content: { description, welcome, resources } };
+  return { content: { description, welcome, resources, announcement, expires } };
 }
 
 export function villageContentForm(v) {
-  const { description, welcome, resources = [] } = JSON.parse(v.content_json || '{}');
-  return `<details class="profile"><summary>Welcome and local resources</summary>
+  const { description, welcome, announcement, expires, resources = [] } = JSON.parse(v.content_json || '{}');
+  return `<details class="profile"><summary>Welcome and local resources · Announcement</summary>
     <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/content">
       <p>These details are public. Leave a field blank to remove it.</p>
+      <label>Announcement above the village feed
+        <textarea name="announcement" maxlength="400" rows="3">${esc(announcement || '')}</textarea></label>
+      <label>Show until the end of this UK date (optional)
+        <input type="date" name="expires" value="${esc(expires || '')}"></label>
       <label>Village description (160 characters)
         <input name="description" maxlength="160" value="${esc(description || '')}"></label>
       <label>Welcome message (800 characters)
