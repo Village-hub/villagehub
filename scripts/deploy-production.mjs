@@ -1,29 +1,32 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdirSync, unlinkSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { productionConfig } from './production.mjs';
 import { checkBeta } from './check-beta.mjs';
 import { migrationHistorySql } from '../src/worker/lib/db.js';
+import { archiveProduction } from './snapshot.mjs';
 
 export function verifyPromotion(env, prs, head, tree, candidateTree) {
   const sha = env.GITHUB_SHA;
-  const candidate = env.BACKED_UP_UAT_SHA;
+  const candidate = env.UAT_PARENT;
+  const promotion = prs.find(pr => pr.merged_at && pr.merge_commit_sha === sha &&
+    pr.base.ref === 'main' && pr.head.ref === 'uat' && pr.head.sha === candidate &&
+    pr.head.repo?.full_name === env.GITHUB_REPOSITORY);
   if (env.GITHUB_EVENT_NAME !== 'push' || env.GITHUB_REF !== 'refs/heads/main' ||
       env.GITHUB_REPOSITORY !== 'Village-hub/villagehub' ||
       !/^[a-f0-9]{40}$/.test(sha) || !/^[a-f0-9]{40}$/.test(candidate) ||
-      head !== sha || !tree || tree !== candidateTree ||
-      !prs.some(pr => pr.merged_at && pr.merge_commit_sha === sha &&
-        pr.base.ref === 'main' && pr.head.ref === 'uat' && pr.head.sha === candidate &&
-        pr.head.repo?.full_name === env.GITHUB_REPOSITORY)) {
-    throw Error('Expected the current main promotion of the backed-up UAT revision');
+      head !== sha || !tree || tree !== candidateTree || !promotion) {
+    throw Error('Expected the current main merge commit of the exact UAT revision');
   }
+  return promotion;
 }
 
 export function verifyTarget(config, db, settings) {
   const target = config.d1_databases[0];
   const bindings = settings.bindings;
   if (config.account_id !== 'f7aed40f6cb2019a8b104bde21641a97' ||
+      target.database_id !== '7cd27f74-524c-402e-bcf5-a418c7ee7707' ||
       db.uuid !== target.database_id || db.name !== target.database_name ||
       !bindings.some(b => b.name === 'DB' && b.type === 'd1' && b.id === db.uuid) ||
       bindings.some(b => b.name === 'DISPLAY_MAGIC_LINKS') ||
@@ -38,13 +41,29 @@ export function verifySchema(applied, files, complete = false) {
       applied.some((row, i) => row.name !== files[i])) throw Error('Unexpected D1 migration history');
 }
 
+export async function withSnapshot(env, run, archive = archiveProduction) {
+  mkdirSync('exports', { recursive: true });
+  const before = new Set(readdirSync('exports'));
+  run('backup');
+  const files = readdirSync('exports').filter(f => /^production-\d+\.sql$/.test(f) && !before.has(f));
+  if (files.length !== 1) throw Error('Expected exactly one new production dump');
+  const path = 'exports/' + files[0];
+  try {
+    await archive(readFileSync(path), env);
+  } finally {
+    unlinkSync(path);
+  }
+}
+
 async function deploy(env) {
   const git = ref => execFileSync('git', ['rev-parse', '--verify', ref], { encoding: 'utf8' }).trim();
   const config = productionConfig(env);
-  if (!env.CLOUDFLARE_API_TOKEN || !env.GH_TOKEN ||
+  const scheduled = env.GITHUB_EVENT_NAME === 'schedule';
+  if (!env.CLOUDFLARE_API_TOKEN || !env.GH_TOKEN || !env.BACKUP_PUBLIC_KEY || !env.BACKUP_REPO_TOKEN ||
+      env.GITHUB_REF !== 'refs/heads/main' || env.GITHUB_REPOSITORY !== 'Village-hub/villagehub' ||
       config.account_id !== 'f7aed40f6cb2019a8b104bde21641a97' ||
       env.UAT_ACCOUNT_ID !== '7e9712b093e47cc6feeb47798b0084d3' ||
-      !/^[a-f0-9]{40}$/.test(env.BACKED_UP_UAT_SHA) || git('HEAD') !== env.GITHUB_SHA) {
+      git('HEAD') !== env.GITHUB_SHA) {
     throw Error('Missing credentials, target or checkout mismatch');
   }
   async function api(url, token, body) {
@@ -58,8 +77,14 @@ async function deploy(env) {
   }
   const repo = 'https://api.github.com/repos/Village-hub/villagehub/';
   const current = async () => (await api(repo + 'git/ref/heads/main', env.GH_TOKEN)).object.sha;
-  verifyPromotion(env, await api(repo + 'commits/' + env.GITHUB_SHA + '/pulls', env.GH_TOKEN),
-    await current(), git('HEAD^{tree}'), git(env.BACKED_UP_UAT_SHA + '^{tree}'));
+  // Require a merge commit and compare its second parent to GitHub's merged PR.
+  if (!scheduled) {
+    const promotion = verifyPromotion({ ...env, UAT_PARENT: git('HEAD^2') },
+      await api(repo + 'commits/' + env.GITHUB_SHA + '/pulls', env.GH_TOKEN),
+      await current(), git('HEAD^{tree}'), git('HEAD^2^{tree}'));
+    const merged = await api(repo + 'pulls/' + promotion.number, env.GH_TOKEN);
+    if (merged.merged_by?.id !== 22677773) throw Error('Promotion must be merged by the authorised release owner');
+  }
   async function cloud(path, body) {
     const data = await api('https://api.cloudflare.com/client/v4/accounts/' + config.account_id + path,
       env.CLOUDFLARE_API_TOKEN, body);
@@ -75,10 +100,17 @@ async function deploy(env) {
     return query.results;
   };
   const run = action => execFileSync(process.execPath, ['scripts/production.mjs', action],
-    { stdio: ['ignore', 'inherit', 'inherit'], env: { ...env, GH_TOKEN: '' } });
+    { stdio: action === 'backup' ? 'ignore' : ['ignore', 'inherit', 'inherit'],
+      env: { ...env, GH_TOKEN: '', BACKUP_REPO_TOKEN: '' } });
+  if (scheduled) {
+    if (await current() !== env.GITHUB_SHA) throw Error('Stale backup workflow');
+    await withSnapshot(env, run);
+    return;
+  }
   run('check');
   const applied = await history();
   verifySchema(applied, files);
+  await withSnapshot(env, run);
   if (await current() !== env.GITHUB_SHA) throw Error('Superseded release');
   if (applied.length < files.length) run('migrate');
   verifySchema(await history(), files, true);
