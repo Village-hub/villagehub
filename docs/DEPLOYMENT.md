@@ -3,6 +3,12 @@
 How code travels from idea to production, and the exact commands for each deploy.
 Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
+## v0.12.0 beta checks
+
+Apply 0018 (village pins) then 0019 (pin order) before deploying the candidate. Check the migration ledger first. Both changes are additive. Existing pins start in listing ID order. For rollback, restore the previous Worker and preserve both columns.
+
+On isolated UAT, open /tideswell and test the village shortcuts and open business filter. Preview an edited listing and verify the published page stays unchanged. As an owner, move two pins, check their public order and confirm a second village stays unchanged. Check notice expiry at UK midnight and verify that an ordinary account cannot read management history. Check the management forms on a narrow screen with JavaScript on and off.
+
 ## Branching model
 
 ```
@@ -129,7 +135,23 @@ Caveats:
 
 ## Backups (weekly, manual)
 
-PREPROD_PLAN Track B item 7 — until a cron→R2 export job exists (backlog), backups are a weekly manual D1 export:
+### Automated production snapshots
+
+The scheduled job runs from main at 03:23 UTC daily when `PRODUCTION_BACKUPS_ENABLED=true`. A production release always takes an additional snapshot before migration or deployment. Scheduled runs cannot migrate or deploy. Check Actions for failures, token expiry or a missing daily snapshot. A schedule starts only after this workflow reaches main.
+
+The runner checks the production binding, exports D1, tests an in-memory restore, compresses and encrypts with AES-256-GCM and wraps the random key with RSA-OAEP SHA-256. It checks the pinned public key and private repository identity, then reads the committed ciphertext back and compares bytes. Failure blocks release. The encrypted file limit is 50 MiB. Review storage growth and retention monthly. Deleting files does not purge Git history. No SQL or keys belong in Actions artifacts.
+
+Download a trusted .vhenc file from the private Village-hub/villagehub-backups repository into ignored exports/. On the original Windows user profile run:
+
+```powershell
+Add-Type -AssemblyName System.Security
+$key = Join-Path $env:LOCALAPPDATA 'VillageHub\\backup-recovery.dpapi'
+[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($key), $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)) | node scripts/snapshot.mjs exports/snapshot.vhenc exports/restored.sql
+```
+
+The command validates the digest and schema in memory before creating a new SQL file. Rehearse using disposable storage. Never import into live D1 without a reviewed recovery plan. Organisation owners can access the encrypted files. Escrow the recovery PEM separately in a restricted offline vault and test another custodian's recovery before retiring this Windows account. A copy of the DPAPI file alone is insufficient. Never upload the private key to GitHub.
+
+### Manual fallback and UAT exports
 
 ```bash
 npm run db:export:remote   # → exports/remote-dump.sql (schema + data, plain SQL)
@@ -137,9 +159,9 @@ npm run db:export:remote   # → exports/remote-dump.sql (schema + data, plain S
 
 - The command above is UAT only. For production create the ignored `exports/` directory and run `node scripts/production.mjs backup` with the production environment below. It writes a timestamped production dump.
 - `exports/` is gitignored, so dumps never enter the repo. Copy them off-machine once real user emails exist (UAT testing onward); they are personal-data backups under UK GDPR like everything else in D1.
-- Also take a dump immediately **before** each uat → main release merge: it's the rollback reference for "what production looked like before this release".
+- For manual releases take a dump immediately **before** each uat → main release merge: it's the rollback reference for "what production looked like before this release".
 - Verify each trusted export locally with `node scripts/verify-backup.mjs exports/production-<timestamp>.sql` using the actual file name and current Node 24. The check restores into memory, checks SQLite integrity, foreign keys, core tables, Tideswell and listing ownership, then prints a SHA-256 digest. It does not establish freshness or prove that every row was exported. Check the source account, database and export time separately.
-- Keep the file and digest private. Store an encrypted copy off the development machine, then verify that copy against the original digest. Never attach a dump to a PR or Actions run. UAT exports reuse the same filename, so preserve a dated copy before the next export. Neither CI nor the production deployment job transfers backups.
+- Keep the file and digest private. Store an encrypted copy off the development machine, then verify that copy against the original digest. Never attach a dump to a PR or Actions run. UAT exports reuse the same filename, so preserve a dated copy before the next export. Only encrypted production snapshots are uploaded automatically.
 
 ## UAT sign-off criteria (before merging uat → main)
 
@@ -171,11 +193,11 @@ Record the commit, CI run, UAT deployment ID, migration state, tester and date f
 Leave the repository variable `PRODUCTION_DEPLOY_ENABLED` unset until the following controls have been reviewed. The manual procedure remains available. Use one deployment path per release.
 
 1. Protect `main` against direct pushes. Require the CI smoke check and a reviewed promotion from this repository's permanent `uat` branch. Use a merge commit to preserve the candidate revision.
-2. Create a GitHub `production` environment restricted to `main` with required reviewer approval. Store the dedicated production token only there as `PRODUCTION_CLOUDFLARE_API_TOKEN`. Configure environment variables `PRODUCTION_DATABASE_ID`, `PRODUCTION_ACCOUNT_ID` and `UAT_ACCOUNT_ID`. Check the existing Worker has four secret bindings and the correct D1 database. Production requires a separate approval for each deployment. Keep automation off if these protections are unavailable.
-3. After UAT sign-off, export the production database following the backup procedure. Verify the export in isolated storage and record its private location, time and SHA-256 digest. Set the production environment variable `BACKED_UP_UAT_SHA` to the complete 40-character signed-off UAT commit. This records operator confirmation. CI cannot check the off-machine backup itself. Repeat if the candidate changes.
-4. Enable `PRODUCTION_DEPLOY_ENABLED=true` at repository level only after setup. Merge the promotion. CI reruns the smoke suites on the merged commit. Before approving the production job, check the source revision, backup evidence, migration changes and rollback plan. PRs and manual workflow runs cannot start this job.
-5. The job checks the current main revision, matching merged PR and identical Git trees, production bindings and migration history. It bundles locally, applies pending migrations, verifies the ledger, deploys and runs the public beta checks. It never seeds a database. A failed check after migration or deployment requires manual investigation before retrying. See launch verification below.
-6. Record the Worker version ID and commit, verify real sign-in and publish the tag and release notes for that exact commit. Clear the backup confirmation. Disable the repository variable to pause future deployments. Review pending jobs separately.
+2. Restrict the GitHub production environment to the main branch. Store PRODUCTION_CLOUDFLARE_API_TOKEN there with the verified PRODUCTION_DATABASE_ID, PRODUCTION_ACCOUNT_ID and UAT_ACCOUNT_ID variables. Store BACKUP_PUBLIC_KEY as an environment variable. Set the BACKUP_REPO_TOKEN environment secret to a fine-grained token with Contents read/write on the private backup repository alone.
+3. After UAT sign-off the release owner (GitHub user ID 22677773) merges the same-repository uat → main PR using a merge commit. This merge authorises deployment. No second environment approval is required. Check the migration and rollback plan beforehand.
+4. Set PRODUCTION_DEPLOY_ENABLED=true at repository level after setup. Push CI reruns the smoke suites. Production requires the current main SHA, matching merged PR, release owner, identical UAT tree and verified production binding. Manual and PR runs cannot deploy.
+5. The job checks migration history, verifies the encrypted backup, applies outstanding migrations, verifies the ledger, deploys and probes the public site. Investigate failures before retrying. For retries verify the current main revision and backup evidence.
+6. Record the Worker version and commit, verify real sign-in and publish the tag and release notes. Disable the deployment switch to pause future deployments. The separate schedule switch controls daily backups.
 
 ## Initial production setup and recovery
 

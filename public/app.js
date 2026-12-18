@@ -7,6 +7,19 @@ document.addEventListener('submit', (event) => {
   if (message && !window.confirm(message)) event.preventDefault();
 });
 
+// Remember open panels within this tab. Never persist form data or account details.
+const sections = document.querySelectorAll('.manage-sections details[id]');
+for (const section of sections) {
+  const key = 'manage:' + section.id;
+  try { section.open = sessionStorage.getItem(key) === 'open'; } catch {}
+  section.addEventListener('toggle', () => {
+    try {
+      if (section.open) sessionStorage.setItem(key, 'open');
+      else sessionStorage.removeItem(key);
+    } catch {}
+  });
+}
+
 // Share only the public permalink provided by the server. Never copy the current
 // location, which may include search terms or private sign-in parameters.
 for (const link of document.querySelectorAll('a[data-share]')) {

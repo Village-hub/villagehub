@@ -50,6 +50,8 @@
 --   group_pages    id, village_id FK CASCADE, slug, title, about, meets, activities, contacts,
 --                    how_to_join, sort_order, UNIQUE (village_id, slug) — structured optional fields
 --   listings.kind  TEXT CHECK ('business'|'group') DEFAULT 'business' — Phase 5 signup-flow branching
+--   listings.pin_order INTEGER DEFAULT 0 — order within the village's pinned links (0019)
+--   listings.pinned INTEGER DEFAULT 0 — local village placement above the feed (0018)
 --   rate_limits      bucket, window_key, count — fixed-window rate-limit counters (0007); PK (bucket, window_key)
 --   governance_events id, actor_email, action, target_type, target_id, village_slug, detail, created_at —
 --                    append-only governance audit trail (0009); insert-only from the app's side

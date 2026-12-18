@@ -246,6 +246,7 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
   const listingAdmin = queues.length ? `<section class="card"><h2>Manage listings</h2>
     <p>Select a village to edit listings, review suggestions and handle ownership requests. New listings you add here are public and unclaimed.</p>
     ${queues.map(v => `<div class="listing-row"><a href="/manage?listings=${encodeURIComponent(v.slug)}">${escapeHtml(v.name)}</a> · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'}
+      <p>${v.published} published · ${v.upcoming} upcoming events · <a href="/manage?listings=${encodeURIComponent(v.slug)}&amp;history=1">Recent activity</a></p>
       <p><a class="quick-add" href="/manage?listings=${encodeURIComponent(v.slug)}&amp;edit=new">Add an unclaimed business or group<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
     </div>`).join('')}
   </section>` : '';
@@ -259,21 +260,18 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     <h1>Manage</h1>
     <p class="muted">Signed in as <strong>${escapeHtml(email)}</strong></p>
     ${notice ? `<div class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
-    <nav class="manage-nav" aria-label="Manage sections">
-      ${listingAdmin || ownerCards ? '<a href="#village-admin">Village administration</a>' : ''}
-      ${adminCard ? '<a href="#site-admin">Site administration</a>' : ''}
-      ${listingCards ? '<a href="#my-listings">Your listings</a>' : ''}
-      <a href="#my-account">My account</a>
-      <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
-    </nav>
-    ${listingAdmin || ownerCards ? `<section id="village-admin" tabindex="-1" aria-label="Village administration">${listingAdmin}${ownerCards}</section>` : ''}
-    ${adminCard ? `<section id="site-admin" tabindex="-1" aria-label="Site administration">${adminCard}</section>` : ''}
-    <section id="my-account" tabindex="-1" aria-label="My account">
-    <h2>My account</h2>
-    <div class="card">
-      <h2 style="margin-top:0">Your villages</h2>
-      ${villageLinks}
-    </div>${pendingClaims}${listingCards}${renderOnboardingCard(roleIntent)}${dangerCard}</section>`;
+    <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
+    <div class="manage-sections">
+      ${listingAdmin ? `<details id="village-admin"><summary>Manage listings and pins · ${queues.reduce((n, v) => n + v.pending + v.requests, 0)} awaiting review</summary>${listingAdmin}</details>` : ''}
+      ${ownerCards}
+      ${adminCard ? `<details id="site-admin"><summary>Site administration</summary>${adminCard}</details>` : ''}
+      ${listingCards ? `<details id="owned-pages"><summary>Your listings</summary>${listingCards}</details>` : ''}
+      ${pendingClaims ? `<details id="my-claims"><summary>Claims awaiting review (${claims.length})</summary>${pendingClaims}</details>` : ''}
+      <details id="my-account"><summary>My account</summary>
+        <div class="card"><h2>Your villages</h2>${villageLinks}</div>
+        ${renderOnboardingCard(roleIntent)}${dangerCard}
+      </details>
+    </div>`;
   return htmlPage('Manage', body);
 }
 
@@ -467,21 +465,6 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
       </ul>`
     : '<p class="muted">No group pages yet.</p>';
 
-  const newGroupForm = `
-      <details style="margin:.5rem 0">
-        <summary>Add a group page</summary>
-        <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/groups" style="margin-top:.5rem">
-          <input type="text" name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="63" placeholder="page-slug (lowercase, hyphens)" aria-label="Group page slug" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px">
-          <input type="text" name="title" required maxlength="200" placeholder="Title *" aria-label="Group page title" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
-          <textarea name="about" rows="2" placeholder="About" aria-label="About" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;font-family:inherit;margin-top:.35rem"></textarea>
-          <input type="text" name="meets" placeholder="Meets" aria-label="Meets" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
-          <input type="text" name="activities" placeholder="Activities" aria-label="Activities" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
-          <input type="text" name="contacts" placeholder="Contacts" aria-label="Contacts" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
-          <input type="text" name="how_to_join" placeholder="How to join" aria-label="How to join" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
-          <button type="submit" style="margin-top:.35rem">Create group page</button>
-        </form>
-      </details>`;
-
   // Phase 5: member-role granting (owner-only endpoint — hide the forms from editors).
   const grantForm = v.role === 'owner' ? `
       <h3>Village members</h3>
@@ -496,16 +479,18 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
       </form>` : '';
 
   return `
-    <div class="card">
-      <h2 style="margin-top:0">Village management — ${escapeHtml(v.name)}</h2>
+    <details id="manage-${escapeHtml(v.slug)}">
+      <summary>Village management — ${escapeHtml(v.name)}${pending.length ? ' · ' + pending.length + ' pending' : ''}</summary>
+      <div class="card">
+      <h3>Businesses, clubs and groups</h3>
+      <p><a href="/manage?listings=${encodeURIComponent(v.slug)}&amp;edit=new">Create a business or club/group page</a></p>
+      <p><a href="/manage?listings=${encodeURIComponent(v.slug)}">Manage pages and pin them above the village feed</a></p>
       <p class="muted"><code>${escapeHtml(v.slug)}</code></p>
       <h3>Pending listings</h3>
       ${queue}
       <h3>Village feed (recent)</h3>
       ${postList}
-      <h3>Group pages</h3>
-      ${groupList}
-      ${newGroupForm}
+      ${groups.length ? `<h3>Existing standalone group pages</h3>${groupList}` : ''}
       ${grantForm}
       ${villageContentForm(v)}
       <h3>Moderation level</h3>
@@ -524,5 +509,6 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
         </label>
         <button type="submit" style="margin-top:.75rem">Save settings</button>
       </form>
-    </div>`;
+      </div>
+    </details>`;
 }

@@ -8,7 +8,7 @@
  * test overrides DNS lookup per-request — see scripts/smoke-village.mjs) and
  * lib/village.js.
  */
-import { profileFields, parseProfile, publicProfile } from '../lib/profile.js';
+import { openBusiness, profileFields, parseProfile, listingSummary } from '../lib/profile.js';
 import { occurrences } from '../lib/recurrence.js';
 import { authorPosts, changeAuthorPost } from '../lib/db.js';
 import { notifyReviewers } from '../lib/review-mail.js';
@@ -17,7 +17,7 @@ import { verifySession, parseCookies, SESSION_COOKIE, upsertUser } from '../lib/
 import { isVillageOwner } from '../lib/roles.js';
 import { publicPostById } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
-import { villageWelcome } from '../lib/village-content.js';
+import { villageNotice, villageWelcome } from '../lib/village-content.js';
 import { isHttpUrl, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { discoveryWindow, formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
 import { seriesDates } from '../lib/db.js';
@@ -108,7 +108,7 @@ async function getSessionEmail(request, env) {
 async function renderVillagePage(village, env, url, email) {
   const listings = await getAll(
     env,
-    `SELECT l.id, l.title, l.description, l.kind, l.featured, l.owner_user_id, c.name AS category_name
+    `SELECT l.id, l.title, l.description, l.kind, l.featured, l.pinned, l.pin_order, l.profile_json, l.owner_user_id, c.name AS category_name
        FROM listings l
        LEFT JOIN categories c ON c.id = l.category_id AND c.village_id = l.village_id
       WHERE l.village_id = ? AND l.status = 'published' AND l.archived_at IS NULL
@@ -116,6 +116,7 @@ async function renderVillagePage(village, env, url, email) {
     [village.id],
   );
   const calendar = await villageCalendar(env, village.id, url.searchParams.get('month'));
+  const pins = listings.filter(l => l.pinned).sort((a, b) => a.pin_order - b.pin_order || a.id - b.id);
   const feed = await villageFeed(env, village, url);
   // Phase 5: group pages for this village (public /groups/<slug> routes) + viewer's moderation rights.
   const groups = await getAll(
@@ -130,8 +131,11 @@ async function renderVillagePage(village, env, url, email) {
   const categories = [...new Set(listings.map(l => l.category_name || 'Other'))];
   const category = categories.find(c => c === url.searchParams.get('category'));
   const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
+  const onlyOpen = url.searchParams.get('open') === '1';
+  const now = Date.now();
   const byCategory = new Map();
   for (const l of listings) {
+    if (onlyOpen && !openBusiness(l, now)) continue;
     const key = l.category_name || 'Other';
     if ((category && category !== key) || (kind && kind !== l.kind)) continue;
     if (needle && ![l.title, l.description, key].some(s => s?.toLowerCase().includes(needle))) continue;
@@ -165,6 +169,12 @@ async function renderVillagePage(village, env, url, email) {
     </div></section>
     ${email ? `<div class="wrap village-tools"><span>Signed in as <strong>${escapeHtml(email)}</strong></span>
       ${canPost ? '<a href="/post">Post to feed</a><a href="/events/manage">Manage events</a>' : ''}</div>` : ''}
+    <nav class="wrap village-tools" aria-label="Explore the village">
+      ${feed ? '<a href="#village-feed">Feed</a>' : ''}
+      <a href="#calendar">Events</a>
+      <a href="/?kind=business#directory">Businesses</a>
+      <a href="/?kind=group#directory">Clubs &amp; groups</a>
+    </nav>
     <div class="wrap village-grid">
     ${calendar}
     <div class="village-content">
@@ -178,6 +188,11 @@ async function renderVillagePage(village, env, url, email) {
       </ul>
     </section>` : ''}
 
+    ${villageNotice(content)}
+    ${pins.length ? `<section class="card"><h2>Pinned by the village</h2>
+      <nav class="village-pins" aria-label="Pinned listings">${pins.map(l =>
+        `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
+    </section>` : ''}
     ${feed}
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
@@ -191,9 +206,10 @@ async function renderVillagePage(village, env, url, email) {
       <select name="category" aria-label="Category"><option value="">All categories</option>
         ${categories.map(c => `<option${category === c ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('')}
       </select>
+      <label class="open-filter"><input type="checkbox" name="open" value="1"${onlyOpen ? ' checked' : ''}> Businesses open now</label>
       <button class="btn btn-green" type="submit">Search</button>
     </form>` : ''}
-    ${query || kind || category ? '<p><a href="/#directory">Clear filters</a></p>' : ''}
+    ${query || kind || category || onlyOpen ? '<p><a href="/#directory">Clear filters</a></p>' : ''}
     ${[...byCategory.entries()].map(([catName, items]) => `
       <h3 class="directory-heading">${escapeHtml(catName)} <span>${items.length}</span></h3>
       <div class="directory-list">
@@ -312,11 +328,7 @@ async function renderListingPage(env, village, id, email) {
   return htmlPage(`${listing.title} · ${village.name}`, `
     <p><a href="/#directory">← ${escapeHtml(village.name)} directory</a></p>
     <article class="card public-listing">
-      <span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${escapeHtml(village.name)}</span>
-      <h1>${escapeHtml(listing.title)}</h1>
-      ${listing.description ? `<p>${escapeHtml(listing.description)}</p>` : ''}
-      ${isHttpUrl(listing.url) ? `<p><a href="${escapeHtml(listing.url)}" rel="noopener">Visit website</a></p>` : ''}
-      ${publicProfile(listing)}
+      ${listingSummary(listing, village)}
       ${claimLink(listing)}
       <p>${shareLink('/listings/' + id, 'Listing')}</p>
       <p><a href="mailto:${contactAddress(env)}?subject=${encodeURIComponent('Listing correction: ' + village.slug + ' #' + id)}">Report incorrect information by email</a></p>

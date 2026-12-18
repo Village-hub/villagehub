@@ -22,13 +22,8 @@ import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isLi
 import { EMAIL_RE, SLUG_RE, isVillageSlug, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { GOVERNANCE_ACTIONS as GA, governanceEvent, recordGovernanceEvent } from '../lib/governance.js';
 import { cookieDomainFor } from '../lib/village.js';
-import { layout } from '../lib/html.js';
+import { layout, redirect } from '../lib/html.js';
 import { createVillageRequest } from './village-requests.js';
-
-
-function redirect(location) {
-  return new Response(null, { status: 302, headers: { Location: location } });
-}
 
 function fail(message) {
   return redirect(`/manage?err=${encodeURIComponent(message)}`);
@@ -245,7 +240,7 @@ export async function handleAdminAction(request, env) {
     if (segs.length === 4 && segs[3] === 'create') {
       return listingAction(env, email, form, segs[1], null, 'create');
     }
-    if (segs.length === 5 && ['edit', 'archive', 'restore', 'request-claim', 'review-claim', 'share'].includes(segs[4])) {
+    if (segs.length === 5 && ['edit', 'archive', 'restore', 'request-claim', 'review-claim', 'share', 'pin', 'unpin', 'move-pin'].includes(segs[4])) {
       return listingAction(env, email, form, segs[1], Number(segs[3]), segs[4]);
     }
   }

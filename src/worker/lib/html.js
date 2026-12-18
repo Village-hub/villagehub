@@ -1,5 +1,9 @@
 /** Minimal server-rendered HTML helpers — no framework (project.md principle 4). */
 
+export function redirect(location) {
+  return new Response(null, { status: 302, headers: { Location: location } });
+}
+
 export function escapeHtml(value) {
   return String(value).replace(
     /[&<>"']/g,
@@ -53,6 +57,18 @@ header.site a:focus-visible, .skip-link:focus-visible { outline-color: #ffd76b; 
 .slots label { font-size: .9rem; margin-top: .3rem; }
 .slots :is(input,select), .organiser, .registry select { display:block; width:100%; min-width:0; font:inherit; padding:.6rem; background:white; border:1px solid #85917d; border-radius:6px; }
 summary { cursor:pointer; }
+.manage-sections { margin-block:1.5rem; }
+.manage-sections > details { background:white; border:1px solid #e3ddcf; border-radius:12px; margin-bottom:.6rem; }
+.manage-sections > details > summary { padding:1rem; color:var(--green); font-weight:700; overflow-wrap:anywhere; }
+.manage-sections > details[open] > summary { background:#edf3ea; border-radius:12px 12px 0 0; }
+.manage-sections > details > .card { margin:0; border:0; box-shadow:none; }
+.manage-sections summary:focus-visible { outline:3px solid var(--green); }
+@media(max-width:560px) {
+  .manage-sections :is(input,select,textarea,button), .listing-form :is(input,select,textarea,button) { max-width:100%; min-width:0; font-size:1rem; }
+  .manage-sections button, .listing-form button, .listing-row button { min-height:44px; white-space:normal; }
+  .manage-sections .card { padding:1rem; overflow-wrap:anywhere; }
+  .manage-sections fieldset { min-width:0; }
+}
 .suggestion > :is(input,select), input[type=datetime-local] {
   width:100%; padding:.6rem; border:1px solid #85917d; border-radius:6px; background:white; font:inherit;
 }

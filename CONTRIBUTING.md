@@ -2,6 +2,10 @@
 
 Thanks for helping build a free, community-owned platform for villages. 🏡
 
+## Testing management changes
+
+Use disposable local fixtures. Run `node scripts/smoke-village-beta.mjs` for date boundaries, then `npm run smoke:organisations` with the local Worker running for listing permissions, previews and pins. Management actions usually redirect to a page with a success or error message. Check the redirect destination and the saved state. A preview or invalid form may render directly without writing.
+
 ## Ground rules
 
 - **Cost-first:** prefer solutions that stay within Cloudflare's free tier ($0/month). If something costs money, say so in your PR and explain why.

@@ -142,19 +142,55 @@ export function profileFields(json, form) {
     </div>`).join('')}</details>`;
 }
 
-export function publicProfile(listing, now = Date.now()) {
-  if (!listing.profile_json) return '';
-  const { hours, links, instagram, phone, facebook, address, postcode, exceptions = [] } = JSON.parse(listing.profile_json);
-  const place = [address, postcode].filter(Boolean).join(', ');
+function scheduleAt({ hours, exceptions = [] }, now) {
   const parts = ukParts(now);
   const date = [parts.year, parts.month, parts.day].map(n => String(n).padStart(2, '0')).join('-');
   const upcoming = exceptions.filter(e => e.until >= date).sort((a, b) => a.from.localeCompare(b.from));
   const override = upcoming.find(e => e.from <= date);
   const today = override || hours[days.findIndex(day => day.startsWith(parts.weekday))];
   const local = [parts.hour, parts.minute].map(n => String(n).padStart(2, '0')).join(':');
-  const group = listing.kind === 'group';
+
   const active = (today?.start && today.start <= local && local < today.end) ||
     (today?.second && today.second <= local && local < today.finish);
+  return { today, override, upcoming, active, local, date };
+}
+
+export function openBusiness(listing, now = Date.now()) {
+  return listing.kind === 'business' && !!listing.profile_json &&
+    Boolean(scheduleAt(JSON.parse(listing.profile_json), now).active);
+}
+
+function nextMeeting(profile, now) {
+  // Use UK noon for subsequent calendar days to avoid DST boundary skips.
+  const current = scheduleAt(profile, now);
+  const noon = Date.parse(current.date + 'T12:00:00Z');
+  for (let i = 0; i <= 7; i++) {
+    const { today, date } = i ? scheduleAt(profile, noon + i * 86400000) : current;
+    const start = [today?.start, today?.second].find(t => t && (i || t > current.local));
+    if (start) {
+      const label = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Europe/London' }).format(noon + i * 86400000);
+      return `<p>Next scheduled meeting · <time datetime="${esc(date)}T${esc(start)}">${label} at ${esc(start)}</time></p>`;
+    }
+  }
+  return '';
+}
+
+export function listingSummary(listing, village, preview = false) {
+  const heading = preview ? 'h2' : 'h1';
+  return `<span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${esc(village.name)}</span>
+    <${heading}>${esc(listing.title)}</${heading}>
+    ${listing.description ? `<p>${esc(listing.description)}</p>` : ''}
+    ${isHttpUrl(listing.url) ? `<p><a href="${esc(listing.url)}" rel="noopener">Visit website</a></p>` : ''}
+    ${publicProfile(listing)}`;
+}
+
+export function publicProfile(listing, now = Date.now()) {
+  if (!listing.profile_json) return '';
+  const profile = JSON.parse(listing.profile_json);
+  const { hours, links, instagram, phone, facebook, address, postcode } = profile;
+  const place = [address, postcode].filter(Boolean).join(', ');
+  const group = listing.kind === 'group';
+  const { today, override, upcoming, active } = scheduleAt(profile, now);
   const badge = active ? (group ? 'Meeting now' : 'Open now') :
     override ? (override.start ? 'Special hours today' : 'Closed today') :
     today?.mode === 'arrange' ? 'By arrangement today' : '';
@@ -166,6 +202,7 @@ export function publicProfile(listing, now = Date.now()) {
   return `<details class="schedule" open><summary>${group ? 'Meeting times' : 'Opening hours'}${badge ? ' · <strong>' + badge + '</strong>' : ''}</summary>
     ${upcoming.length ? `<h3>Special hours</h3><ul>${upcoming.map(e =>
       `<li>${esc(e.from === e.until ? e.from : e.from + ' to ' + e.until)} · ${e.start ? esc(e.start + '–' + e.end) : 'Closed'}</li>`).join('')}</ul><strong>Regular hours</strong>` : ''}
+    ${group ? nextMeeting(profile, now) : ''}
     <ul>${rows.join('')}</ul><small>All times are UK local time.</small></details>
     ${place ? `<p>${esc(place)}<br><a href="https://www.google.com/maps/dir/?api=1&amp;destination=${encodeURIComponent(place)}" rel="noopener noreferrer">Directions in Google Maps ↗</a></p>` : ''}
     ${phone && validPhone(phone) ? `<p>Call <a href="tel:${phone.replace(/[^+0-9]/g, '')}">${esc(phone)}</a></p>` : ''}

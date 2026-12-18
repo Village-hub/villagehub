@@ -6,14 +6,14 @@ const main = 'a'.repeat(40);
 const uat = 'b'.repeat(40);
 const repo = 'Village-hub/villagehub';
 const env = { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main',
-  GITHUB_REPOSITORY: repo, GITHUB_SHA: main, BACKED_UP_UAT_SHA: uat };
+  GITHUB_REPOSITORY: repo, GITHUB_SHA: main, UAT_PARENT: uat };
 const head = { ref: 'uat', sha: uat, repo: { full_name: repo } };
 const pr = { head, merged_at: '2026-12-17', merge_commit_sha: main, base: { ref: 'main' } };
 const check = (vars = {}, change = {}, current = main, tree = 'same') =>
   verifyPromotion({ ...env, ...vars }, [{ ...pr, ...change }], current, 'same', tree);
 check();
 for (const vars of [{ GITHUB_EVENT_NAME: 'pull_request' }, { GITHUB_REF: 'refs/heads/uat' },
-  { BACKED_UP_UAT_SHA: '' }, { BACKED_UP_UAT_SHA: main }]) assert.throws(() => check(vars));
+  { UAT_PARENT: '' }, { UAT_PARENT: main }]) assert.throws(() => check(vars));
 for (const change of [{ merged_at: null }, { merge_commit_sha: uat }, { head: { ...head, ref: 'feature' } },
   { head: { ...head, repo: { full_name: 'fork/villagehub' } } }]) assert.throws(() => check({}, change));
 assert.throws(() => check({}, {}, uat));
@@ -21,7 +21,7 @@ assert.throws(() => check({}, {}, main, 'changed'));
 
 const config = productionConfig({ UAT_ACCOUNT_ID: 'a'.repeat(32),
   CLOUDFLARE_ACCOUNT_ID: 'f7aed40f6cb2019a8b104bde21641a97',
-  PRODUCTION_DATABASE_ID: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' });
+  PRODUCTION_DATABASE_ID: '7cd27f74-524c-402e-bcf5-a418c7ee7707' });
 const db = { name: 'village-hub-production-db', uuid: config.d1_databases[0].database_id };
 const bindings = ['SESSION_SECRET', 'SITE_OWNER_EMAILS', 'MAIL_FROM', 'BREVO_API_KEY']
   .map(name => ({ type: 'secret_text', name }));
