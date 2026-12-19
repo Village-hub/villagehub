@@ -4,6 +4,29 @@
 
 Use one focused PR per task. Link the PR and record test evidence when ticking an item. Use disposable data for reproductions.
 
+## v0.14.0 — Listing covers and new village review
+
+### Account display names
+
+- [ ] Let users choose, edit or clear a display name in account settings. Trim, limit length and escape on output. Use “Member” when unset. Never derive names from email addresses.
+- [ ] Replace email labels on village pages, dashboard greetings, post attribution and the new village review list. Keep email private for sign-in, account confirmation and restricted administration where required. Preserve explicitly published business contact details.
+- [ ] Keep identity and permissions independent of names. Test duplicate names, existing accounts, malicious input, account erasure and missing names across pages and feeds.
+
+### One cover per business or group
+
+- [ ] Trial a local editor during v0.13 UAT. Choose JPEG, PNG or WebP, drag or use the keyboard to position, zoom, reset and preview a 16:9 crop. Export a static WebP up to 1280 × 720 and 250 KB. See [image checks](IMAGES.md).
+- [ ] Prove independent decode, validation and metadata removal within Worker Free limits before accepting uploads. Measure memory and CPU with malformed and oversized inputs.
+- [ ] Verify separate private UAT and production R2 targets, quotas, read monitoring, export and restore before enabling each environment. Keep the £0/month target. Store only the processed cover through a portable adapter.
+- [ ] Let listing owners and co-owners add, replace or remove one cover on the listing detail page. Require publishing rights and alt text. Keep the placeholder and existing forms usable without JavaScript. Test moderation, reporting, removal, privacy and cleanup on replacement, archive and deletion.
+- [ ] Verify phone, desktop and keyboard use and permissions across listings and villages. Defer directory thumbnails, village banners, feed and event images and galleries.
+
+### Automatic village approval and retrospective review
+
+- [ ] Route both public and dashboard requests through verified sign-in. Confirm the village with the signed-in requester before publishing immediately. Never grant roles from an unverified contact field. Keep existing pending requests under manual review.
+- [ ] Validate names and reserved or duplicate slugs, rate limit creation and atomically create the village, requester Village Owner role, audit entry and outstanding review. Keep listing moderation at `approve_all`. Joining as a resident remains separate.
+- [ ] Add **New villages to review** to the Site Owner view of `/manage`. Show name, village link, requester, creation time and note. Offer **Mark reviewed** and **Suspend** with a reason. Record actor and time, preserve history and reuse Site Owner restoration.
+- [ ] Test concurrent requests, replay, unauthorised actions, private requester details, suspension across hosts and discovery, and recovery. Verify reviewed villages leave the queue without changing their visibility.
+
 ## v0.13.0 — Resident membership and village layout
 
 **Primary goal:** A signed-in resident can make Tideswell their home village and keep up with other villages they join. The current “I'm a resident” answer records a preference only. Never enrol existing accounts automatically.
@@ -101,7 +124,7 @@ UAT includes CI reporting, private diagnostics, beta guidance, feed privacy, gat
 
 ### Later backlog
 
-- Image uploads for business, club and village heroes. Revisit storage costs, validation, privacy and accessibility before choosing a release.
+- Village hero uploads and images in feed posts and events.
 - A separate village forum needs a moderation plan. Keep public feeds limited to authorised publishers.
 
 ## v1.0.0 — Deferred until after beta

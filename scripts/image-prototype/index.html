@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cover editor · Village Hub</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; background:#faf6eb; color:#153f32; font:1rem/1.5 "Segoe UI",sans-serif }
+  main { width:min(94%,760px); margin:4vh auto }
+  header { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #b6c3af; padding-bottom:12px }
+  strong,h1 { font-family:Georgia,serif }
+  strong { font-size:1.4rem }
+  small { letter-spacing:.12em; text-transform:uppercase }
+  h1 { font-size:clamp(2rem,6vw,3rem); margin:20px 0 0 }
+  p { margin:4px 0 16px }
+  canvas { display:block; width:100%; background:#fff; touch-action:none; cursor:grab; border-radius:10px }
+  canvas:active { cursor:grabbing }
+  input,button,a { font:inherit; max-width:100%; accent-color:#205c45 }
+  input[type=file] { margin-bottom:16px }
+  button,a,input::file-selector-button { background:#205c45; color:white; border:0; border-radius:6px; padding:10px 16px; cursor:pointer; text-decoration:none }
+  button:first-of-type { background:#e4ebdb; color:#153f32 }
+  label,footer { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:14px 0 }
+  input[type=range] { flex:1; min-width:80px }
+  input[type=text] { width:100%; padding:10px; border:1px solid #809c86; border-radius:5px }
+  :focus-visible { outline:3px solid #af4d13; outline-offset:3px }
+</style>
+<main>
+  <header><strong>Village Hub</strong><small>Browser preview</small></header>
+  <h1>Listing cover</h1>
+  <p>Choose a JPEG, PNG or WebP up to 8 MB. Your photo stays on this device.</p>
+  <input type="file" aria-label="Choose cover photo" accept="image/jpeg,image/png,image/webp">
+  <section hidden>
+    <canvas tabindex="0" aria-label="Cover crop" aria-describedby="help"></canvas>
+    <label>Zoom <input type="range" min="1" max="3" step=".01" value="1"><output>100%</output></label>
+    <p id="help">Drag the photo or focus it and use the arrow keys to adjust the crop.</p>
+    <label>Image description <input type="text" maxlength="200" placeholder="Describe what visitors can see"></label>
+    <footer><button id="reset">Reset crop</button><button id="remove">Remove</button>
+      <a hidden download="cover.webp">Download preview</a></footer>
+  </section>
+  <p role="status"></p>
+</main>
+<script type="module" src="./editor.mjs"></script>
+</html>
