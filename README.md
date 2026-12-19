@@ -1,6 +1,6 @@
 # Village Hub
 
-**Beta** · v0.10.0 is live. The v0.11.0 candidate includes owner publishing, recurring events and multi-village listings. Collect feedback in person. Formal launch follows beta review and explicit sign-off. See the [beta guide](docs/BETA.md).
+**Beta** · v0.12.0 is live. The [v0.13.0 plan](docs/ROADMAP.md#v0130--resident-membership-and-village-layout) covers resident membership and a wider village directory. Collect feedback in person using the [beta guide](docs/BETA.md).
 
 Village Hub is an open-source community directory. Anyone can browse [the villages](https://villagehub.uk/), read local news and events, and find businesses and groups. [Tideswell](https://tideswell.villagehub.uk/) is the first village.
 

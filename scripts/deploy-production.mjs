@@ -26,6 +26,8 @@ export function verifyTarget(config, db, settings) {
   const target = config.d1_databases[0];
   const bindings = settings.bindings;
   if (config.account_id !== 'f7aed40f6cb2019a8b104bde21641a97' ||
+      config.r2_buckets?.length !== 1 || config.r2_buckets[0].binding !== 'COVERS' ||
+      config.r2_buckets[0].bucket_name !== 'village-hub-production-covers' ||
       target.database_id !== '7cd27f74-524c-402e-bcf5-a418c7ee7707' ||
       db.uuid !== target.database_id || db.name !== target.database_name ||
       !bindings.some(b => b.name === 'DB' && b.type === 'd1' && b.id === db.uuid) ||

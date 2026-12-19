@@ -6,7 +6,7 @@
 
 ## Contributor handover · 17 December 2026
 
-[Production v0.11.0](https://github.com/Village-hub/villagehub/releases/tag/v0.11.0) is in beta on schema 0017. The v0.12.0 candidate requires 0018 and 0019. It adds collapsible panels, review counts, listing filters, preview, completeness hints, pin ordering and village activity. Public pages gain quick navigation, announcements, open business filtering and the next weekly meeting. Village and site owners can pin published business or club/group pages above the feed. Existing standalone group pages remain editable.
+[v0.13.0 beta](docs/ROADMAP.md#v0130--resident-membership-and-village-layout) includes resident membership, private saves, the wider directory and listing covers. Apply migrations 0020 and 0021 and verify the private production R2 binding during promotion.
 
 ### Start here
 
@@ -16,17 +16,18 @@
 
 ### Next releases
 
-Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only beta checks](docs/BETA.md), gated production delivery, review alerts, atomic handover, owner invitations and HTTPS safeguards. Automatic deployment and [monitoring](docs/DEPLOYMENT.md#worker-monitoring) still need live verification. The v0.10.0 public contact is `contact@villagehub.uk`. Personal replies come from the monitored Proton inbox.
+Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only beta checks](docs/BETA.md), gated production delivery, review alerts, atomic handover, owner invitations and HTTPS safeguards. The [v0.12.0 workflow](https://github.com/Village-hub/villagehub/actions/runs/50263303029) verified automatic production backup and deployment. The public contact is `contact@villagehub.uk`. Personal replies come from the monitored Proton inbox.
 
 | Milestone | Priorities |
 |---|---|
 | v0.9.0 | Released. Village search and filters, public profiles, welcome text and resources, social links, owner shortcuts and contributor guides. |
 | v0.10.0 | Released with privacy checks, CI reporting, deployment safeguards, monitoring, contact arrangements and documentation. |
-| After v0.10.0 | Start the [Tideswell beta](docs/BETA.md). Gather feedback in person and add real local businesses to exercise the directory. |
-| v0.11.0 onward | Beta work includes public contact details, club and business feeds, village aggregation and one-off or repeating events. Test the organisation finder, duplicate warnings, owner dashboard, author controls, series edits and village feed filters in UAT. Test public directions, special hours, event previews and discovery, sharing and linked listings. |
+| v0.11.0–v0.12.0 | Released during the [Tideswell beta](docs/BETA.md). Includes linked listings, feeds, recurring events, owner tools, pins and village discovery. |
+| v0.13.0 | Resident membership, home village, personalised updates, favourites and saved events. Wider directory and one moderated cover per business or group. |
+| [v0.14.0](docs/ROADMAP.md#v0140--listing-covers-and-new-village-review) | Account display names, cover follow-up and automatic village approval with retrospective Site Owner review. |
 | v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
 
-**Later backlog** · Add per-listing hero image uploads for clubs and businesses. Explore a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
+**Later backlog** · Explore images for posts and events and a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
 
 - **Contributor workflow (v0.9.0)** — use the [PR checklist](.github/pull_request_template.md), [community standards](CODE_OF_CONDUCT.md) and [private security reporting guide](SECURITY.md). Choose a bug or feature template for public issues.
 
@@ -54,7 +55,7 @@ Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only be
 |---|---|---|---|
 | Hosting/compute | Cloudflare Workers | 100k requests/day | $0 |
 | Database | D1 (SQLite) | 5 GB storage, 5M reads/day | $0 |
-| Images | Static assets today. Uploads and R2 storage are deferred. | No upload service required | $0 |
+| Images | [Beta listing covers](docs/IMAGES.md) on schema 0021. | Private R2 Standard with cumulative app limits. Account overages are billable. | $0 target |
 | Email | Local console mail, isolated UAT display links, production Brevo transactional email from `hello@villagehub.uk` | Monitor provider quota | $0 |
 | Analytics | Optional, deferred | Review before enabling | $0 |
 | Domain | `villagehub.uk` (~£10/year) | The only fixed expense | ~£10/yr |

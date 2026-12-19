@@ -28,6 +28,9 @@ const bindings = ['SESSION_SECRET', 'SITE_OWNER_EMAILS', 'MAIL_FROM', 'BREVO_API
 bindings.push({ name: 'DB', type: 'd1', id: db.uuid });
 verifyTarget(config, db, { bindings });
 assert.throws(() => verifyTarget(config, { ...db, uuid: 'wrong' }, { bindings }));
+assert.throws(() => verifyTarget({ ...config, r2_buckets: [
+  { binding: 'COVERS', bucket_name: 'village-hub-uat-covers' },
+] }, db, { bindings }));
 assert.throws(() => verifyTarget(config, db, { bindings: bindings.slice(1) }));
 assert.throws(() => verifyTarget(config, db, { bindings: [...bindings, { name: 'DISPLAY_MAGIC_LINKS' }] }));
 const files = ['one.sql', 'two.sql'];

@@ -9,11 +9,14 @@ const origin = 'https://village-hub.askewholdings.workers.dev';
 
 export function validateTarget(env, config, db, settings) {
   const bindings = config.d1_databases;
+  const buckets = config.r2_buckets;
   const remote = settings.bindings || [];
   if (env.GITHUB_EVENT_NAME !== 'push' || env.GITHUB_REF !== 'refs/heads/uat' ||
       !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA) || env.CLOUDFLARE_ACCOUNT_ID !== account ||
       !env.CLOUDFLARE_API_TOKEN?.trim() || config.name !== 'village-hub' ||
       (config.account_id && config.account_id !== account) || config.routes || config.route ||
+      buckets?.length !== 1 || buckets[0].binding !== 'COVERS' ||
+      buckets[0].bucket_name !== 'village-hub-uat-covers' ||
       bindings?.length !== 1 || bindings[0].binding !== 'DB' || bindings[0].database_id !== database ||
       bindings[0].database_name !== 'village-hub-db' || db.uuid !== database || db.name !== 'village-hub-db' ||
       !remote.some(b => b.name === 'DB' && b.id === database) ||

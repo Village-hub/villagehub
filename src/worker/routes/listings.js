@@ -172,6 +172,7 @@ function editor(village, l, categories, moderator, form, matches = []) {
     ${l.id && l.status !== 'published' ? `<p class="banner err">Hidden from visitors. Changes here only affect listing #${l.id}.
       ${moderator ? `<a href="${panel(village.slug)}">Check published listings</a> before editing.` : ''}</p>` : ''}
     ${alternatives}
+    ${l.coverLink || ''}
     ${!l.id && matches.length ? '<p>Check the existing listing before adding another with the same name.</p>' : ''}
     ${!l.id ? '<p>Publish an unclaimed listing on behalf of a local organisation.</p>' : ''}
     <form class="listing-form" method="post" action="${action}">
@@ -230,6 +231,9 @@ export async function listingPage(env, email, params) {
   if (edit !== 'new' && !/^[1-9][0-9]{0,15}$/.test(edit)) return fail('Invalid listing.');
   const l = edit === 'new' ? (moderator ? {} : null) : await db.managedListing(env, village.id, Number(edit));
   if (!l || (!moderator && !await isListingOwner(env, email, l.id))) return fail('Listing unavailable.');
+  if (env.COVERS && env.decodeCover && l.status === 'published' && !l.archived_at && await isListingOwner(env, email, l.id)) {
+    l.coverLink = `<p><a href="https://${village.slug}.villagehub.uk/listings/${l.id}#cover">Manage cover photo on the listing page</a></p>`;
+  }
   const matches = moderator && l.id && (l.archived_at || l.status !== 'published')
     ? await db.publishedNamesakes(env, village.id, l.title) : [];
   return editor(village, l, await db.listingCategories(env, village.id), moderator, null, matches);

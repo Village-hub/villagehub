@@ -2,9 +2,64 @@
 
 [Project dashboard](../project.md) · [Contributing](../CONTRIBUTING.md) · [Release runbook](DEPLOYMENT.md)
 
-Use one focused PR per task. Link the PR and record test evidence when ticking an item. Use disposable data for reproductions. The reports below describe what was observed on v0.8.0. PR #65 improved validation feedback. The exact cause of the original failed edit remains unconfirmed.
+Use one focused PR per task. Link the PR and record test evidence when ticking an item. Use disposable data for reproductions.
+
+## v0.14.0 — Listing covers and new village review
+
+### Account display names
+
+- [ ] Let users choose, edit or clear a display name in account settings. Trim, limit length and escape on output. Use “Member” when unset. Never derive names from email addresses.
+- [ ] Replace email labels on village pages, dashboard greetings, post attribution and the new village review list. Keep email private for sign-in, account confirmation and restricted administration where required. Preserve explicitly published business contact details.
+- [ ] Keep identity and permissions independent of names. Test duplicate names, existing accounts, malicious input, account erasure and missing names across pages and feeds.
+
+### Listing cover follow-up
+
+The [v0.13 beta](IMAGES.md) brings forward one 640 × 360 cover per business or group. Track remaining validation, recovery and accessibility checks below.
+
+- [ ] Trial a local editor during v0.13 UAT. Choose JPEG, PNG or WebP, drag or use the keyboard to position, zoom, reset and preview a 16:9 crop. Export a static WebP up to 1280 × 720 and 250 KB. See [image checks](IMAGES.md).
+- [ ] Prove independent decode, validation and metadata removal within Worker Free limits before accepting uploads. Measure memory and CPU with malformed and oversized inputs.
+- [ ] Verify separate private UAT and production R2 targets, quotas, read monitoring, export and restore before full public launch. Keep the £0/month target. Store only the processed cover through a portable adapter.
+- [ ] Let listing owners and co-owners add, replace or remove one cover on the listing detail page. Require publishing rights and alt text. Keep the placeholder and existing forms usable without JavaScript. Test moderation, reporting, removal, privacy and cleanup on replacement, archive and deletion.
+- [ ] Verify phone, desktop and keyboard use and permissions across listings and villages. Defer directory thumbnails, village banners, feed and event images and galleries.
+
+### Automatic village approval and retrospective review
+
+- [ ] Route both public and dashboard requests through verified sign-in. Confirm the village with the signed-in requester before publishing immediately. Never grant roles from an unverified contact field. Keep existing pending requests under manual review.
+- [ ] Validate names and reserved or duplicate slugs, rate limit creation and atomically create the village, requester Village Owner role, audit entry and outstanding review. Keep listing moderation at `approve_all`. Joining as a resident remains separate.
+- [ ] Add **New villages to review** to the Site Owner view of `/manage`. Show name, village link, requester, creation time and note. Offer **Mark reviewed** and **Suspend** with a reason. Record actor and time, preserve history and reuse Site Owner restoration.
+- [ ] Test concurrent requests, replay, unauthorised actions, private requester details, suspension across hosts and discovery, and recovery. Verify reviewed villages leave the queue without changing their visibility.
+
+## v0.13.0 — Resident membership and village layout
+
+Includes [listing covers](IMAGES.md) with owner uploads and Village Owner or Site Owner removal. See [#120](https://github.com/Village-hub/villagehub/pull/120), [#121](https://github.com/Village-hub/villagehub/pull/121) and [#122](https://github.com/Village-hub/villagehub/pull/122).
+
+**Primary goal:** A signed-in resident can make Tideswell their home village and keep up with other villages they join. The current “I'm a resident” answer records a preference only. Never enrol existing accounts automatically.
+
+### Join and manage villages
+
+- [ ] Offer **Join village** on each active village page. If sign-in is needed, return to that village to confirm. Joining takes effect immediately without owner approval. Repeated requests must not duplicate membership or inflate counts.
+- [ ] Show joined villages on the dashboard, separate from management roles. Support multiple villages, one optional home village, switching home and leaving. Leaving the home village clears that choice. Keep other memberships and permissions intact.
+- [ ] Show an aggregate resident count per village. Explain that it counts voluntary joins, not verified addresses. Keep identities, home choices and membership lists private. Never ask for proof of residence.
+- [ ] Keep resident data separate from owner/editor grants and listing ownership. Joining alone confers no publishing, moderation or management permissions. Preserve public browsing without sign-in.
+- [ ] Scope changes to the signed-in account. Reject joins to suspended villages, hide their updates and allow residents to leave. Update the privacy notice and remove personal membership and saved data on account deletion.
+
+### Resident homepage
+
+- [ ] Give signed-in residents a personalised homepage with their home village and recent public updates from joined villages. Identify the source village on each item and keep the full directory easy to reach. Preserve the existing homepage for visitors and accounts with no memberships.
+- [ ] Let residents favourite businesses and clubs and save events privately. Provide remove controls and handle archived listings, cancelled events and suspended villages without exposing hidden content.
+- [ ] Test two accounts across two villages, including repeat joins, home changes, leave/rejoin, permission denials, privacy and erasure. Verify users with existing management roles retain them after leaving as residents.
+
+### Wider village directory
+
+- [ ] On desktop, give the village page more usable width. Place the feed and calendar side by side. Put **Local businesses & groups** below both, spanning the full content width. Keep pinned links and announcements above the feed.
+- [ ] Let each category use the full row for a responsive card grid. Aim for at least three cards per row where space allows. Keep summaries compact and link to full details. Preserve search, category, type and open-now filters.
+- [ ] Check wide monitors, smaller laptops, tablets, phones and 200% zoom. Use long names, many listings and an empty feed. Compare cards visible per row with v0.12.0. Keep the calendar easy to reach on mobile, collapse to one column when needed and avoid horizontal scrolling.
+
+Resident email notifications remain a later opt-in proposal. QR codes remain in the backlog.
 
 ## v0.9.0 — Reliable listings and easier browsing
+
+The reports below describe what was observed on v0.8.0. PR #65 improved validation feedback. The exact cause of the original failed edit remains unconfirmed.
 
 ### Release evidence
 
@@ -73,7 +128,7 @@ UAT includes CI reporting, private diagnostics, beta guidance, feed privacy, gat
 
 ### Later backlog
 
-- Image uploads for business, club and village heroes. Revisit storage costs, validation, privacy and accessibility before choosing a release.
+- Village hero uploads and images in feed posts and events.
 - A separate village forum needs a moderation plan. Keep public feeds limited to authorised publishers.
 
 ## v1.0.0 — Deferred until after beta

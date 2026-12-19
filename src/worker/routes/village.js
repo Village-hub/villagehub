@@ -9,6 +9,7 @@
  * lib/village.js.
  */
 import { openBusiness, profileFields, parseProfile, listingSummary } from '../lib/profile.js';
+import { listingCover } from './covers.js';
 import { occurrences } from '../lib/recurrence.js';
 import { authorPosts, changeAuthorPost } from '../lib/db.js';
 import { notifyReviewers } from '../lib/review-mail.js';
@@ -18,6 +19,7 @@ import { isVillageOwner } from '../lib/roles.js';
 import { publicPostById } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
+import { joinControl, saveControl } from './residents.js';
 import { isHttpUrl, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { discoveryWindow, formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
 import { seriesDates } from '../lib/db.js';
@@ -158,6 +160,7 @@ async function renderVillagePage(village, env, url, email) {
     <main id="main">
     <section class="village-banner"><div class="wrap">
       <div><h1>${escapeHtml(village.name)}</h1>
+        ${await joinControl(env, village, email)}
         ${content.description ? `<p>${escapeHtml(content.description)}</p>` : ''}
         <a class="directory-jump" href="#directory">Browse businesses and groups ↓</a>
         <nav aria-label="Village"><a class="btn btn-honey" href="/submit">Suggest a listing</a>
@@ -194,6 +197,7 @@ async function renderVillagePage(village, env, url, email) {
         `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
     </section>` : ''}
     ${feed}
+    </div>
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
     ${listings.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
@@ -221,7 +225,7 @@ async function renderVillagePage(village, env, url, email) {
           ${claimLink(l)}
         </article>`).join('\n        ')}
       </div>`).join('\n    ') || (listings.length ? '<p>No listings match these filters.</p>' : '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>')}
-    </section></div></div></main>
+    </section></div></main>
 
     <footer class="wrap village-footer">
       <a href="${escapeHtml(home)}">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''} · <a href="/feed">RSS feed</a> · <a href="/privacy">Privacy</a>
@@ -328,7 +332,9 @@ async function renderListingPage(env, village, id, email) {
   return htmlPage(`${listing.title} · ${village.name}`, `
     <p><a href="/#directory">← ${escapeHtml(village.name)} directory</a></p>
     <article class="card public-listing">
+      ${await listingCover(env, village, id, email)}
       ${listingSummary(listing, village)}
+      ${await saveControl(env, email, 'listing', id)}
       ${claimLink(listing)}
       <p>${shareLink('/listings/' + id, 'Listing')}</p>
       <p><a href="mailto:${contactAddress(env)}?subject=${encodeURIComponent('Listing correction: ' + village.slug + ' #' + id)}">Report incorrect information by email</a></p>
@@ -507,6 +513,7 @@ async function handleEventDetailRoute(request, env, village, url, path) {
 
   const body = `
     <h1>${escapeHtml(event.title)}</h1>
+    ${await saveControl(env, email, 'event', +id)}
     <p class="muted">${formatEventWhen(event.starts_at)}${event.ends_at ? ` – ${formatUkTime(event.ends_at)}` : ''}${event.location ? ` · ${escapeHtml(event.location)}` : ''}${hostedBy(event)}</p>
     ${event.description ? `<div class="card" style="white-space:pre-wrap">${escapeHtml(event.description)}</div>` : ''}
     <p>${shareLink('/events/' + event.id, 'Event')}</p>

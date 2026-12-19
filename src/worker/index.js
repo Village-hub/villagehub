@@ -19,12 +19,13 @@ import { handleDirectory } from './routes/directory.js';
 import { handlePrivacy, handleSitemap, handleRobots } from './routes/site.js';
 import { pageNavigation } from './lib/navigation.js';
 import { previewRoute, uatHost } from './lib/uat.js';
+import { handleCover } from './routes/covers.js';
 import { layout } from './lib/html.js';
 
 /** Bump alongside package.json at release time (PREPROD_PLAN PR-2); surfaced by /api/health.
  *  NOT exported from this module — workerd treats every named export as a Handler entry, so a plain
  *  string export crashes the runtime ("Incorrect type for map entry"). */
-const VERSION = '0.12.0';
+const VERSION = '0.13.0';
 
 // PREPROD_PLAN PR-2: CSP is strict for scripts — the app's only inline handler (the event-delete
 // confirm in routes/village.js) moved to public/app.js + data-confirm, so no script unsafe-inline
@@ -153,6 +154,8 @@ async function dispatch(request, env) {
 
   // PR-2: uptime probe (PREPROD_PLAN Track B item 6 — UptimeRobot etc.); version tracks package.json.
   if (path === '/api/health') return Response.json({ ok: true, version: VERSION });
+  const cover = path.match(/^\/api\/covers\/([a-z0-9-]{1,63})\/([1-9]\d*)$/);
+  if (cover && !env.previewSlug) return handleCover(request, env, cover[1], Number(cover[2]));
 
   // Phase 3: magic-link auth + gated management section.
   if (path === '/api/auth/request-link') return handleRequestLink(request, env);

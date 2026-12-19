@@ -7,6 +7,138 @@
 // Deployment preflight reads Wrangler's migration ledger through the D1 API.
 export const migrationHistorySql = 'SELECT name FROM d1_migrations ORDER BY id';
 
+// Single conditional updates serialize competing reservations. No automatic reset or refund.
+export function coverBudget(env) {
+  return getFirst(env, 'SELECT bytes, writes, reads, enabled FROM cover_budget WHERE id = 1');
+}
+
+export async function reserveCover(env, bytes = 0) {
+  if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 250000) return false;
+  const result = bytes
+    ? await run(env, `UPDATE cover_budget SET writes = writes + 1, bytes = bytes + ?
+        WHERE id = 1 AND enabled = 1 AND writes < 500000 AND bytes <= 5000000000 - ?`, [bytes, bytes])
+    : await run(env, `UPDATE cover_budget SET reads = reads + 1
+        WHERE id = 1 AND enabled = 1 AND reads < 5000000`);
+  return result.meta.changes === 1;
+}
+
+const liveCover = `id = ? AND status = 'published' AND archived_at IS NULL
+  AND village_id = (SELECT id FROM villages WHERE slug = ? AND status = 'active')`;
+const coverOwner = `EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON o.user_id = u.id
+  WHERE o.listing_id = listings.id AND u.email = ?)`;
+
+export function coverRecord(env, id, slug) {
+  return getFirst(env, `SELECT village_id, cover_key, cover_alt FROM listings WHERE ${liveCover}`, [id, slug]);
+}
+
+export async function beginCover(env, id, slug, email) {
+  const result = await run(env, `UPDATE listings SET cover_attempt = unixepoch()
+    WHERE ${liveCover} AND ${coverOwner} AND (cover_attempt IS NULL OR cover_attempt <= unixepoch() - 10)`,
+    [id, slug, email]);
+  return result.meta.changes === 1;
+}
+
+export async function changeCover(env, id, slug, email, previous, key, alt) {
+  const result = await run(env, `UPDATE listings SET cover_key = ?, cover_alt = ?
+    WHERE ${liveCover} AND cover_key IS ? AND (${coverOwner}
+      OR (? IS NULL AND EXISTS (SELECT 1 FROM users u WHERE u.email = ?
+        AND (u.is_site_owner = 1 OR EXISTS (SELECT 1 FROM village_members vm
+          WHERE vm.user_id = u.id AND vm.village_id = listings.village_id AND vm.role = 'owner')))))`,
+    [key, alt, id, slug, previous, email, key, email]);
+  return result.meta.changes === 1;
+}
+
+export function residentErasure(userId) {
+  return ['village_residents', 'favourite_listings', 'saved_events'].map(table =>
+    ({ sql: `DELETE FROM ${table} WHERE user_id = ?`, params: [userId] }));
+}
+
+export function residentStatus(env, villageId, email) {
+  return getFirst(env, `SELECT COUNT(*) AS total,
+    COUNT(CASE WHEN user_id = (SELECT id FROM users WHERE email = ?) THEN 1 END) AS joined
+    FROM village_residents WHERE village_id = ?`, [email || null, villageId]);
+}
+
+export function joinedVillages(env, email) {
+  return getAll(env, `SELECT v.slug, v.name, v.status, r.is_home FROM village_residents r
+    JOIN villages v ON v.id = r.village_id JOIN users u ON u.id = r.user_id
+    WHERE u.email = ? ORDER BY r.is_home DESC, v.name COLLATE NOCASE`, [email]);
+}
+
+export async function changeResidence(env, email, slug, action) {
+  const ids = [email, slug];
+  if (action === 'leave') {
+    return run(env, `DELETE FROM village_residents WHERE user_id = (SELECT id FROM users WHERE email = ?)
+      AND village_id = (SELECT id FROM villages WHERE slug = ?)`, ids);
+  }
+  const target = `SELECT u.id, v.id FROM users u CROSS JOIN villages v
+    WHERE u.email = ? AND v.slug = ? AND v.status = 'active'`;
+  if (action === 'join') {
+    return run(env, `INSERT INTO village_residents (user_id, village_id) ${target}
+      ON CONFLICT(user_id, village_id) DO NOTHING`, ids);
+  }
+  if (action !== 'home') throw Error('Invalid membership action');
+  // Clear only when the requested active membership exists. Both writes are atomic.
+  const member = `(user_id, village_id) IN (${target})`;
+  const [, result] = await batch(env, [
+    { sql: `UPDATE village_residents SET is_home = 0 WHERE is_home = 1
+      AND user_id IN (SELECT user_id FROM village_residents WHERE ${member})`, params: ids },
+    { sql: `UPDATE village_residents SET is_home = 1 WHERE ${member}`, params: ids },
+  ]);
+  return result;
+}
+
+const saves = {
+  listing: ['favourite_listings', 'listing_id', 'listings'],
+  event: ['saved_events', 'event_id', 'events'],
+};
+
+export function isSaved(env, email, type, id) {
+  const [table, key] = saves[type];
+  return getFirst(env, `SELECT 1 FROM ${table} WHERE user_id = (SELECT id FROM users WHERE email = ?)
+    AND ${key} = ?`, [email, id]);
+}
+
+export function changeSave(env, email, type, id, save) {
+  const [table, key, source] = saves[type];
+  if (!save) return run(env, `DELETE FROM ${table}
+    WHERE user_id = (SELECT id FROM users WHERE email = ?) AND ${key} = ?`, [email, id]);
+  const visible = type === 'listing' ? "s.archived_at IS NULL AND s.status = 'published'" :
+    `(s.listing_id IS NULL OR EXISTS (SELECT 1 FROM listings l WHERE l.id = s.listing_id
+      AND l.village_id = v.id AND l.archived_at IS NULL AND l.status = 'published'))`;
+  return run(env, `INSERT INTO ${table} (user_id, ${key})
+    SELECT u.id, s.id FROM users u CROSS JOIN ${source} s JOIN villages v ON v.id = s.village_id
+    WHERE u.email = ? AND s.id = ? AND v.status = 'active' AND ${visible}
+    ON CONFLICT DO NOTHING`, [email, id]);
+}
+
+export function savedItems(env, email) {
+  return getAll(env, `SELECT 'listing' AS type, f.listing_id AS id, l.title, v.name, v.slug, NULL AS starts_at
+    FROM favourite_listings f JOIN users u ON u.id = f.user_id
+    JOIN listings l ON l.id = f.listing_id JOIN villages v ON v.id = l.village_id
+    WHERE u.email = ? AND v.status = 'active' AND l.status = 'published' AND l.archived_at IS NULL
+    UNION ALL SELECT 'event', e.id, e.title, v.name, v.slug, e.starts_at
+    FROM saved_events s JOIN users u ON u.id = s.user_id
+    JOIN events e ON e.id = s.event_id JOIN villages v ON v.id = e.village_id
+    WHERE u.email = ? AND v.status = 'active' AND (e.listing_id IS NULL OR EXISTS
+      (SELECT 1 FROM listings l WHERE l.id = e.listing_id AND l.village_id = v.id
+        AND l.archived_at IS NULL AND l.status = 'published'))
+    ORDER BY starts_at, title`, [email, email]);
+}
+
+export function residentUpdates(env, email, events) {
+  const source = events ? 'events' : 'posts';
+  const fields = events ? 'a.title, a.starts_at' : 'substr(a.body,1,180) AS title, a.created_at';
+  const order = events ? "AND a.starts_at >= datetime('now') ORDER BY a.starts_at" : 'ORDER BY a.created_at DESC';
+  return getAll(env, `SELECT a.id, v.name, v.slug, ${fields}
+    FROM village_residents r JOIN users u ON u.id = r.user_id
+    JOIN villages v ON v.id = r.village_id JOIN ${source} a ON a.village_id = v.id
+    LEFT JOIN listings l ON l.id = a.listing_id AND l.village_id = v.id
+    WHERE u.email = ? AND v.status = 'active'
+      AND (a.listing_id IS NULL OR (l.status = 'published' AND l.archived_at IS NULL))
+    ${order}, a.id DESC LIMIT 5`, [email]);
+}
+
 export function getDb(env) {
   if (!env.DB) {
     throw new Error('D1 binding "DB" is not configured — check wrangler.jsonc');
