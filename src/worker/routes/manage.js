@@ -253,8 +253,8 @@ function renderDashboard(email, memberships, env, admin, notice, owned, pendingL
     </div>`).join('')}
   </section>` : '';
   const budget = admin?.budget;
-  const usage = budget ? `<section class="card"><h2>UAT cover budget ${budget.enabled ? '' : '· paused'}</h2>
-    <p>Reserved for this pilot, including failed attempts. These counters do not reset each month.</p>
+  const usage = budget ? `<section class="card"><h2>Cover storage budget ${budget.enabled ? '' : '· paused'}</h2>
+    <p>Reserved for this site, including failed attempts. These counters do not reset each month.</p>
     <ul><li>${budget.bytes.toLocaleString('en-GB')} / 5,000,000,000 bytes</li>
     <li>${budget.writes.toLocaleString('en-GB')} / 500,000 writes</li>
     <li>${budget.reads.toLocaleString('en-GB')} / 5,000,000 reads</li></ul></section>` : '';

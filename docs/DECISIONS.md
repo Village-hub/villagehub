@@ -65,3 +65,7 @@ Use aggregate metrics and live diagnostics first. Stored request metadata could 
 ## 19 December 2026 · UAT listing covers
 
 Use a private R2 Standard binding behind the storage adapter and cumulative D1 reservations. The pinned @jsquash/webp decoder runs in WebAssembly because native Sharp cannot run on Workers and browser checks alone cannot validate uploads. Limit test covers to 640 × 360 for CPU headroom. Keep production unbound. See [pilot checks](IMAGES.md).
+
+## 19 December 2026 · Production beta covers
+
+Beta testers use production. Include covers in v0.13 with separate private Standard buckets and budgets. Require the production village hostname to match the listing. Keep the standalone preview and test fixtures on UAT.

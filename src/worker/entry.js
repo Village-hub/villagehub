@@ -1,4 +1,4 @@
-// Wrangler supplies a precompiled module. The production entry has no decoder or bucket.
+// Both deployments use the same precompiled decoder with separate storage bindings.
 import decode, { init } from '@jsquash/webp/decode.js';
 import wasm from '@jsquash/webp/codec/dec/webp_dec.wasm';
 import worker from './index.js';

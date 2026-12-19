@@ -6,7 +6,7 @@
 
 ## Contributor handover · 17 December 2026
 
-[Production v0.12.0](https://github.com/Village-hub/villagehub/releases/tag/v0.12.0) is live in beta on schema 0019. The [v0.13.0 candidate](docs/ROADMAP.md#v0130--resident-membership-and-village-layout) needs migration 0020 before deployment. It adds voluntary joins, a home village, private saves and a personalised homepage. Pair it with [the wider directory](https://github.com/Village-hub/villagehub/pull/116) for UAT.
+[v0.13.0 beta](docs/ROADMAP.md#v0130--resident-membership-and-village-layout) includes resident membership, private saves, the wider directory and listing covers. Apply migrations 0020 and 0021 and verify the private production R2 binding during promotion.
 
 ### Start here
 
@@ -23,8 +23,8 @@ Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only be
 | v0.9.0 | Released. Village search and filters, public profiles, welcome text and resources, social links, owner shortcuts and contributor guides. |
 | v0.10.0 | Released with privacy checks, CI reporting, deployment safeguards, monitoring, contact arrangements and documentation. |
 | v0.11.0–v0.12.0 | Released during the [Tideswell beta](docs/BETA.md). Includes linked listings, feeds, recurring events, owner tools, pins and village discovery. |
-| v0.13.0 | Resident membership, home village, personalised updates, favourites and saved events. Wider business and group directory below the feed and calendar. |
-| [v0.14.0](docs/ROADMAP.md#v0140--listing-covers-and-new-village-review) | Account display names, one business or group cover image and automatic village approval with retrospective Site Owner review. Local editor work during v0.13 testing. |
+| v0.13.0 | Resident membership, home village, personalised updates, favourites and saved events. Wider directory and one moderated cover per business or group. |
+| [v0.14.0](docs/ROADMAP.md#v0140--listing-covers-and-new-village-review) | Account display names, cover follow-up and automatic village approval with retrospective Site Owner review. |
 | v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
 
 **Later backlog** · Explore images for posts and events and a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
@@ -55,7 +55,7 @@ Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only be
 |---|---|---|---|
 | Hosting/compute | Cloudflare Workers | 100k requests/day | $0 |
 | Database | D1 (SQLite) | 5 GB storage, 5M reads/day | $0 |
-| Images | [UAT-only cover pilot](docs/IMAGES.md) on schema 0021. Production uses static assets. | Private R2 Standard with cumulative app limits. Account overages are billable. | $0 target |
+| Images | [Beta listing covers](docs/IMAGES.md) on schema 0021. | Private R2 Standard with cumulative app limits. Account overages are billable. | $0 target |
 | Email | Local console mail, isolated UAT display links, production Brevo transactional email from `hello@villagehub.uk` | Monitor provider quota | $0 |
 | Analytics | Optional, deferred | Review before enabling | $0 |
 | Domain | `villagehub.uk` (~£10/year) | The only fixed expense | ~£10/yr |

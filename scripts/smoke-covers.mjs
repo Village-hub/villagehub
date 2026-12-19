@@ -7,7 +7,7 @@ import worker from '../src/worker/index.js';
 import { createSession } from '../src/worker/lib/auth.js';
 import { reserveCover } from '../src/worker/lib/db.js';
 import { validCover } from '../src/worker/lib/cover-image.js';
-import { compress } from './image-prototype/resize.mjs';
+import { compress } from '../public/cover-preview/resize.mjs';
 
 init(new WebAssembly.Module(readFileSync('node_modules/@jsquash/webp/codec/dec/webp_dec.wasm')));
 const db = new DatabaseSync(':memory:');
@@ -128,4 +128,25 @@ assert.deepEqual(await Promise.all([reserveCover(env), reserveCover(env)]), [tru
 db.exec('UPDATE cover_budget SET enabled=0, reads=0, bytes=0');
 assert.equal(await reserveCover(env, 1), false);
 assert.equal(await reserveCover(env), false);
+// Rehearse production subdomains against the same disposable database and mock bucket.
+db.exec('UPDATE cover_budget SET enabled=1; UPDATE listings SET cover_attempt=NULL');
+const live = { ...env, DEPLOYMENT_ENV: 'production', SITE_OWNER_EMAILS: 'site@example.org',
+  MAIL_FROM: 'mail@example.org', BREVO_API_KEY: 'fixture' };
+const village = 'https://hill.villagehub.uk';
+const livePage = await worker.fetch(new Request(village + '/listings/1', { headers: { cookie: owner } }), live);
+const markup = await livePage.text();
+assert.match(markup, /Add cover photo/);
+assert.doesNotMatch(markup, /UAT only/);
+const submit = host => worker.fetch(new Request(host + '/api/covers/hill/1', {
+  method: 'POST', body: bytes, headers: { origin: host, cookie: owner, 'content-type': 'image/webp',
+    'x-cover-alt': 'Coffee shop', 'x-cover-version': 'none', 'x-cover-rights': 'yes' },
+}), live);
+for (const host of ['https://villagehub.uk', 'https://vale.villagehub.uk']) {
+  assert.equal((await submit(host)).status, 404);
+}
+assert.equal((await submit(village)).status, 204);
+const liveImage = await worker.fetch(new Request(village + url(key())), live);
+assert.equal(liveImage.status, 200);
+assert.deepEqual(Buffer.from(await liveImage.arrayBuffer()), bytes);
+assert.equal((await worker.fetch(new Request('https://vale.villagehub.uk' + url(key())), live)).status, 404);
 console.log('Cover upgrade, WebP validation, ownership, replacement, removal, visibility and budgets passed.');
