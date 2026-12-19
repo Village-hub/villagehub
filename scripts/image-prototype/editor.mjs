@@ -60,12 +60,12 @@ function reset() {
   render();
 }
 
-function clearPhoto() {
+function clearPhoto(clearPicker = true) {
   invalidate();
   photo?.close();
   photo = drag = null;
   canvas.width = 0;
-  picker.value = '';
+  if (clearPicker) picker.value = '';
   find('[type=text]').value = '';
   if (publish) find('[type=checkbox]').checked = false;
   find('section').hidden = true;
@@ -106,7 +106,7 @@ if (publish) find('form').onsubmit = event => {
 
 if (picker) picker.onchange = async () => {
   const file = picker.files[0];
-  clearPhoto();
+  clearPhoto(false);
   if (!file) return;
   const current = revision;
   try {
@@ -116,7 +116,10 @@ if (picker) picker.onchange = async () => {
     find('section').hidden = false;
     reset();
   } catch (error) {
-    if (current === revision) status.textContent = 'Cannot open photo. ' + error.message;
+    if (current === revision) {
+      picker.value = '';
+      status.textContent = 'Cannot open photo. ' + error.message;
+    }
   }
 };
 if (picker) {

@@ -7,6 +7,7 @@ import worker from '../src/worker/index.js';
 import { createSession } from '../src/worker/lib/auth.js';
 import { reserveCover } from '../src/worker/lib/db.js';
 import { validCover } from '../src/worker/lib/cover-image.js';
+import { compress } from './image-prototype/resize.mjs';
 
 init(new WebAssembly.Module(readFileSync('node_modules/@jsquash/webp/codec/dec/webp_dec.wasm')));
 const db = new DatabaseSync(':memory:');
@@ -40,6 +41,14 @@ const session = async (name, id) => 'vh_session=' + (await createSession(env, na
 const owner = await session('owner', 1), other = await session('other', 2), co = await session('co', 3);
 const image = (width = 640, height = 360) => sharp({ create: { width, height, channels: 3, background: 'green' } });
 const bytes = await image().webp().toBuffer();
+// Reproduce a browser adding an sRGB colour profile to the canvas export.
+const profiled = await image().withIccProfile('srgb').webp().toBuffer();
+assert.equal(profiled.toString('ascii', 30, 34), 'ICCP');
+assert.equal(await validCover(profiled, decode), false);
+const canvas = { toBlob: (done, type) => done(new Blob([profiled], { type })) };
+const exported = await compress(canvas);
+assert.equal(exported.type, 'image/webp');
+assert.equal(await validCover(new Uint8Array(await exported.arrayBuffer()), decode), true);
 const post = (cookie, id = 1, version = 'none', body = bytes, headers = {}) =>
   worker.fetch(new Request(origin + '/api/covers/hill/' + id, {
     method: body ? 'POST' : 'DELETE', body, headers: { origin, cookie, 'content-type': 'image/webp',
