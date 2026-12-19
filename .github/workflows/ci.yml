@@ -97,9 +97,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/uat" --jq .object.sha)" = "$GITHUB_SHA"
       - name: Stage the browser-only cover preview in the isolated UAT checkout
-        run: |
-          mkdir public/cover-preview
-          cp scripts/image-prototype/{index.html,editor.mjs,resize.mjs} public/cover-preview/
+        run: cp scripts/image-prototype/index.html public/cover-preview/
       - name: Verify target, migrate, deploy and probe UAT
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.UAT_ACCOUNT_ID }}

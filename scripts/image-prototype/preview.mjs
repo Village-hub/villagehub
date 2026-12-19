@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 
 const files = new Map(['index.html', 'editor.mjs', 'resize.mjs'].map(name =>
-  ['/' + name, readFileSync(new URL(name, import.meta.url))]));
+  ['/' + name, readFileSync(new URL(name.endsWith('.html') ? name : '../../public/cover-preview/' + name, import.meta.url))]));
 
 createServer((request, response) => {
   const path = request.url === '/' ? '/index.html' : request.url;

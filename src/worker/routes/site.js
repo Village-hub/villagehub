@@ -39,7 +39,7 @@ function villageUrl(slug, hostname, env) {
 export async function handlePrivacy(request, env) {
   const body = `
     <h1>Privacy notice</h1>
-    ${env.COVERS && env.decodeCover ? '<p>UAT test photos only. The browser crops your photo before sending it. Cloudflare R2 stores the cropped cover. Its description and image are public while the listing is published. Covers stay with the listing after ownership changes or account deletion. Replacing or removing a cover requests deletion of the old file. Contact us to report a photo.</p>' : ''}
+    ${env.COVERS && env.decodeCover ? '<p>The browser crops your photo before sending it. Cloudflare R2 stores the cropped cover. Its description and image are public while the listing is published. Covers stay with the listing after ownership changes or account deletion. Replacing or removing a cover requests deletion of the old file. Contact us to report a photo.</p>' : ''}
     <p>When you join a village we count your membership publicly without listing your name. Joining does not verify your address. We use your joined villages and optional home choice to personalise your homepage. Your choices, favourites and saved events are private to your account. Leaving a village removes that membership and its home setting. Saved items stay until removed or the item is deleted. You can manage these choices in <a href="/manage?residents=1#residents">My villages and saved items</a>. Deleting your account clears all of them.</p>
     <p>Village Hub runs a community directory. For questions about your information or to make a request, email ${contactLink(env)}.</p>
 

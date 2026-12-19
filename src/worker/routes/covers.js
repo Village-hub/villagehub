@@ -7,6 +7,7 @@ import { readImage, validCover } from '../lib/cover-image.js';
 import { saveCover, readCover, discardCover } from '../lib/storage.js';
 import { escapeHtml } from '../lib/html.js';
 import { uatHost } from '../lib/uat.js';
+import { slugFromHostname } from '../lib/village.js';
 
 const problem = (status, message) => new Response(message, { status });
 const unavailable = () => problem(404, 'Cover unavailable.');
@@ -17,8 +18,10 @@ async function canRemoveCover(env, email, villageId) {
 
 export async function handleCover(request, env, slug, id) {
   const url = new URL(request.url);
-  if (url.hostname !== uatHost || env.DEPLOYMENT_ENV === 'production' || !env.COVERS ||
-      !env.decodeCover || !Number.isSafeInteger(id)) return unavailable();
+  const matchingHost = env.DEPLOYMENT_ENV === 'production'
+    ? slugFromHostname(url.hostname, env) === slug
+    : url.hostname === uatHost;
+  if (!matchingHost || !env.COVERS || !env.decodeCover || !Number.isSafeInteger(id)) return unavailable();
   const listing = await coverRecord(env, id, slug);
   if (!listing) return unavailable();
   const previous = listing.cover_key;
@@ -52,12 +55,12 @@ export async function handleCover(request, env, slug, id) {
     if (!await beginCover(env, id, slug, email)) return problem(429, 'Wait ten seconds before trying again.');
     if (!(await hitRateLimit(env, 'cover:' + slug, 60)).allowed ||
         !(await hitRateLimit(env, 'cover-global', 200, 'day')).allowed) {
-      return problem(429, 'Test upload limit reached. Please try later.');
+      return problem(429, 'Upload limit reached. Please try later.');
     }
     const bytes = await readImage(request);
     if (!await validCover(bytes, env.decodeCover)) return problem(400, 'Choose a valid 16:9 photo up to 250 KB.');
     key = await saveCover(env, bytes);
-    if (!key) return problem(503, 'The test storage budget is closed.');
+    if (!key) return problem(503, 'Photo storage is temporarily unavailable.');
   }
   if (!await changeCover(env, id, slug, email, previous, key, alt)) {
     await discardCover(env, key);
@@ -70,7 +73,8 @@ export async function handleCover(request, env, slug, id) {
 }
 
 export async function listingCover(env, village, id, email) {
-  if (!env.COVERS || !env.decodeCover || !env.previewSlug || env.DEPLOYMENT_ENV === 'production') return '';
+  const production = env.DEPLOYMENT_ENV === 'production';
+  if (!env.COVERS || !env.decodeCover || (!production && !env.previewSlug)) return '';
   const record = await coverRecord(env, id, village.slug);
   if (!record) return '';
   const api = '/api/covers/' + village.slug + '/' + id;
@@ -81,7 +85,7 @@ export async function listingCover(env, village, id, email) {
   if (!owner && !(key && await canRemoveCover(env, email, record.village_id))) return image;
   return image + `<details id="cover" data-api="${api}" data-version="${key || 'none'}">
     <summary>${owner ? (key ? 'Change cover photo' : 'Add cover photo') : 'Moderate cover photo'}</summary>
-    <p>UAT only · Use a test image you have permission to publish. The crop (up to 640 × 360) and description are public until replaced or removed.</p>
+    <p>${production ? 'Use a photo you have permission to publish.' : 'UAT only · Use a test image you have permission to publish.'} The crop (up to 640 × 360) and description are public until replaced or removed.</p>
     ${key ? '<button type="button" id="delete-cover" class="reject">Remove published cover</button>' : ''}
     ${owner ? `<p><label>Choose a JPEG, PNG or WebP up to 8 MB
       <input type="file" accept="image/jpeg,image/png,image/webp" style="max-width:100%"></label></p>

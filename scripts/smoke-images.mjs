@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { crop, openPhoto, compress } from './image-prototype/resize.mjs';
+import { crop, openPhoto, compress } from '../public/cover-preview/resize.mjs';
 import { storeImage } from './image-prototype/store.mjs';
 
 assert.deepEqual(crop(4000, 3000), { source: [0, 375, 4000, 2250], width: 1280, height: 720 });
