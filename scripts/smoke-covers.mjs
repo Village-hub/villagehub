@@ -94,6 +94,31 @@ assert.equal((await post(owner, 1, key())).status, 503);
 assert.equal(gets, 1);
 assert.equal(puts, 3);
 assert.equal((await post(other, 1, key(), null)).status, 403);
+db.exec("INSERT INTO village_members(user_id,village_id,role) VALUES(2,1,'editor'),(2,2,'owner')");
+const groupKey = db.prepare('SELECT cover_key FROM listings WHERE id=2').get().cover_key;
+const groupPage = async () => (await get('/hill/listings/2', other)).text();
+assert.doesNotMatch(await groupPage(), /Moderate cover photo|type="file"/);
+assert.equal((await post(other, 2, groupKey, null)).status, 403);
+db.exec("UPDATE village_members SET role='owner' WHERE village_id=1 AND user_id=2");
+for (const role of ['village', 'site']) {
+  if (role === 'site') {
+    db.exec('DELETE FROM village_members WHERE user_id=2; UPDATE users SET is_site_owner=1 WHERE id=2');
+  }
+  const html = await groupPage();
+  assert.match(html, /Remove published cover/);
+  assert.doesNotMatch(html, /type="file"|Replace cover/);
+  assert.equal((await post(other, 2, groupKey)).status, 403);
+  assert.equal((await post(other, 2, groupKey, null)).status, 204);
+  assert.doesNotMatch(await groupPage(), /Moderate cover photo|type="file"/);
+  if (role === 'village') {
+    assert.equal(objects.has(groupKey), false);
+    // Restore the synthetic fixture for the independent Site Owner check.
+    objects.set(groupKey, bytes);
+    db.prepare('UPDATE listings SET cover_key=?,cover_alt=? WHERE id=2').run(groupKey, 'Club');
+  }
+}
+assert.equal(db.prepare(`SELECT count(*) n FROM governance_events WHERE action='listing_cover_removed'
+  AND target_id='2' AND village_slug='hill' AND actor_email='other@example.org'`).get().n, 2);
 assert.equal((await post(owner, 1, key(), null)).status, 204);
 assert.equal(key(), null);
 db.exec('UPDATE cover_budget SET bytes=4999999999, reads=4999999, writes=0');

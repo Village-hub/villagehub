@@ -4,7 +4,7 @@ Use only synthetic photos. Anyone with UAT access can sign in as a test address.
 
 ## Test on a listing
 
-Sign in as a listing owner or co-owner. Open a published business or group and expand **Add cover photo**. Choose JPEG, PNG or WebP up to 8 MB. Drag, use arrow keys or zoom. Describe the image, confirm permission and publish. Check it signed out, replace it and remove it. Site Owners can remove inappropriate covers from the same page. Archiving or suspending hides the cover. Ownership changes retain it with the listing.
+Sign in as a listing owner or co-owner. Open a published business or group and expand **Add cover photo**. Choose JPEG, PNG or WebP up to 8 MB. Drag, use arrow keys or zoom. Describe the image, confirm permission and publish. Check it signed out, replace it and remove it. Village Owners can remove inappropriate covers in their own villages. Site Owners can do so across villages. Use **Moderate cover photo** on the listing page. Archiving or suspending hides the cover. Ownership changes retain it with the listing.
 
 The standalone preview targets 1280 × 720. UAT submissions use up to 640 × 360 to reduce decoder CPU. Both try progressively lower WebP qualities to fit 250 KB. A large source image can still exhaust phone memory before the 24 megapixel browser check. The Worker bounds streamed input and accepts a single bare VP8 frame, rejecting metadata, animation and unexpected dimensions before independent WASM decode. It stores the validated WebP directly. This does not sanitise arbitrary hidden data inside compressed pixels.
 

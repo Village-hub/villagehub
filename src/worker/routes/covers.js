@@ -1,7 +1,8 @@
 import { getSessionEmail } from '../lib/auth.js';
 import { hitRateLimit } from '../lib/rate-limit.js';
 import { coverRecord, beginCover, changeCover } from '../lib/db.js';
-import { isListingOwner, isSiteOwner } from '../lib/roles.js';
+import { isListingOwner, isSiteOwner, isVillageOwner } from '../lib/roles.js';
+import { GOVERNANCE_ACTIONS, recordGovernanceEvent } from '../lib/governance.js';
 import { readImage, validCover } from '../lib/cover-image.js';
 import { saveCover, readCover, discardCover } from '../lib/storage.js';
 import { escapeHtml } from '../lib/html.js';
@@ -9,6 +10,10 @@ import { uatHost } from '../lib/uat.js';
 
 const problem = (status, message) => new Response(message, { status });
 const unavailable = () => problem(404, 'Cover unavailable.');
+
+async function canRemoveCover(env, email, villageId) {
+  return email && (await isVillageOwner(env, email, villageId) || await isSiteOwner(env, email));
+}
 
 export async function handleCover(request, env, slug, id) {
   const url = new URL(request.url);
@@ -29,9 +34,11 @@ export async function handleCover(request, env, slug, id) {
   if (request.headers.get('origin') !== url.origin) return problem(403, 'Use the listing page.');
   const email = await getSessionEmail(request, env);
   const remove = request.method === 'DELETE';
-  if (!email || (!await isListingOwner(env, email, id) && !(remove && await isSiteOwner(env, email)))) {
-    return problem(403, 'Listing owner access required.');
+  if (!email || (!await isListingOwner(env, email, id) &&
+      !(remove && await canRemoveCover(env, email, listing.village_id)))) {
+    return problem(403, 'You cannot change this cover.');
   }
+  if (remove && !previous) return unavailable();
   const conflict = () => problem(409, 'The listing changed. Reload and try again.');
   if (request.headers.get('x-cover-version') !== (previous || 'none')) return conflict();
   let key = null, alt = null;
@@ -57,6 +64,8 @@ export async function handleCover(request, env, slug, id) {
     return conflict();
   }
   await discardCover(env, previous);
+  if (remove) await recordGovernanceEvent(env, email, GOVERNANCE_ACTIONS.coverRemoved,
+    { targetType: 'listing', targetId: id, villageSlug: slug });
   return new Response(null, { status: 204 });
 }
 
@@ -69,7 +78,7 @@ export async function listingCover(env, village, id, email) {
   const image = key ? `<img src="${api}?v=${encodeURIComponent(key)}" alt="${escapeHtml(record.cover_alt)}"
     width="640" height="360" style="width:100%;height:auto;border-radius:10px">` : '';
   const owner = await isListingOwner(env, email, id);
-  if (!owner && !(key && await isSiteOwner(env, email))) return image;
+  if (!owner && !(key && await canRemoveCover(env, email, record.village_id))) return image;
   return image + `<details id="cover" data-api="${api}" data-version="${key || 'none'}">
     <summary>${owner ? (key ? 'Change cover photo' : 'Add cover photo') : 'Moderate cover photo'}</summary>
     <p>UAT only · Use a test image you have permission to publish. The crop (up to 640 × 360) and description are public until replaced or removed.</p>

@@ -28,7 +28,7 @@ const coverOwner = `EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON o.use
   WHERE o.listing_id = listings.id AND u.email = ?)`;
 
 export function coverRecord(env, id, slug) {
-  return getFirst(env, `SELECT cover_key, cover_alt FROM listings WHERE ${liveCover}`, [id, slug]);
+  return getFirst(env, `SELECT village_id, cover_key, cover_alt FROM listings WHERE ${liveCover}`, [id, slug]);
 }
 
 export async function beginCover(env, id, slug, email) {
@@ -41,7 +41,9 @@ export async function beginCover(env, id, slug, email) {
 export async function changeCover(env, id, slug, email, previous, key, alt) {
   const result = await run(env, `UPDATE listings SET cover_key = ?, cover_alt = ?
     WHERE ${liveCover} AND cover_key IS ? AND (${coverOwner}
-      OR (? IS NULL AND EXISTS (SELECT 1 FROM users WHERE email = ? AND is_site_owner = 1)))`,
+      OR (? IS NULL AND EXISTS (SELECT 1 FROM users u WHERE u.email = ?
+        AND (u.is_site_owner = 1 OR EXISTS (SELECT 1 FROM village_members vm
+          WHERE vm.user_id = u.id AND vm.village_id = listings.village_id AND vm.role = 'owner')))))`,
     [key, alt, id, slug, previous, email, key, email]);
   return result.meta.changes === 1;
 }
