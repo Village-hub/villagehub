@@ -57,6 +57,9 @@ header.site a:focus-visible, .skip-link:focus-visible { outline-color: #ffd76b; 
 .slots label { font-size: .9rem; margin-top: .3rem; }
 .slots :is(input,select), .organiser, .registry select { display:block; width:100%; min-width:0; font:inherit; padding:.6rem; background:white; border:1px solid #85917d; border-radius:6px; }
 summary { cursor:pointer; }
+.resident-row { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; padding-block:.75rem; border-top:1px solid #e3ddcf; overflow-wrap:anywhere; }
+.resident-row a { margin-right:auto; font-weight:650; }
+.resident-row button { min-height:44px; margin:0; }
 .manage-sections { margin-block:1.5rem; }
 .manage-sections > details { background:white; border:1px solid #e3ddcf; border-radius:12px; margin-bottom:.6rem; }
 .manage-sections > details > summary { padding:1rem; color:var(--green); font-weight:700; overflow-wrap:anywhere; }

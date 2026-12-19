@@ -6,7 +6,7 @@
 
 ## Contributor handover · 17 December 2026
 
-[Production v0.12.0](https://github.com/Village-hub/villagehub/releases/tag/v0.12.0) is live in beta on schema 0019. [v0.13.0](docs/ROADMAP.md#v0130--resident-membership-and-village-layout) focuses on joining villages as a resident. The village directory will also use the full width below the feed and calendar.
+[Production v0.12.0](https://github.com/Village-hub/villagehub/releases/tag/v0.12.0) is live in beta on schema 0019. The [v0.13.0 candidate](docs/ROADMAP.md#v0130--resident-membership-and-village-layout) needs migration 0020 before deployment. It adds voluntary joins, a home village, private saves and a personalised homepage. Pair it with [the wider directory](https://github.com/Village-hub/villagehub/pull/116) for UAT.
 
 ### Start here
 

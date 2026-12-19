@@ -2,7 +2,14 @@
 
 Village Hub is already publicly readable. Invite a small group of friends to try the live site. Invitations identify who we ask for feedback. They do not restrict who can see listings or posts.
 
-## Planned v0.13.0 rehearsal
+## v0.13.0 candidate rehearsal
+
+Confirm migration 0020 is present before testing the new Worker. Start with an existing account that chose “I'm a resident”. It should have no automatic joins. Check that signing in from a village page returns there and still requires an explicit join.
+
+- [ ] Join two villages. Switch home and check source links on the personalised homepage. Leave the home village and verify that its updates disappear.
+- [ ] Save a business, a group and an event. Remove one from Manage. Check the others survive leaving a village. Test account deletion with a disposable identity.
+- [ ] Check the public count and confirm another resident cannot see any names or saved items. Try posting as a resident. Check an owner keeps management access after leaving.
+- [ ] Run `node scripts/smoke-residents.mjs` against the disposable in-memory fixture. Record the integrated UAT commit and the result of the visual checks below.
 
 Use synthetic accounts in UAT once the features land. Follow the [resident and layout checklist](ROADMAP.md#v0130--resident-membership-and-village-layout). Ask testers to join two villages, switch home, save a listing and event, then leave one village. Confirm another account cannot see their choices. Compare how many directory cards fit below the feed and calendar on desktop and mobile.
 

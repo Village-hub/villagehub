@@ -16,6 +16,7 @@ import { getSessionEmail } from '../lib/auth.js';
 import { getAll } from '../lib/db.js';
 import { contactLink, escapeHtml } from '../lib/html.js';
 import { villageDomain, villageHref } from '../lib/village.js';
+import { residentHome } from './residents.js';
 
 /** User search term → SQLite LIKE pattern; %, _ and the escape char itself are made literal. */
 function likePattern(term) {
@@ -28,6 +29,7 @@ function likePattern(term) {
  */
 export async function handleDirectory(request, env) {
   const email = await getSessionEmail(request, env);
+  const personal = await residentHome(env, email, new URL(request.url));
   const url = new URL(request.url);
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 100);
 
@@ -121,11 +123,12 @@ export async function handleDirectory(request, env) {
   </header>
 
   <main id="top">
-    <section class="hero">
+    ${personal}
+    <section class="${personal ? 'resident-search' : 'hero'}">
       <div class="wrap">
-        <p class="badge">Open source · AGPL-3.0 · Free for communities</p>
+        ${personal ? '' : `<p class="badge">Open source · AGPL-3.0 · Free for communities</p>
         <h1>Every village deserves a hub</h1>
-        <p class="lede">Village Hub is a free, community-owned home page for your village — linking the groups, clubs, pubs and people that make it tick.</p>
+        <p class="lede">Village Hub is a free, community-owned home page for your village — linking the groups, clubs, pubs and people that make it tick.</p>`}
         <form class="search" action="/#villages" method="get" role="search">
           <label class="sr-only" for="q">Find your village</label>
           <input id="q" name="q" type="search" value="${escapeHtml(q)}" placeholder="Find your village…" autocomplete="off">
@@ -133,7 +136,7 @@ export async function handleDirectory(request, env) {
         </form>
         <p class="note"><a href="#villages">${q ? 'View results' : 'Browse villages'} <span aria-hidden="true">↓</span></a></p>
       </div>
-      <img class="hero-art" src="/img/hero-village.webp" width="1493" height="640" alt="" aria-hidden="true">
+      ${personal ? '' : '<img class="hero-art" src="/img/hero-village.webp" width="1493" height="640" alt="" aria-hidden="true">'}
     </section>
 
     <section id="villages" class="section" tabindex="-1">
