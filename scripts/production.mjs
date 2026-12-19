@@ -20,7 +20,7 @@ export function productionConfig(env) {
   }
   return {
     name: 'village-hub-production', account_id: account,
-    main: base.main, compatibility_date: base.compatibility_date, assets: base.assets,
+    main: './src/worker/index.js', compatibility_date: base.compatibility_date, assets: base.assets,
     workers_dev: false, preview_urls: false,
     vars: {
       DEPLOYMENT_ENV: 'production',

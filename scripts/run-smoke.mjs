@@ -10,6 +10,7 @@ standalone.add('handover');
 standalone.add('claim-notices');
 standalone.add('docs');
 standalone.add('backup');
+standalone.add('covers');
 for (const file of files) {
   const suite = file.slice(6, -4);
   let result = 'SKIP (local setup failed)';

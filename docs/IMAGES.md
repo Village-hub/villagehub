@@ -1,25 +1,19 @@
-# Listing cover prototype for v0.14.0
+# Listing covers · isolated UAT pilot
 
-Keep public uploads disabled. The editor works locally. The separate Node validation test uses synthetic data and an in-memory store. Neither creates a bucket or billable service.
+Use only synthetic photos. Anyone with UAT access can sign in as a test address. The standalone [cover preview](https://village-hub.askewholdings.workers.dev/cover-preview/) keeps files in the browser. To try it locally run `node scripts/image-prototype/preview.mjs`. Only the UAT deployment stages the editor assets.
 
-## Cost envelope
+## Test on a listing
 
-At 250 KB per stored image, 1,000 images occupy at most 250 MB. At 100,000 uncached deliveries per month that design needs roughly 100,000 object reads. Include existing account use, backups, replacements, retries and abuse in any forecast.
+Sign in as a listing owner or co-owner. Open a published business or group and expand **Add cover photo**. Choose JPEG, PNG or WebP up to 8 MB. Drag, use arrow keys or zoom. Describe the image, confirm permission and publish. Check it signed out, replace it and remove it. Site Owners can remove inappropriate covers from the same page. Archiving or suspending hides the cover. Ownership changes retain it with the listing.
 
-[Cloudflare R2 Standard pricing](https://developers.cloudflare.com/r2/pricing/) includes 10 GB-month, one million Class A operations and ten million Class B operations per month. Overage is billable. Before enabling storage, agree a hard usage budget, enforce per-village and account quotas and stop uploads before exhaustion. Monitor reads separately. Keep the £0 monthly target.
+The standalone preview targets 1280 × 720. UAT submissions use up to 640 × 360 to reduce decoder CPU. Both try progressively lower WebP qualities to fit 250 KB. A large source image can still exhaust phone memory before the 24 megapixel browser check. The Worker bounds streamed input and accepts a single bare VP8 frame, rejecting metadata, animation and unexpected dimensions before independent WASM decode. It stores the validated WebP directly. This does not sanitise arbitrary hidden data inside compressed pixels.
 
-## Local experiment
+## Budget and recovery
 
-The UAT deployment job stages only the browser files at [cover preview](https://village-hub.askewholdings.workers.dev/cover-preview/). This standalone test page has no account, listing or storage connection. Production builds use a separate checkout without the preview.
+The only binding is the private Standard bucket `village-hub-uat-covers`. Keep public URLs, other clients and automatic transforms disabled. The Worker checks publication and the current object key even for conditional cache hits. Each get and put requires an atomic reservation in D1. Missing budget, exhaustion or D1 failure prevents that operation. Failed attempts consume budget. There is no automatic reset, even after removal. [R2 deletes are free](https://developers.cloudflare.com/r2/pricing/).
 
-Run `node scripts/smoke-images.mjs` after `npm ci`. To try the editor, run `node scripts/image-prototype/preview.mjs` from the repository root and open [the local preview](http://127.0.0.1:8085/).
+Site administration shows the cumulative limits of 5 GB, 500,000 writes and 5 million reads. Allow one upload attempt per listing per ten seconds, 60 per village per UTC hour and 200 across the pilot per UTC day. These controls apply to this application only. Account-level usage outside the Worker, including manual operations, is outside these counters. Monitor Cloudflare billing independently.
 
-Choose one JPEG, PNG or WebP up to 8 MB. Drag or use the arrow keys, adjust zoom and download the 16:9 preview. Canvas tries progressively lower WebP qualities to fit 250 KB at up to 1280 × 720. The description is a local draft only and is cleared when changing photos. The input byte cap is checked before client decode. The 24 megapixel check happens after decode, so large images can still exhaust phone memory. Test real devices before rollout.
+To pause reads and uploads set the singleton cover_budget.enabled to 0 on verified UAT. Removal remains available. Never restore an earlier ledger against a populated bucket. Before recovery reconcile all reservations and R2 usage, including failed writes and old versions. Keep the higher counters. A SQL dump alone contains no photos. Check for cover_cleanup_failed and reconcile unreferenced keys after failed updates or listing deletion. Do not enable production until object export, restore and cleanup have been rehearsed, Worker CPU verified with real devices, and moderation and privacy reviewed.
 
-The Node reference validator accepts only small single-frame WebP files. It independently decodes and re-encodes them, discards metadata and stores the result under a random key via an injected adapter. Sharp is a development dependency already present through Wrangler. Its native binaries cannot be used directly in the Worker. A production decoder must be portable and measured against [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) including 10 ms CPU on Free. Reject excess bytes while streaming before buffering. Never trust browser resizing alone.
-
-## Before any public pilot
-
-- Start with one owner-managed cover per business or group. Check village and listing permissions on every operation. Require rights to publish the image and meaningful alternative text. Provide moderation, reporting and removal. Avoid identifiable bystanders and location details.
-- Never retain originals, filenames or EXIF. Document retention and deletion in the privacy notice. Test replacement, archive, ownership transfer, account deletion, cache purge and orphan cleanup.
-- Use separate private test storage. Serve approved derivatives with fixed image types and nosniff. Test corrupt files, animation, decompression limits and rate limits. Export a key manifest and exercise restore and deletion before selecting a provider.
+Run `node scripts/smoke-covers.mjs` for the Worker, SQLite upgrade and in-memory storage tests. `node scripts/smoke-images.mjs` covers browser geometry and the earlier Node reference encoder.

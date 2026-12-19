@@ -20,7 +20,7 @@ import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
 import { residentPanel } from './residents.js';
 import { villageDomain, villageHref } from '../lib/village.js';
-import { onboardingVillages, findOrganisations } from '../lib/db.js';
+import { onboardingVillages, findOrganisations, coverBudget } from '../lib/db.js';
 
 export async function handleManage(request, env) {
   const url = new URL(request.url);
@@ -60,6 +60,7 @@ export async function handleManage(request, env) {
       (r) => r.email,
     );
     admin = { pending, owners, villages: await registryRows(env), unowned: await villagesWithoutOwners(env) };
+    if (env.COVERS && env.decodeCover) admin.budget = await coverBudget(env);
   }
 
   // Phase 5: pending listing queue for every village this user owns.
@@ -251,7 +252,13 @@ function renderDashboard(email, memberships, env, admin, notice, owned, pendingL
       <p><a class="quick-add" href="/manage?listings=${encodeURIComponent(v.slug)}&amp;edit=new">Add an unclaimed business or group<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
     </div>`).join('')}
   </section>` : '';
-  const adminCard = admin ? renderAdminCard(admin, notice) + registry(admin.villages) : '';
+  const budget = admin?.budget;
+  const usage = budget ? `<section class="card"><h2>UAT cover budget ${budget.enabled ? '' : '· paused'}</h2>
+    <p>Reserved for this pilot, including failed attempts. These counters do not reset each month.</p>
+    <ul><li>${budget.bytes.toLocaleString('en-GB')} / 5,000,000,000 bytes</li>
+    <li>${budget.writes.toLocaleString('en-GB')} / 500,000 writes</li>
+    <li>${budget.reads.toLocaleString('en-GB')} / 5,000,000 reads</li></ul></section>` : '';
+  const adminCard = admin ? usage + renderAdminCard(admin, notice) + registry(admin.villages) : '';
   const ownerCards = owned
     .map((v) => renderOwnerCard(v, pendingListings.filter((p) => p.village_slug === v.slug), recentPosts.filter((p) => p.village_slug === v.slug), groupPages.filter((g) => g.village_slug === v.slug)))
     .join('');
