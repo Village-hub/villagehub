@@ -24,9 +24,10 @@ Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only be
 | v0.10.0 | Released with privacy checks, CI reporting, deployment safeguards, monitoring, contact arrangements and documentation. |
 | v0.11.0–v0.12.0 | Released during the [Tideswell beta](docs/BETA.md). Includes linked listings, feeds, recurring events, owner tools, pins and village discovery. |
 | v0.13.0 | Resident membership, home village, personalised updates, favourites and saved events. Wider business and group directory below the feed and calendar. |
+| [v0.14.0](docs/ROADMAP.md#v0140--listing-covers-and-new-village-review) | Account display names, one business or group cover image and automatic village approval with retrospective Site Owner review. Local editor work during v0.13 testing. |
 | v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
 
-**Later backlog** · Add per-listing hero image uploads for clubs and businesses. Explore a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
+**Later backlog** · Explore images for posts and events and a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
 
 - **Contributor workflow (v0.9.0)** — use the [PR checklist](.github/pull_request_template.md), [community standards](CODE_OF_CONDUCT.md) and [private security reporting guide](SECURITY.md). Choose a bug or feature template for public issues.
 
