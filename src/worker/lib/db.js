@@ -7,6 +7,45 @@
 // Deployment preflight reads Wrangler's migration ledger through the D1 API.
 export const migrationHistorySql = 'SELECT name FROM d1_migrations ORDER BY id';
 
+// Single conditional updates serialize competing reservations. No automatic reset or refund.
+export function coverBudget(env) {
+  return getFirst(env, 'SELECT bytes, writes, reads, enabled FROM cover_budget WHERE id = 1');
+}
+
+export async function reserveCover(env, bytes = 0) {
+  if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 250000) return false;
+  const result = bytes
+    ? await run(env, `UPDATE cover_budget SET writes = writes + 1, bytes = bytes + ?
+        WHERE id = 1 AND enabled = 1 AND writes < 500000 AND bytes <= 5000000000 - ?`, [bytes, bytes])
+    : await run(env, `UPDATE cover_budget SET reads = reads + 1
+        WHERE id = 1 AND enabled = 1 AND reads < 5000000`);
+  return result.meta.changes === 1;
+}
+
+const liveCover = `id = ? AND status = 'published' AND archived_at IS NULL
+  AND village_id = (SELECT id FROM villages WHERE slug = ? AND status = 'active')`;
+const coverOwner = `EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON o.user_id = u.id
+  WHERE o.listing_id = listings.id AND u.email = ?)`;
+
+export function coverRecord(env, id, slug) {
+  return getFirst(env, `SELECT cover_key, cover_alt FROM listings WHERE ${liveCover}`, [id, slug]);
+}
+
+export async function beginCover(env, id, slug, email) {
+  const result = await run(env, `UPDATE listings SET cover_attempt = unixepoch()
+    WHERE ${liveCover} AND ${coverOwner} AND (cover_attempt IS NULL OR cover_attempt <= unixepoch() - 10)`,
+    [id, slug, email]);
+  return result.meta.changes === 1;
+}
+
+export async function changeCover(env, id, slug, email, previous, key, alt) {
+  const result = await run(env, `UPDATE listings SET cover_key = ?, cover_alt = ?
+    WHERE ${liveCover} AND cover_key IS ? AND (${coverOwner}
+      OR (? IS NULL AND EXISTS (SELECT 1 FROM users WHERE email = ? AND is_site_owner = 1)))`,
+    [key, alt, id, slug, previous, email, key, email]);
+  return result.meta.changes === 1;
+}
+
 export function residentErasure(userId) {
   return ['village_residents', 'favourite_listings', 'saved_events'].map(table =>
     ({ sql: `DELETE FROM ${table} WHERE user_id = ?`, params: [userId] }));

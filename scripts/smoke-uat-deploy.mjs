@@ -10,6 +10,7 @@ const env = {
 const db = { name: 'village-hub-db', uuid: config.d1_databases[0].database_id };
 const bindings = [{ name: 'DB', id: db.uuid }, { name: 'DISPLAY_MAGIC_LINKS' }];
 validateTarget(env, config, db, { bindings });
+assert.throws(() => validateTarget(env, { ...config, r2_buckets: [] }, db, { bindings }));
 for (const change of [{ GITHUB_EVENT_NAME: 'pull_request' }, { GITHUB_REF: 'refs/heads/main' },
   { GITHUB_SHA: '' }, { CLOUDFLARE_ACCOUNT_ID: 'wrong' }, { CLOUDFLARE_API_TOKEN: '' }]) {
   assert.throws(() => validateTarget({ ...env, ...change }, config, db, { bindings }));

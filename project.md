@@ -55,7 +55,7 @@ Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only be
 |---|---|---|---|
 | Hosting/compute | Cloudflare Workers | 100k requests/day | $0 |
 | Database | D1 (SQLite) | 5 GB storage, 5M reads/day | $0 |
-| Images | Static assets today. Uploads and R2 storage are deferred. | No upload service required | $0 |
+| Images | [UAT-only cover pilot](docs/IMAGES.md) on schema 0021. Production uses static assets. | Private R2 Standard with cumulative app limits. Account overages are billable. | $0 target |
 | Email | Local console mail, isolated UAT display links, production Brevo transactional email from `hello@villagehub.uk` | Monitor provider quota | $0 |
 | Analytics | Optional, deferred | Review before enabling | $0 |
 | Domain | `villagehub.uk` (~£10/year) | The only fixed expense | ~£10/yr |

@@ -52,6 +52,7 @@
 --   listings.kind  TEXT CHECK ('business'|'group') DEFAULT 'business' — Phase 5 signup-flow branching
 --   listings.pin_order INTEGER DEFAULT 0 — order within the village's pinned links (0019)
 --   village_residents (user_id, village_id, is_home) — voluntary joins, one optional home (0020)
+--   cover_budget and listings.cover_key, cover_alt, cover_attempt — UAT pilot reservations and current cover (0021)
 --   favourite_listings (user_id, listing_id), saved_events (user_id, event_id) — private saves (0020)
 --   listings.pinned INTEGER DEFAULT 0 — local village placement above the feed (0018)
 --   rate_limits      bucket, window_key, count — fixed-window rate-limit counters (0007); PK (bucket, window_key)

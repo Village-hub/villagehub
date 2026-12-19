@@ -9,6 +9,7 @@
  * lib/village.js.
  */
 import { openBusiness, profileFields, parseProfile, listingSummary } from '../lib/profile.js';
+import { listingCover } from './covers.js';
 import { occurrences } from '../lib/recurrence.js';
 import { authorPosts, changeAuthorPost } from '../lib/db.js';
 import { notifyReviewers } from '../lib/review-mail.js';
@@ -331,6 +332,7 @@ async function renderListingPage(env, village, id, email) {
   return htmlPage(`${listing.title} · ${village.name}`, `
     <p><a href="/#directory">← ${escapeHtml(village.name)} directory</a></p>
     <article class="card public-listing">
+      ${await listingCover(env, village, id, email)}
       ${listingSummary(listing, village)}
       ${await saveControl(env, email, 'listing', id)}
       ${claimLink(listing)}

@@ -24,7 +24,7 @@
 |---|---|---|---|
 | Compute | Workers | Node on VPS / Fly.io / Railway (or any Workers-compatible host) | Adapter-level; app code unchanged |
 | Database | D1 | SQLite file via `db.js` adapter — restore from `npm run db:export` dump | One adapter + one dump restore |
-| Images | R2 | S3-compatible (B2 / Wasabi / MinIO) via `storage.js` | One adapter; S3 API identical |
+| Images | Private R2 Standard in UAT | S3-compatible via `storage.js` | Copy objects with keys intact alongside the SQL export. Reconcile the budget before reopening writes. The WASM decoder is injected by the UAT entry. |
 | Email | Resend / SMTP | Same — already provider-agnostic | None |
 | Subdomains | CF wildcard custom domain | Wildcard DNS + catch-all vhost (Caddy/nginx) → same hostname routing | DNS change + one config file |
 | Analytics | CF Web Analytics | Optional; graceful degradation or self-hosted | None required |

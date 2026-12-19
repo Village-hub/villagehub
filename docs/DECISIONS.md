@@ -60,4 +60,8 @@ Use aggregate metrics and live diagnostics first. Stored request metadata could 
 
 - Use the existing isolated UAT Worker with village paths. This keeps production sessions separate and adds no domain cost.
 - Link listings by organisation key and store a reviewed profile per village. Owners deliberately choose when to refresh public details. Preserve local owners, categories, claims, content and approval. A transfer in one village conveys no rights in another.
-- Collect feedback in person. Private correction links identify individual listings. Image uploads remain unscheduled.
+- Collect feedback in person. Private correction links identify individual listings.
+
+## 19 December 2026 · UAT listing covers
+
+Use a private R2 Standard binding behind the storage adapter and cumulative D1 reservations. The pinned @jsquash/webp decoder runs in WebAssembly because native Sharp cannot run on Workers and browser checks alone cannot validate uploads. Limit test covers to 640 × 360 for CPU headroom. Keep production unbound. See [pilot checks](IMAGES.md).
