@@ -28,7 +28,7 @@ Village membership lives in `village_members`. Listing co-owners live in `listin
 
 Magic-link auth collects only an email address, so role intent is captured **after** first sign-in by a "What best describes you?" onboarding block on `/manage` (Phase 6): *resident* (records a preference only) · *I'd like to start a village* (creates a `village_requests` row → Site Owner approval queue) · *I run a business or group* (points at the claim-or-create listing flow). The same page lets people update their answer later; privileged roles always require approval by the right authority.
 
-### Planned resident membership in v0.13.0
+### Resident membership in the v0.13.0 candidate
 
 Joining a village is voluntary and immediate. Residents can join several villages, choose a home village and leave independently of any role. Only the account holder sees their joined villages and saved items. Visitors see a count. Joining grants no publishing, event creation or moderation powers. Leaving as a resident never revokes existing owner, editor or listing permissions. See the [release checklist](ROADMAP.md#v0130--resident-membership-and-village-layout).
 

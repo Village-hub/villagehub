@@ -14,7 +14,8 @@
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
 import { registryAction } from './registry.js';
 import { listingAction } from './listings.js';
-import { decideListing } from '../lib/db.js';
+import { decideListing, residentErasure } from '../lib/db.js';
+import { residentAction } from './residents.js';
 import { notifyListingDecision, notifyClosedClaims } from '../lib/review-mail.js';
 import { parseVillageContent } from '../lib/village-content.js';
 import { getFirst, getAll, run, batch, changeListingOwners, assignFirstOwner, eraseClaimData, registryVillage, saveVillageSettings, saveVillageContent } from '../lib/db.js';
@@ -48,6 +49,7 @@ export async function handleAdminAction(request, env) {
   }
 
   const segs = url.pathname.replace(/^\/api\/manage\//, '').split('/').filter(Boolean);
+  if (segs[0] === 'residents') return residentAction(env, email, segs.slice(1), form);
   if (segs[0] === 'registry' && segs.length === 2) return registryAction(env, email, segs[1], form);
   if (segs[0] === 'villages' && segs[1]) {
     const target = await registryVillage(env, segs[1].trim().toLowerCase());
@@ -416,7 +418,7 @@ export async function handleAdminAction(request, env) {
 
     await run(env, `UPDATE users SET role_intent = ? WHERE email = ?`, [intent, email]);
     if (intent === 'resident') {
-      return redirect('/manage?ok=' + encodeURIComponent('Saved — you are set up as a resident. Enjoy the village pages!'));
+      return redirect('/manage?ok=' + encodeURIComponent('Saved — you are set up as a resident. Choose Join village on a village page to follow it.'));
     }
     return redirect('/manage?organisation=1');
   }
@@ -483,6 +485,7 @@ export async function handleAdminAction(request, env) {
               WHERE owner_user_id = ?`,
         params: [userRow.id],
       },
+      ...residentErasure(userRow.id),
       { sql: `DELETE FROM village_members WHERE user_id = ?`, params: [userRow.id] },
       { sql: `DELETE FROM magic_links WHERE email = ?`, params: [String(email).toLowerCase()] },
       { sql: `DELETE FROM users WHERE id = ?`, params: [userRow.id] },

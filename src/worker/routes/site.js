@@ -39,6 +39,7 @@ function villageUrl(slug, hostname, env) {
 export async function handlePrivacy(request, env) {
   const body = `
     <h1>Privacy notice</h1>
+    <p>When you join a village we count your membership publicly without listing your name. Joining does not verify your address. We use your joined villages and optional home choice to personalise your homepage. Your choices, favourites and saved events are private to your account. Leaving a village removes that membership and its home setting. Saved items stay until removed or the item is deleted. You can manage these choices in <a href="/manage?residents=1#residents">My villages and saved items</a>. Deleting your account clears all of them.</p>
     <p>Village Hub runs a community directory. For questions about your information or to make a request, email ${contactLink(env)}.</p>
 
     <section class="card">

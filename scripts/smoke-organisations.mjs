@@ -160,7 +160,7 @@ assert.ok((await get(panel, admin)).includes(email('other')));
 await action(id + '/request-claim', match);
 assert.ok(!(await home()).includes('Claim this listing'));
 assert.ok(!(await get(panel, admin)).includes(email('other')));
-assert.ok((await get('/manage', match)).includes('No village memberships yet'));
+assert.ok((await get('/manage', match)).includes('No village management roles'));
 await action(id + '/request-claim', other, {}, false);
 const edit = { ...hours, title: 'New name', kind: 'business' };
 await action(id + '/edit', other, edit, false);

@@ -18,6 +18,7 @@ import { loginQuery } from './auth.js';
 import { registry } from './registry.js';
 import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
+import { residentPanel } from './residents.js';
 import { villageDomain, villageHref } from '../lib/village.js';
 import { onboardingVillages, findOrganisations } from '../lib/db.js';
 
@@ -171,7 +172,7 @@ export async function handleManage(request, env) {
   // the dashboard (a failed guard bounces back here with an err banner via failDelete()).
   if (url.searchParams.get('confirm-delete') === '1') return renderConfirmDelete(email, notice);
 
-  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent, recentPosts, groupPages, myListings, queues, claims);
+  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent, recentPosts, groupPages, myListings, queues, claims, await residentPanel(env, email, url));
 }
 
 async function organisationFinder(env, url) {
@@ -231,13 +232,13 @@ function renderLogin(url, env = {}) {
   return htmlPage('Sign in', body);
 }
 
-function renderDashboard(email, memberships, env, admin = null, notice = null, owned = [], pendingListings = [], roleIntent = '', recentPosts = [], groupPages = [], myListings = [], queues = [], claims = []) {
+function renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent, recentPosts, groupPages, myListings, queues, claims, residentCard) {
   const domain = villageDomain(env); // 'villagehub.uk' by default; overridable via VILLAGE_DOMAIN
   const villageLinks = memberships.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
         ${memberships.map(m => `<li><a href="https://${escapeHtml(m.slug)}.${domain}">${escapeHtml(m.name)}</a> <span class="muted">(Village ${escapeHtml(m.role)})</span></li>`).join('\n        ')}
       </ul>`
-    : `<p class="muted">No village memberships yet. Ask a Village Owner or Site Owner to grant you a role.</p>`;
+    : `<p class="muted">No village management roles. Joining as a resident is separate.</p>`;
 
   const pendingClaims = claims.length ? `<section class="card"><h2>Claims awaiting review</h2>
     <ul>${claims.map(l => `<li><a href="/manage?claim=${l.id}">${escapeHtml(l.title)}</a> · ${escapeHtml(l.name)}</li>`).join('')}</ul>
@@ -262,13 +263,14 @@ function renderDashboard(email, memberships, env, admin = null, notice = null, o
     ${notice ? `<div class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
     <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
     <div class="manage-sections">
+      ${residentCard}
       ${listingAdmin ? `<details id="village-admin"><summary>Manage listings and pins · ${queues.reduce((n, v) => n + v.pending + v.requests, 0)} awaiting review</summary>${listingAdmin}</details>` : ''}
       ${ownerCards}
       ${adminCard ? `<details id="site-admin"><summary>Site administration</summary>${adminCard}</details>` : ''}
       ${listingCards ? `<details id="owned-pages"><summary>Your listings</summary>${listingCards}</details>` : ''}
       ${pendingClaims ? `<details id="my-claims"><summary>Claims awaiting review (${claims.length})</summary>${pendingClaims}</details>` : ''}
       <details id="my-account"><summary>My account</summary>
-        <div class="card"><h2>Your villages</h2>${villageLinks}</div>
+        <div class="card"><h2>Village management roles</h2>${villageLinks}</div>
         ${renderOnboardingCard(roleIntent)}${dangerCard}
       </details>
     </div>`;

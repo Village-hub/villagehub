@@ -11,7 +11,7 @@ document.addEventListener('submit', (event) => {
 const sections = document.querySelectorAll('.manage-sections details[id]');
 for (const section of sections) {
   const key = 'manage:' + section.id;
-  try { section.open = sessionStorage.getItem(key) === 'open'; } catch {}
+  try { section.open = section.open || sessionStorage.getItem(key) === 'open'; } catch {}
   section.addEventListener('toggle', () => {
     try {
       if (section.open) sessionStorage.setItem(key, 'open');
