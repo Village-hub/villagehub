@@ -8,7 +8,11 @@ assert.deepEqual(crop(2000, 4000, 2, 1, 0).source, [1000, 0, 1000, 562.5]);
 assert.deepEqual(crop(64, 48), { source: [0, 6, 64, 36], width: 64, height: 36 });
 await assert.rejects(openPhoto({ type: 'image/jpeg', size: 8000001 }), /8 MB/);
 await assert.rejects(openPhoto({ type: 'image/svg+xml', size: 100 }), /JPEG/);
-const mock = limit => ({ toBlob: (done, type, quality) => done({ type, size: quality > limit ? 250001 : 250000 }) });
+const mock = limit => ({ toBlob(done, type, quality) {
+  const bytes = Buffer.alloc(quality > limit ? 250001 : 250000);
+  bytes.write('VP8 ', 12);
+  done(new Blob([bytes], { type }));
+} });
 assert.equal((await compress(mock(.65))).size, 250000);
 await assert.rejects(compress(mock(0)), /250 KB/);
 
