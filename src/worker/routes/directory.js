@@ -136,7 +136,7 @@ export async function handleDirectory(request, env) {
         </form>
         <p class="note"><a href="#villages">${q ? 'View results' : 'Browse villages'} <span aria-hidden="true">↓</span></a></p>
       </div>
-      ${personal ? '' : '<img class="hero-art" src="/img/hero-village.webp" width="1493" height="640" alt="" aria-hidden="true">'}
+      <img class="hero-art" src="/img/hero-village.webp" width="1493" height="640" alt="" aria-hidden="true">
     </section>
 
     <section id="villages" class="section" tabindex="-1">

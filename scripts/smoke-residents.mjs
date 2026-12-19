@@ -48,6 +48,7 @@ assert.match(await get('/hill', ''), /Sign in to join/);
 await change('join/hill', '');
 assert.match(await get('/hill'), /0 residents joined/);
 await change('join/hill');
+assert.match(await get('/'), /<img class="hero-art" src="\/img\/hero-village\.webp"/);
 await change('join/hill');
 assert.match(await get('/hill', ''), /1 resident joined/);
 assert.doesNotMatch(await get('/hill', ''), /a@example.org/);
