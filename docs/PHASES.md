@@ -35,6 +35,8 @@
 
 ## Phase 4 — Public village pages *(cost: $0)*
 
+- [ ] [v0.13 full-width directory](ROADMAP.md#wider-village-directory) beneath the feed and calendar.
+
 - [x] Migration `0003_village_features.sql`: `events`, `posts`, `group_pages`, `listings.kind` column
 - [x] Dynamic rendering of `<slug>.villagehub.uk` from D1 (single Worker, pure hostname → slug resolver) — verified locally via the `*.localhost` convention (`npm run smoke:village`, 21/21 incl. HTML content-type regression checks); production wildcard custom domain is Phase 1 config
 - [x] Listings follow category order. Each card links to its public listing page and shows a category or business/group label.
@@ -59,6 +61,8 @@
 - [x] Migration `0006_listing_owners.sql` (additive only): `listing_owners` set table + backfill from `listings.owner_user_id`; ownership succession via the `/manage` "Your listings" card — any current owner adds/removes co-owners self-serve, transfers primary ownership; Village Owner/Site Owner keep a governance override. Last-owner guard applies to everyone (add a replacement first); v1 rule: targets must already have signed in once (`npm run smoke:phase5`)
 
 ## Phase 6 — Onboarding & growth *(cost: $0)*
+
+- [ ] [v0.13 resident membership](ROADMAP.md#join-and-manage-villages) and private saved items.
 
 - [x] Public new-village request form (creates `village_requests` rows; approved via the Site Owner admin block built in Phase 5 — see Roles & permissions) — shipped as `/request-village` + `POST /api/village-requests`; smoke:onboarding covers anonymous/signed-in submission, slug validation, pending-dedupe and post-rejection cooldown
 - [x] "What best describes you?" onboarding block on `/manage` after first sign-in: resident / would like to start a village (→ village request) / runs a business or group (→ claim-or-create listing flow); updatable later from the same page — see Roles & permissions. Intent persisted as `users.role_intent` (migration 0005); the business/group branch explains how to claim or suggest a listing.

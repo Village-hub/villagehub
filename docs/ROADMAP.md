@@ -2,9 +2,37 @@
 
 [Project dashboard](../project.md) · [Contributing](../CONTRIBUTING.md) · [Release runbook](DEPLOYMENT.md)
 
-Use one focused PR per task. Link the PR and record test evidence when ticking an item. Use disposable data for reproductions. The reports below describe what was observed on v0.8.0. PR #65 improved validation feedback. The exact cause of the original failed edit remains unconfirmed.
+Use one focused PR per task. Link the PR and record test evidence when ticking an item. Use disposable data for reproductions.
+
+## v0.13.0 — Resident membership and village layout
+
+**Primary goal:** A signed-in resident can make Tideswell their home village and keep up with other villages they join. The current “I'm a resident” answer records a preference only. Never enrol existing accounts automatically.
+
+### Join and manage villages
+
+- [ ] Offer **Join village** on each active village page. If sign-in is needed, return to that village to confirm. Joining takes effect immediately without owner approval. Repeated requests must not duplicate membership or inflate counts.
+- [ ] Show joined villages on the dashboard, separate from management roles. Support multiple villages, one optional home village, switching home and leaving. Leaving the home village clears that choice. Keep other memberships and permissions intact.
+- [ ] Show an aggregate resident count per village. Explain that it counts voluntary joins, not verified addresses. Keep identities, home choices and membership lists private. Never ask for proof of residence.
+- [ ] Keep resident data separate from owner/editor grants and listing ownership. Joining alone confers no publishing, moderation or management permissions. Preserve public browsing without sign-in.
+- [ ] Scope changes to the signed-in account. Reject joins to suspended villages, hide their updates and allow residents to leave. Update the privacy notice and remove personal membership and saved data on account deletion.
+
+### Resident homepage
+
+- [ ] Give signed-in residents a personalised homepage with their home village and recent public updates from joined villages. Identify the source village on each item and keep the full directory easy to reach. Preserve the existing homepage for visitors and accounts with no memberships.
+- [ ] Let residents favourite businesses and clubs and save events privately. Provide remove controls and handle archived listings, cancelled events and suspended villages without exposing hidden content.
+- [ ] Test two accounts across two villages, including repeat joins, home changes, leave/rejoin, permission denials, privacy and erasure. Verify users with existing management roles retain them after leaving as residents.
+
+### Wider village directory
+
+- [ ] On desktop, give the village page more usable width. Place the feed and calendar side by side. Put **Local businesses & groups** below both, spanning the full content width. Keep pinned links and announcements above the feed.
+- [ ] Let each category use the full row for a responsive card grid. Aim for at least three cards per row where space allows. Keep summaries compact and link to full details. Preserve search, category, type and open-now filters.
+- [ ] Check wide monitors, smaller laptops, tablets, phones and 200% zoom. Use long names, many listings and an empty feed. Compare cards visible per row with v0.12.0. Keep the calendar easy to reach on mobile, collapse to one column when needed and avoid horizontal scrolling.
+
+Resident email notifications remain a later opt-in proposal. QR codes remain in the backlog.
 
 ## v0.9.0 — Reliable listings and easier browsing
+
+The reports below describe what was observed on v0.8.0. PR #65 improved validation feedback. The exact cause of the original failed edit remains unconfirmed.
 
 ### Release evidence
 
