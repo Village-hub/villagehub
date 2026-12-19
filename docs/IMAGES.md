@@ -10,6 +10,8 @@ At 250 KB per stored image, 1,000 images occupy at most 250 MB. At 100,000 uncac
 
 ## Local experiment
 
+The UAT deployment job stages only the browser files at [cover preview](https://village-hub.askewholdings.workers.dev/cover-preview/). This standalone test page has no account, listing or storage connection. Production builds use a separate checkout without the preview.
+
 Run `node scripts/smoke-images.mjs` after `npm ci`. To try the editor, run `node scripts/image-prototype/preview.mjs` from the repository root and open [the local preview](http://127.0.0.1:8085/).
 
 Choose one JPEG, PNG or WebP up to 8 MB. Drag or use the arrow keys, adjust zoom and download the 16:9 preview. Canvas tries progressively lower WebP qualities to fit 250 KB at up to 1280 × 720. The description is a local draft only and is cleared when changing photos. The input byte cap is checked before client decode. The 24 megapixel check happens after decode, so large images can still exhaust phone memory. Test real devices before rollout.
