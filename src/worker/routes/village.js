@@ -194,6 +194,7 @@ async function renderVillagePage(village, env, url, email) {
         `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
     </section>` : ''}
     ${feed}
+    </div>
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
     ${listings.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
@@ -221,7 +222,7 @@ async function renderVillagePage(village, env, url, email) {
           ${claimLink(l)}
         </article>`).join('\n        ')}
       </div>`).join('\n    ') || (listings.length ? '<p>No listings match these filters.</p>' : '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>')}
-    </section></div></div></main>
+    </section></div></main>
 
     <footer class="wrap village-footer">
       <a href="${escapeHtml(home)}">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''} · <a href="/feed">RSS feed</a> · <a href="/privacy">Privacy</a>
