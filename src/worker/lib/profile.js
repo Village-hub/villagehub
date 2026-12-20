@@ -1,6 +1,7 @@
 import { ukParts } from './dates.js';
 import { escapeHtml as esc } from './html.js';
 import { isHttpUrl, isInstagramUrl, isFacebookUrl } from './validate.js';
+import { featureFields, publicFeatures, readFeatures } from './listing-features.js';
 
 const validPhone = value => /^\+?[0-9 ()-]{7,30}$/.test(value) && /^\d{7,15}$/.test(value.replace(/\D/g, ''));
 
@@ -93,11 +94,12 @@ export function parseProfile(form) {
     }
     exceptions.push({ from, until, start, end });
   }
-  return { json: JSON.stringify({ availability, hours, links, instagram, phone, facebook, address, postcode, exceptions }) };
+  const features = readFeatures(form, group ? 'group' : 'business');
+  return { json: JSON.stringify({ availability, hours, links, instagram, phone, facebook, address, postcode, exceptions, features }) };
 }
 
 export function profileFields(json, form) {
-  const { availability, hours = {}, links = [], instagram, phone, facebook, address, postcode, exceptions = [] } =
+  const { availability, hours = {}, links = [], instagram, phone, facebook, address, postcode, exceptions = [], features } =
     json ? JSON.parse(json) : { hours: {}, links: [] };
   const businessMode = form?.get('availability') || availability;
   const meetingMode = form?.get('group_schedule') ||
@@ -180,7 +182,8 @@ export function profileFields(json, form) {
     ${linkSlots.map(i => `<div class="slots">
       <label>Label ${i + 1}<input name="label_${i}" maxlength="60" value="${esc(links[i]?.label || '')}"></label>
       <label>URL ${i + 1}<input type="url" name="link_${i}" maxlength="500" value="${esc(links[i]?.url || '')}"></label>
-    </div>`).join('')}</details>`;
+    </div>`).join('')}</details>
+    ${featureFields(features, form)}`;
 }
 
 function scheduleAt({ hours = {}, exceptions = [] }, now) {
@@ -255,6 +258,7 @@ export function publicProfile(listing, now = Date.now(), website = '') {
     ...links.filter(l => isHttpUrl(l.url)).map(l => external(l.url, l.label))
   ].filter(Boolean);
   return `${contacts.length ? `<section class="listing-contacts"><h3>Contact and links</h3><div>${contacts.join(' ')}</div></section>` : ''}
+    ${publicFeatures(profile.features, listing.kind)}
     ${flexible ? '<p>No fixed hours</p>' : !call && rows.length ? schedule : ''}
     ${place ? `<p>${esc(place)}<br><a href="https://www.google.com/maps/dir/?api=1&amp;destination=${encodeURIComponent(place)}" rel="noopener noreferrer">Directions in Google Maps ↗</a></p>` : ''}`;
 }
