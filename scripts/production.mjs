@@ -42,7 +42,8 @@ export function argumentsFor(action, secret) {
     case 'seed': return ['d1', 'execute', 'DB', '--remote', '--file=./seed-production.sql'];
     case 'backup': return ['d1', 'export', 'DB', '--remote', '--output=./exports/production-' + Date.now() + '.sql'];
     case 'secret':
-      if (!['SESSION_SECRET', 'SITE_OWNER_EMAILS', 'BREVO_API_KEY', 'MAIL_FROM'].includes(secret)) {
+      if (!['SESSION_SECRET', 'SITE_OWNER_EMAILS', 'BREVO_API_KEY', 'MAIL_FROM',
+        'GITHUB_OAUTH_CLIENT_ID', 'GITHUB_OAUTH_CLIENT_SECRET'].includes(secret)) {
         throw Error('Unsupported production secret.');
       }
       return ['secret', 'put', secret];

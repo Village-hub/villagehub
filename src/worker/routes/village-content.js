@@ -3,8 +3,8 @@
  */
 import { categoryField, profileFields, parseProfile } from '../lib/profile.js';
 import { notifyReviewers } from '../lib/review-mail.js';
-import { getFirst, run, listingCategories, publishedNamesakes, suggestListing, publicPosts, publishPost, authorPosts, changeAuthorPost } from '../lib/db.js';
-import { upsertUser } from '../lib/auth.js';
+import { getFirst, listingCategories, publishedNamesakes, suggestListing, publicPosts, publishPost, authorPosts, changeAuthorPost } from '../lib/db.js';
+import { upsertUser, sha256Hex } from '../lib/auth.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { isHttpUrl } from '../lib/validate.js';
 import { parseUtc } from '../lib/dates.js';
@@ -99,9 +99,8 @@ export async function handleListingSubmission(request, env, village, url) {
   }
 
   // POST: create a listing. No auth required — the village's moderation_level decides whether it
-  // publishes instantly ('auto') or waits in the owner's queue (Phase 5). Signed-in submitters are
-  // stamped as owner_user_id: the emergent business/group-owner identity (migration 0004) that lets
-  // one organisation apply to appear in several villages.
+  // publishes instantly ('auto') or waits in the owner's queue. Credit the signed-in
+  // submitter independently of ownership, including suggestions left unclaimed.
   const formData = await request.formData().catch(() => null);
   if (!formData) return invalidForm();
   const categories = await listingCategories(env, village.id);
@@ -130,18 +129,22 @@ export async function handleListingSubmission(request, env, village, url) {
   }
   const instant = village.moderation_level === 'auto';
   const email = await getSessionEmail(request, env);
-  const ownerId = email && formData.get('unclaimed') !== 'yes' ? await upsertUser(env, email) : null;
-  const listingId = await suggestListing(env, village.id, {
-    title, description, url: urlField, status: instant ? 'published' : 'pending', kind, categoryId, ownerId, profile: profile.json,
+  const actor = email ? await upsertUser(env, email) : null;
+  const ownerId = formData.get('unclaimed') === 'yes' ? null : actor;
+  const key = actor ? await sha256Hex(JSON.stringify([
+    kind, title.toLowerCase(), description, urlField, categoryId, profile.json,
+  ])) : null;
+  const result = await suggestListing(env, village.id, {
+    title, description, url: urlField, status: instant ? 'published' : 'pending', kind, categoryId,
+    ownerId, profile: profile.json, actor, key,
   });
-  // Migration 0006 invariant: the primary pointer always has a matching listing_owners row.
-  if (ownerId && Number.isInteger(listingId)) {
-    await run(env, `INSERT OR IGNORE INTO listing_owners (listing_id, user_id) VALUES (?, ?)`, [listingId, ownerId]);
-  }
+  if (!result.meta.changes) return htmlPage('Already suggested',
+    '<h1>Already suggested</h1><p>We already have this suggestion. <a href="/manage?contributions=1">View my contributions</a></p>');
   if (!instant) await notifyReviewers(env, village, 'listing');
 
   const body = `
     <h1>Thank you!</h1>
+    ${actor ? '<p><a href="/manage?contributions=1">View my contributions</a></p>' : ''}
     ${instant
       ? `<div class="banner ok">Your listing for <strong>${escapeHtml(village.name)}</strong> is live on the village page.</div>`
       : `<div class="banner ok">Your suggestion for <strong>${escapeHtml(village.name)}</strong> has been submitted and is awaiting review.</div>`}

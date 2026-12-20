@@ -56,6 +56,9 @@ ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHt
   .banner.ok { background: #eef6e8; border: 1px solid #cfe0c2; }
   .banner.err { background: #fbeeee; border: 1px solid #eecfcf; }
   label { display: block; font-weight: 600; margin: .75rem 0 .25rem; }
+  #display-name { width: 100%; padding: .65rem; font: inherit; border: 1px solid #887e68; border-radius: 8px; }
+  .contribution-counts div { display:flex; align-items:center; gap:1rem; padding-block:.75rem; border-bottom:1px solid #e3ddcf; }
+  .contribution-counts dd { margin-left:auto; font-size:1.25rem; font-weight:bold; font-variant-numeric:tabular-nums; }
   input[type=email] { width: 100%; padding: .6rem .75rem; border: 1px solid #c9c2b0; border-radius: 8px; font-size: 1rem; background: #fff; }
   button { background: var(--green); color: #fff; border: 0; border-radius: 8px; padding: .6rem 1.25rem; font-size: 1rem; cursor: pointer; margin-top: .75rem; }
   button:hover { background: #3d6130; }

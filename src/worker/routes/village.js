@@ -15,7 +15,7 @@ import { parseUtc } from '../lib/dates.js';
 import { openBusinessAt, listingSummary } from '../lib/profile.js';
 import { listingCover } from './covers.js';
 import { listingReviews, moderationPage, reviewAction } from './reviews.js';
-import { getFirst, getAll, publicListing, publicPosts, publicPostById } from '../lib/db.js';
+import { getFirst, getAll, publicListing, publicPosts, publicPostById, residentStatus } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
 import { hubHome, pageTrail } from '../lib/navigation.js';
@@ -141,6 +141,7 @@ async function renderVillagePage(village, env, url, email) {
     [village.id],
   );
   const canPost = Boolean(await publisherAccess(env, village.id, email));
+  const resident = await residentStatus(env, village.id, email);
 
   const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
   const needle = query.toLowerCase();
@@ -176,7 +177,7 @@ async function renderVillagePage(village, env, url, email) {
     <main id="main">
     <section class="village-banner"><div class="wrap">
       <div><h1>${escapeHtml(village.name)}</h1>
-        ${await joinControl(env, village, email)}
+        ${joinControl(village, email, resident)}
         ${content.description ? `<p>${escapeHtml(content.description)}</p>` : ''}
         <a class="directory-jump" href="#directory">Browse businesses and groups ↓</a>
         <nav aria-label="Village"><a class="btn btn-honey" href="/submit">Suggest a listing</a>
@@ -186,7 +187,7 @@ async function renderVillagePage(village, env, url, email) {
       </div>
       <img src="/img/hero-village.webp" alt="" width="1493" height="640">
     </div></section>
-    ${email ? `<div class="wrap village-tools"><span>Signed in as <strong>${escapeHtml(email)}</strong></span>
+    ${email ? `<div class="wrap village-tools"><span>Signed in as <strong>${escapeHtml(resident.display_name || 'a Village Hub member')}</strong></span>
       ${canPost ? '<a href="/post">Post to feed</a><a href="/events/manage">Manage events</a>' : ''}</div>` : ''}
     <nav class="wrap village-tools" aria-label="Explore the village">
       ${feed ? '<a href="#village-feed">Feed</a>' : ''}

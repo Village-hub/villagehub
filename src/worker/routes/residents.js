@@ -1,4 +1,4 @@
-import { changeResidence, changeSave, isSaved, joinedVillages, residentStatus, residentUpdates, savedItems } from '../lib/db.js';
+import { changeResidence, changeSave, isSaved, joinedVillages, residentUpdates, savedItems } from '../lib/db.js';
 import { escapeHtml as esc, redirect } from '../lib/html.js';
 import { formatUkDateTime } from '../lib/dates.js';
 import { villageDomain, villageHref } from '../lib/village.js';
@@ -27,8 +27,7 @@ export async function residentAction(env, email, parts, fields) {
   return redirect(dashboard ? manage : '/' + target + 's/' + key + '#bookmark');
 }
 
-export async function joinControl(env, village, email) {
-  const { joined, total, moderator } = await residentStatus(env, village.id, email);
+export function joinControl(village, email, { joined, total, moderator }) {
   return `<div class="residency" id="residency">
     <span>${total} resident${total === 1 ? '' : 's'} joined</span>
     ${moderator ? '<a href="/reviews">Moderate reviews</a>' : ''}

@@ -22,7 +22,7 @@ function toHex(bytes) {
   return hex;
 }
 
-function bytesToB64Url(bytes) {
+export function bytesToB64Url(bytes) {
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
