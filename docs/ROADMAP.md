@@ -34,7 +34,7 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ### Group meetings as recurring events
 
-- [ ] Replace the business hours prompt for groups with **Add a meeting**. Allow no regular meetings, one-off events and repeating meetings. Start with weekly, fortnightly and monthly patterns, including “first Tuesday of the month”. Capture start date, local times, venue and an optional end date.
+- [x] Replace the business hours prompt for groups with **Add a meeting**. Allow no regular meetings, one-off events and repeating meetings. Start with weekly, fortnightly and monthly patterns, including “first Tuesday of the month”. Capture start date, local times, venue and an optional end date.
 - [ ] Show the next meeting on the group page and the same occurrences in village events, the calendar and calendar downloads. Keep UK local times across clock changes. Allow changing or cancelling one date or the series. Avoid duplicates and preserve saved events when other dates change.
 - [ ] Preserve existing meeting information. Let owners preview and confirm conversion before publishing recurring events. Test groups with no schedule, skipped dates, hidden listings and suspended villages.
 

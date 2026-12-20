@@ -260,6 +260,7 @@ export async function listingPage(env, email, params, url) {
     ${publicLink}
     ${canEditCover ? `<a class="page-action" href="${esc(manage)}&amp;tab=cover">Cover photo</a>` : ''}
     ${ownsPage && published ? `<a href="${esc(home)}/post?manage=1&amp;listing_id=${l.id}">My posts</a>
+      ${l.kind === 'group' ? `<a class="page-action" href="${esc(home)}/events/manage?listing_id=${l.id}#add-event">Add a meeting</a>` : ''}
       <a href="${esc(home)}/events/manage?listing_id=${l.id}">Manage events</a>` : ''}
   </nav>`;
   const matches = moderator && l.id && (l.archived_at || l.status !== 'published')
