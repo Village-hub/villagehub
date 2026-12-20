@@ -23,13 +23,16 @@ import {
   redirect,
 } from './village-shared.js';
 
-export async function villageFeed(env, village, url, canPost) {
+export function feedSelection(url) {
   const size = 6;
   const type = url.searchParams.get('feed');
   const filter = ['posts', 'events'].includes(type) ? type : 'all';
   const raw = url.searchParams.get('page');
   const page = /^[1-9]\d{0,5}$/.test(raw) ? Number(raw) : 1;
-  const rows = await publicPosts(env, village.id, size + 1, null, { filter, offset: (page - 1) * size });
+  return { size, filter, page, offset: (page - 1) * size };
+}
+
+export function villageFeed(village, url, canPost, { size, filter, page }, rows) {
   function link(kind, number) {
     const params = new URLSearchParams();
     for (const key of ['q', 'kind', 'category', 'month', 'directoryPage']) {

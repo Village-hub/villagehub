@@ -29,6 +29,9 @@ function primaryNavigation(url, env) {
 }
 
 function isOffsite(href, url, env) {
+  // Local paths and fragments dominate directory pages. Keep network paths
+  // (including backslash variants) on the URL parser.
+  if (/^[#?]|^\/(?![\/\\\t\r\n])/.test(href)) return false;
   let destination;
   try {
     destination = new URL(href, url);

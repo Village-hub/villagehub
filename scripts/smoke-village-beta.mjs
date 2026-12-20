@@ -3,6 +3,14 @@ import { openBusinessAt, publicProfile, parseProfile, profileFields, listingSumm
 import { parseVillageContent, villageNotice } from '../src/worker/lib/village-content.js';
 
 const monday = Date.parse('2026-06-01T12:00:00Z');
+const shifts = { kind: 'business', profile_json: JSON.stringify({
+  hours: { 0: { start: '09:00', end: '13:00', second: '14:00', finish: '17:00' } },
+  exceptions: [{ from: '2026-06-08', until: '2026-06-08' }],
+}) };
+assert.equal(openBusinessAt(monday)(shifts), false); // 13:00 BST
+assert.equal(openBusinessAt(monday + 3600000)(shifts), true);
+assert.equal(openBusinessAt(Date.parse('2026-06-08T13:00Z'))(shifts), false);
+assert.equal(openBusinessAt(Date.parse('2026-06-01T23:00Z'))(shifts), false);
 const contacts = new URLSearchParams({
   start_4: '12:00', end_4: '00:00', start_5: '12:00', end_5: '15:00', second_5: '17:00', finish_5: '00:00',
   phone: '01234 567890', facebook_url: 'https://www.facebook.com/example',

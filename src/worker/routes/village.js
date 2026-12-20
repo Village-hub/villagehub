@@ -14,10 +14,9 @@
 import { parseUtc } from '../lib/dates.js';
 import { openBusinessAt, listingOverview } from '../lib/profile.js';
 import { ratingLink } from '../lib/ratings.js';
-import { directoryListings } from '../lib/db.js';
 import { listingCover } from './covers.js';
 import { listingReviews, moderationPage, reviewAction } from './reviews.js';
-import { getFirst, getAll, publicListing, publicPosts, publicPostById, residentStatus } from '../lib/db.js';
+import { getFirst, publicListing, publicPosts, publicPostById, villageHomeData } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
 import { hubHome, pageTrail } from '../lib/navigation.js';
@@ -35,6 +34,7 @@ import {
   missingPage,
 } from './village-shared.js';
 import {
+  calendarSelection,
   villageCalendar,
   handleEventsRoute,
   handleEventDetailRoute,
@@ -43,6 +43,7 @@ import {
   handleEventsIcsSubscription,
 } from './village-events.js';
 import {
+  feedSelection,
   villageFeed,
   handleFeedRss,
   handleListingSubmission,
@@ -125,25 +126,22 @@ export async function handleVillageHost(request, env) {
 
 async function renderVillagePage(village, env, url, email) {
   const onlyOpen = url.searchParams.get('open') === '1';
-  const listings = await directoryListings(env, village.id, onlyOpen);
-  const calendar = await villageCalendar(env, village.id, url.searchParams.get('month'));
+  const now = Date.now();
+  const dates = calendarSelection(url.searchParams.get('month'), now);
+  const selection = feedSelection(url);
+  const { listings, events, later, groups, posts, resident } =
+    await villageHomeData(env, village.id, email, onlyOpen, dates, selection);
+  const calendar = villageCalendar(dates, events, later);
   const pins = listings.filter(l => l.pinned).sort((a, b) => a.pin_order - b.pin_order || a.id - b.id);
-  // Phase 5: group pages for this village (public /groups/<slug> routes) + viewer's moderation rights.
-  const groups = await getAll(
-    env,
-    `SELECT slug, title FROM group_pages WHERE village_id = ? ORDER BY sort_order ASC, title ASC`,
-    [village.id],
-  );
-  const canPost = Boolean(await publisherAccess(env, village.id, email));
-  const feed = await villageFeed(env, village, url, canPost);
-  const resident = await residentStatus(env, village.id, email);
+  const canPost = Boolean(resident.can_post);
+  const feed = villageFeed(village, url, canPost, selection, posts);
 
   const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
   const needle = query.toLowerCase();
   const categories = [...new Set(listings.map(l => l.category_name || 'Other'))];
   const category = categories.find(c => c === url.searchParams.get('category'));
   const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
-  const isOpen = onlyOpen ? openBusinessAt() : null;
+  const isOpen = onlyOpen ? openBusinessAt(now) : null;
   const matches = listings.filter(l => {
     const key = l.category_name || 'Other';
     if ((category && category !== key) || (kind && kind !== l.kind)) return false;

@@ -21,7 +21,12 @@ db.exec(`
     VALUES (1, 'Chess', 'group', 'published', 1), (1, 'Cafe', 'business', 'published', 2);
   INSERT INTO listing_owners (listing_id, user_id) VALUES (1,1),(2,2);
 `);
+let homeBatches = 0;
 const env = { SESSION_SECRET: 'fixture-only', DB: {
+  batch(statements) {
+    homeBatches++;
+    return statements.map(statement => statement.all());
+  },
   prepare(sql) {
     const stmt = db.prepare(sql);
     return { bind: (...args) => ({
@@ -35,6 +40,7 @@ const previewEnv = { ...env, DISPLAY_MAGIC_LINKS: '1' };
 const fetchPreview = (path, options) => worker.fetch(new Request(preview + path, options), previewEnv);
 assert.match(await (await fetchPreview('/')).text(), /href="\/hill"/);
 const previewHome = await fetchPreview('/hill');
+assert.equal(homeBatches, 1);
 assert.equal(previewHome.headers.get('X-Robots-Tag'), 'noindex, nofollow');
 const previewBody = await previewHome.text();
 assert.match(previewBody, /href="\/hill\/listings\/1"/);

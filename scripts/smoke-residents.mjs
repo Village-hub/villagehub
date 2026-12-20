@@ -22,9 +22,10 @@ const env = { SESSION_SECRET: 'residents-test', DISPLAY_MAGIC_LINKS: '1', DB: {
     return { bind: (...args) => ({
       first: () => statement.get(...args), all: () => ({ results: statement.all(...args) }),
       run: () => ({ meta: statement.run(...args) }),
+      read: statement.columns().length > 0,
     }) };
   },
-  batch: statements => statements.map(stmt => stmt.run()),
+  batch: statements => statements.map(stmt => stmt.read ? stmt.all() : stmt.run()),
 } };
 const origin = 'https://village-hub.askewholdings.workers.dev';
 const cookie = async (name, id) => 'vh_session=' + (await createSession(env, name + '@example.org', id)).value;
