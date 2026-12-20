@@ -1,5 +1,5 @@
 import { escapeHtml } from './html.js';
-import { previewLinks, uatHost } from './uat.js';
+import { previewHref, uatHost } from './uat.js';
 import { isVillageSlug } from './validate.js';
 import { slugFromHostname, villageHref, villageDomain } from './village.js';
 
@@ -46,19 +46,29 @@ function isOffsite(href, url, env) {
   return !(local(url.hostname) && local(host));
 }
 
-// Apply once to the Worker's escaped HTML templates, including the two custom
-// homepages. Leave form submissions, skip links and email handlers alone.
+// Keep freshly rendered HTML as text until navigation has been applied. Other
+// routes can still supply a Response with custom status, headers or cookies.
+export class PageTemplate {
+  constructor(html) { this.html = html; }
+}
+
 export async function pageNavigation(response, url, env) {
-  if (!response.body || !response.headers.get('Content-Type')?.startsWith('text/html')) return response;
-  const template = (await response.text())
-    .replace('<!--primary-navigation-->', () => primaryNavigation(url, env));
-  const html = (url.hostname === uatHost ? previewLinks(template, env.previewPrefix) : template)
-    .replace(/<a\s[^>]*>/gi, tag => {
-      const href = tag.match(/\shref="([^"]*)"/i)?.[1];
-      if (!href || !isOffsite(href, url, env)) return tag;
-      if (/\srel="/i.test(tag)) return tag.slice(0, -1) + ' target="_blank">';
-      return tag.replace('<a ', '<a target="_blank" rel="noopener" ');
-    });
+  const fresh = response instanceof PageTemplate;
+  if (!fresh && (!response.body || !response.headers.get('Content-Type')?.startsWith('text/html'))) return response;
+  const preview = url.hostname === uatHost;
+  const template = fresh ? response.html : await response.text();
+  const html = template.replace('<!--primary-navigation-->', () => primaryNavigation(url, env))
+    .replace(/<(a|form|link)(?=\s)([^>]*?\s)(href|action)="([^"]*)"([^>]*)>/gi,
+      (tag, name, before, key, href, after) => {
+        const target = preview ? previewHref(href, env.previewPrefix) : href;
+        if (target !== href) tag = '<' + name + before + key + '="' + target + '"' + after + '>';
+        if (name !== 'a' || !target || !isOffsite(target, url, env)) return tag;
+        if (/\srel="/i.test(tag)) return tag.slice(0, -1) + ' target="_blank">';
+        return tag.replace('<a ', '<a target="_blank" rel="noopener" ');
+      });
+  if (fresh) return new Response(html, {
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
   const result = new Response(html, response);
   result.headers.delete('Content-Length');
   return result;

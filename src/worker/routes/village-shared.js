@@ -5,7 +5,8 @@ import { eventOrganisers, ownedOrganisers } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE } from '../lib/auth.js';
 import { isVillageOwner } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
-import { formatUkDate, formatUkTime } from '../lib/dates.js';
+import { formatUkDateTime as formatEventWhen } from '../lib/dates.js';
+export { formatEventWhen };
 
 export async function getSessionEmail(request, env) {
   const cookies = parseCookies(request.headers.get('cookie') || '');
@@ -68,12 +69,6 @@ export function activityCards(items, village, preview = false) {
       ${shareLink(path, event ? 'Event' : 'Post', event ? 'View event' : shortened ? 'Read full update' : 'Post link')}
     </article>`;
   }).join('');
-}
-
-export function formatEventWhen(utc) {
-  const d = formatUkDate(utc);
-  const t = formatUkTime(utc);
-  return d && t ? `${d}, ${t}` : d || t;
 }
 
 /** PR-4: shared page shell wrapper. headMeta/feedHref pass through to layout() (SEO/OG + RSS discovery). */

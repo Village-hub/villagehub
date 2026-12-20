@@ -170,6 +170,10 @@ const DATE_FMT = new Intl.DateTimeFormat('en-GB', {
 const TIME_FMT = new Intl.DateTimeFormat('en-GB', {
   timeZone: UK_TZ, hour: 'numeric', minute: '2-digit', hour12: false,
 });
+const DATE_TIME_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: UK_TZ, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+  hour: 'numeric', minute: '2-digit', hour12: false,
+});
 
 /** Human display strings for event times, always in UK local time. */
 export function formatUkDate(utc) {
@@ -182,9 +186,8 @@ export function formatUkTime(utc) {
 }
 /** 'Sat 14 Feb 2026, 19:30' — date + time in one string. */
 export function formatUkDateTime(utc) {
-  const d = formatUkDate(utc);
-  const t = formatUkTime(utc);
-  return d && t ? `${d}, ${t}` : d || t;
+  const ms = parseUtc(utc);
+  return Number.isNaN(ms) ? '' : DATE_TIME_FMT.format(ms);
 }
 
 /** Current 'YYYY-MM' (UK-local) — default month for the calendar. */
