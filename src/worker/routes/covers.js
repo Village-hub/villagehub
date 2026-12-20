@@ -72,7 +72,7 @@ export async function handleCover(request, env, slug, id) {
   return new Response(null, { status: 204 });
 }
 
-export async function listingCover(env, village, id, email) {
+export async function listingCover(env, village, id, email, { ownsPage, editing = false }) {
   const production = env.DEPLOYMENT_ENV === 'production';
   if (!env.COVERS || !env.decodeCover || (!production && !env.previewSlug)) return '';
   const record = await coverRecord(env, id, village.slug);
@@ -81,9 +81,9 @@ export async function listingCover(env, village, id, email) {
   const key = record.cover_key;
   const image = key ? `<img src="${api}?v=${encodeURIComponent(key)}" alt="${escapeHtml(record.cover_alt)}"
     width="640" height="360" style="width:100%;height:auto;border-radius:10px">` : '';
-  const owner = await isListingOwner(env, email, id);
-  if (!owner && !(key && await canRemoveCover(env, email, record.village_id))) return image;
-  return image + `<details id="cover" data-api="${api}" data-version="${key || 'none'}">
+  const owner = editing && ownsPage;
+  if (!owner && (ownsPage || !key || !await canRemoveCover(env, email, record.village_id))) return image;
+  return image + `<details ${owner ? 'open ' : ''}id="cover" data-api="${api}" data-version="${key || 'none'}">
     <summary>${owner ? (key ? 'Change cover photo' : 'Add cover photo') : 'Moderate cover photo'}</summary>
     <p>${production ? 'Use a photo you have permission to publish.' : 'UAT only · Use a test image you have permission to publish.'} The crop (up to 640 × 360) and description are public until replaced or removed.</p>
     ${key ? '<button type="button" id="delete-cover" class="reject">Remove published cover</button>' : ''}

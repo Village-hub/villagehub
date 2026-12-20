@@ -1,11 +1,16 @@
 import { ukParts } from './dates.js';
 import { escapeHtml as esc } from './html.js';
 import { isHttpUrl, isInstagramUrl, isFacebookUrl } from './validate.js';
+import { featureFields, publicFeatures, readFeatures } from './listing-features.js';
 
 const validPhone = value => /^\+?[0-9 ()-]{7,30}$/.test(value) && /^\d{7,15}$/.test(value.replace(/\D/g, ''));
 
 const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+// HTML time fields stop at 23:59. Keep midnight sortable after all other closing times.
+const closingTime = value => value === '00:00' ? '24:00' : value;
+const validClose = value => time.test(value) || value === '24:00';
+const timeInput = value => value === '24:00' ? '00:00' : value;
 const linkSlots = [0, 1, 2, 3, 4];
 const specialSlots = [0, 1, 2, 3, 4, 5];
 const validDate = value => /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) &&
@@ -13,15 +18,25 @@ const validDate = value => /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Da
 
 export function parseProfile(form) {
   const read = key => String(form.get(key) || '').trim();
+  const group = read('kind') === 'group';
+  // Older forms only sent daily slots. Preserve them when no mode was supplied.
+  const legacySlots = days.some((_, i) => ['mode_', 'start_', 'end_', 'second_', 'finish_'].some(prefix => read(prefix + i)));
+  const availability = group
+    ? read('group_schedule') || (legacySlots ? 'regular' : 'events')
+    : read('availability') || 'regular';
+  if (!(group ? ['regular', 'events'] : ['regular', 'call', 'flexible']).includes(availability)) {
+    return { error: 'Choose how to show your availability.' };
+  }
+  const regular = availability === 'regular';
   const hours = {};
-  for (const [i, day] of days.entries()) {
+  for (const [i, day] of (regular ? days : []).entries()) {
     const mode = read('mode_' + i);
     const start = read('start_' + i);
-    const end = read('end_' + i);
+    const end = closingTime(read('end_' + i));
     const second = read('second_' + i);
-    const finish = read('finish_' + i);
+    const finish = closingTime(read('finish_' + i));
     if (second || finish) {
-      if (mode || !time.test(second) || !time.test(finish) || second <= end || finish <= second) {
+      if (mode || !time.test(second) || !validClose(finish) || second <= end || finish <= second) {
         return { error: `Enter a separate, later second session on ${day}.` };
       }
     } else if (!mode && !start && !end) continue;
@@ -29,14 +44,15 @@ export function parseProfile(form) {
       if (start || end) return { error: `Clear the times for ${day} or choose “Set times”.` };
       hours[i] = { mode };
     } else {
-      if (mode || !time.test(start) || !time.test(end) || start >= end) {
+      if (mode || !time.test(start) || !validClose(end) || start >= end) {
         return { error: `Enter a start and later end time on ${day}.` };
       }
       hours[i] = { start, end, second, finish };
     }
   }
-  if (!Object.values(hours).some(h => h.mode !== 'closed')) {
-    return { error: 'Enter at least one opening or meeting time, or choose “By arrangement” for an available day.' };
+  if (regular && !Object.values(hours).some(h => h.mode !== 'closed')) {
+    return { error: group ? 'Enter a meeting time or choose “Use the events calendar”.' :
+      'Enter opening hours, choose “By arrangement” for a day, or select “No fixed hours”.' };
   }
   const links = [];
   for (const i of linkSlots) {
@@ -51,6 +67,9 @@ export function parseProfile(form) {
   const instagram = read('instagram_url');
   if (instagram && !isInstagramUrl(instagram)) return { error: 'Use an Instagram profile URL like https://www.instagram.com/yourname/' };
   const phone = read('phone');
+  if (availability === 'call' && !validPhone(phone)) {
+    return { error: 'For “Call anytime”, enter a public phone number with 7 to 15 digits or choose “No fixed hours”.' };
+  }
   const facebook = read('facebook_url');
   if (phone && !validPhone(phone)) return { error: 'Enter a public phone number with 7 to 15 digits.' };
   if (facebook && (facebook.length > 500 || !isFacebookUrl(facebook))) return { error: 'Enter a Facebook page or group URL.' };
@@ -60,27 +79,40 @@ export function parseProfile(form) {
     return { error: 'Check the public address and postcode.' };
   }
   const exceptions = [];
-  for (const i of specialSlots) {
+  for (const i of regular ? specialSlots : []) {
     const from = read('fromDate_' + i);
     const until = read('toDate_' + i) || from;
     const start = read('specialStart_' + i);
-    const end = read('specialEnd_' + i);
+    const end = closingTime(read('specialEnd_' + i));
     if (!from && !until && !start && !end) continue;
     if (!validDate(from) || !validDate(until) || until < from ||
         exceptions.some(e => from <= e.until && until >= e.from)) {
       return { error: 'Use valid special dates without overlapping ranges.' };
     }
-    if ((start || end) && (!time.test(start) || !time.test(end) || start >= end)) {
+    if ((start || end) && (!time.test(start) || !validClose(end) || start >= end)) {
       return { error: 'Enter both special times in order, or clear both to mark a closure.' };
     }
     exceptions.push({ from, until, start, end });
   }
-  return { json: JSON.stringify({ hours, links, instagram, phone, facebook, address, postcode, exceptions }) };
+  const features = readFeatures(form, group ? 'group' : 'business');
+  return { json: JSON.stringify({ availability, hours, links, instagram, phone, facebook, address, postcode, exceptions, features }) };
+}
+
+export function categoryField(categories, selected) {
+  return `<label for="category">Category</label>
+    <select id="category" name="category_id" aria-describedby="category-help">
+      <option value="">Other</option>
+      ${categories.map(c => `<option value="${c.id}"${c.id === Number(selected) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
+    </select>
+    <p class="muted" id="category-help">Choose Shops for a place people visit to buy goods. Choose Services for trades, repairs or craft work. You can list hours or choose “No fixed hours”.</p>`;
 }
 
 export function profileFields(json, form) {
-  const { hours, links, instagram, phone, facebook, address, postcode, exceptions = [] } =
+  const { availability, hours = {}, links = [], instagram, phone, facebook, address, postcode, exceptions = [], features } =
     json ? JSON.parse(json) : { hours: {}, links: [] };
+  const businessMode = form?.get('availability') || availability;
+  const meetingMode = form?.get('group_schedule') ||
+    (Object.keys(hours).length || days.some((_, i) => form?.get('start_' + i) || form?.get('mode_' + i)) ? 'regular' : 'events');
   const value = (key, stored) => esc((form ? form.get(key) : stored) || '');
   if (form) {
     const read = key => String(form.get(key) || '').slice(0, 500);
@@ -93,23 +125,46 @@ export function profileFields(json, form) {
       if (label || url) links.push({ label, url });
     }
   }
-  return `<fieldset class="profile"><legend>Opening hours or meeting times</legend>
-    <p class="muted">Use UK time. Add at least one time or choose “By arrangement”. Leave unlisted days blank.</p>
+  return `<div class="business-hours">
+    <label>Business availability<select name="availability">
+      <option value="regular">Regular opening hours</option>
+      <option value="call"${businessMode === 'call' ? ' selected' : ''}>Call anytime</option>
+      <option value="flexible"${businessMode === 'flexible' ? ' selected' : ''}>No fixed hours</option>
+    </select></label>
+    <p class="muted">Choose “Call anytime” to invite calls on your public number without showing your business as open.</p>
+  </div>
+  <div class="group-meetings">
+    <label>Group meetings<select name="group_schedule">
+      <option value="events">Use the events calendar</option>
+      <option value="regular"${meetingMode === 'regular' ? ' selected' : ''}>Show weekly meeting times</option>
+    </select></label>
+    <p class="muted">No regular meetings? Leave the calendar empty. Once your page is published, use Manage events to add one-off or repeating meetings.</p>
+  </div>
+  <label>Public phone number <span class="business-hours">(required for “Call anytime”)</span>
+    <input type="tel" name="phone" maxlength="30" value="${value('phone', phone)}">
+  </label>
+  ${Object.keys(hours).length && !form ? '<p class="muted schedule-warning">Saving this choice clears weekly times and special dates on your page. Calendar events stay unchanged.</p>' : ''}
+  <div class="weekly-times">
+  <fieldset class="profile"><legend><span class="business-hours">Opening hours</span><span class="group-meetings">Meeting times</span></legend>
+    <p class="muted">Use UK time. For midnight closing, enter 00:00 (12 am). Add at least one time or choose “By arrangement”. Leave unlisted days blank.</p>
     ${days.map((day, i) => {
       const h = hours[i] || {};
-      return `<fieldset><legend>${day}</legend><div class="slots">
+      return `<fieldset><legend>${day}</legend>
+        ${i ? `<button type="button" hidden data-copy-hours="${i}">Copy ${days[i - 1]}’s hours</button>
+          <span role="status"></span>` : ''}
+        <div class="slots">
         <label>Availability<select name="mode_${i}">
           <option value="">Set times</option>
           <option value="closed"${h.mode === 'closed' ? ' selected' : ''}>Closed</option>
           <option value="arrange"${h.mode === 'arrange' ? ' selected' : ''}>By arrangement</option>
         </select></label>
         <label>From<input type="time" name="start_${i}" value="${esc(h.start || '')}"></label>
-        <label>Until<input type="time" name="end_${i}" value="${esc(h.end || '')}"></label>
+        <label>Until<input type="time" name="end_${i}" value="${esc(timeInput(h.end || ''))}"></label>
       </div>
       <details${value('second_' + i, h.second) || value('finish_' + i, h.finish) ? ' open' : ''}>
         <summary>Second session</summary><div class="slots">
           <label>From<input type="time" name="second_${i}" value="${value('second_' + i, h.second)}"></label>
-          <label>Until<input type="time" name="finish_${i}" value="${value('finish_' + i, h.finish)}"></label>
+          <label>Until<input type="time" name="finish_${i}" value="${timeInput(value('finish_' + i, h.finish))}"></label>
         </div></details></fieldset>`;
     }).join('')}
     </fieldset>
@@ -120,14 +175,11 @@ export function profileFields(json, form) {
         <div class="slots"><label>First date<input type="date" name="fromDate_${i}" value="${value('fromDate_' + i, exceptions[i]?.from)}"></label>
         <label>Last date<input type="date" name="toDate_${i}" value="${value('toDate_' + i, exceptions[i]?.until)}"></label></div>
         <div class="slots"><label>From<input type="time" name="specialStart_${i}" value="${value('specialStart_' + i, exceptions[i]?.start)}"></label>
-        <label>Until<input type="time" name="specialEnd_${i}" value="${value('specialEnd_' + i, exceptions[i]?.end)}"></label></div></fieldset>`).join('')}
-    </details>
+        <label>Until<input type="time" name="specialEnd_${i}" value="${timeInput(value('specialEnd_' + i, exceptions[i]?.end))}"></label></div></fieldset>`).join('')}
+    </details></div>
     <label>Public venue address (optional)<input name="address" maxlength="250" value="${value('address', address)}"></label>
     <label>Public postcode (optional)<input name="postcode" maxlength="10" value="${value('postcode', postcode)}"></label>
     <p class="muted">Only enter a location you have permission to publish.</p>
-    <label>Public phone number (optional, visible to everyone)
-      <input type="tel" name="phone" maxlength="30" value="${esc((form ? form.get('phone') : phone) || '')}">
-    </label>
     <label>Facebook page or group URL (optional)
       <input type="url" name="facebook_url" maxlength="500" value="${esc((form ? form.get('facebook_url') : facebook) || '')}">
     </label>
@@ -139,10 +191,11 @@ export function profileFields(json, form) {
     ${linkSlots.map(i => `<div class="slots">
       <label>Label ${i + 1}<input name="label_${i}" maxlength="60" value="${esc(links[i]?.label || '')}"></label>
       <label>URL ${i + 1}<input type="url" name="link_${i}" maxlength="500" value="${esc(links[i]?.url || '')}"></label>
-    </div>`).join('')}</details>`;
+    </div>`).join('')}</details>
+    ${featureFields(features, form)}`;
 }
 
-function scheduleAt({ hours, exceptions = [] }, now) {
+function scheduleAt({ hours = {}, exceptions = [] }, now) {
   const parts = ukParts(now);
   const date = [parts.year, parts.month, parts.day].map(n => String(n).padStart(2, '0')).join('-');
   const upcoming = exceptions.filter(e => e.until >= date).sort((a, b) => a.from.localeCompare(b.from));
@@ -156,8 +209,9 @@ function scheduleAt({ hours, exceptions = [] }, now) {
 }
 
 export function openBusiness(listing, now = Date.now()) {
-  return listing.kind === 'business' && !!listing.profile_json &&
-    Boolean(scheduleAt(JSON.parse(listing.profile_json), now).active);
+  if (listing.kind !== 'business' || !listing.profile_json) return false;
+  const profile = JSON.parse(listing.profile_json);
+  return (!profile.availability || profile.availability === 'regular') && Boolean(scheduleAt(profile, now).active);
 }
 
 function nextMeeting(profile, now) {
@@ -180,14 +234,12 @@ export function listingSummary(listing, village, preview = false) {
   return `<span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${esc(village.name)}</span>
     <${heading}>${esc(listing.title)}</${heading}>
     ${listing.description ? `<p>${esc(listing.description)}</p>` : ''}
-    ${isHttpUrl(listing.url) ? `<p><a href="${esc(listing.url)}" rel="noopener">Visit website</a></p>` : ''}
-    ${publicProfile(listing)}`;
+    ${publicProfile(listing, Date.now(), listing.url)}`;
 }
 
-export function publicProfile(listing, now = Date.now()) {
-  if (!listing.profile_json) return '';
-  const profile = JSON.parse(listing.profile_json);
-  const { hours, links, instagram, phone, facebook, address, postcode } = profile;
+export function publicProfile(listing, now = Date.now(), website = '') {
+  const profile = JSON.parse(listing.profile_json || '{}');
+  const { hours = {}, links = [], instagram, phone, facebook, address, postcode } = profile;
   const place = [address, postcode].filter(Boolean).join(', ');
   const group = listing.kind === 'group';
   const { today, override, upcoming, active } = scheduleAt(profile, now);
@@ -199,14 +251,23 @@ export function publicProfile(listing, now = Date.now()) {
       h.mode === 'arrange' ? 'By arrangement' : esc(h.start + '–' + h.end);
     return `<li>${days[i]} · ${slot}${h.second ? ', ' + esc(h.second + '–' + h.finish) : ''}</li>`;
   });
-  return `<details class="schedule" open><summary>${group ? 'Meeting times' : 'Opening hours'}${badge ? ' · <strong>' + badge + '</strong>' : ''}</summary>
+  const schedule = `<details class="schedule" open><summary>${group ? 'Meeting times' : 'Opening hours'}${badge ? ' · <strong>' + badge + '</strong>' : ''}</summary>
     ${upcoming.length ? `<h3>Special hours</h3><ul>${upcoming.map(e =>
       `<li>${esc(e.from === e.until ? e.from : e.from + ' to ' + e.until)} · ${e.start ? esc(e.start + '–' + e.end) : 'Closed'}</li>`).join('')}</ul><strong>Regular hours</strong>` : ''}
-    ${group ? nextMeeting(profile, now) : ''}
-    <ul>${rows.join('')}</ul><small>All times are UK local time.</small></details>
-    ${place ? `<p>${esc(place)}<br><a href="https://www.google.com/maps/dir/?api=1&amp;destination=${encodeURIComponent(place)}" rel="noopener noreferrer">Directions in Google Maps ↗</a></p>` : ''}
-    ${phone && validPhone(phone) ? `<p>Call <a href="tel:${phone.replace(/[^+0-9]/g, '')}">${esc(phone)}</a></p>` : ''}
-    ${isFacebookUrl(facebook) ? `<p><a href="${esc(facebook)}" rel="noopener">Facebook ↗</a></p>` : ''}
-    ${isInstagramUrl(instagram) ? `<p><a href="${esc(instagram)}" rel="noopener">Instagram ↗</a></p>` : ''}
-    ${links.filter(l => isHttpUrl(l.url)).map(l => `<a href="${esc(l.url)}" rel="noopener">${esc(l.label)}</a>`).join(' · ')}`;
+    ${group && rows.length ? nextMeeting(profile, now) : ''}
+    <ul>${rows.join('')}</ul><small>All times are UK local time.</small></details>`;
+  const call = !group && profile.availability === 'call';
+  const flexible = !group && profile.availability === 'flexible';
+  const external = (url, label) => `<a href="${esc(url)}" rel="noopener">${esc(label)}</a>`;
+  const contacts = [
+    phone && validPhone(phone) && `<span>${call ? '<strong>Call anytime</strong>' : 'Call'} <a href="tel:${phone.replace(/[^+0-9]/g, '')}">${esc(phone)}</a></span>`,
+    isHttpUrl(website) && external(website, 'Visit website'),
+    isFacebookUrl(facebook) && external(facebook, 'Facebook ↗'),
+    isInstagramUrl(instagram) && external(instagram, 'Instagram ↗'),
+    ...links.filter(l => isHttpUrl(l.url)).map(l => external(l.url, l.label))
+  ].filter(Boolean);
+  return `${contacts.length ? `<section class="listing-contacts"><h3>Contact and links</h3><div>${contacts.join(' ')}</div></section>` : ''}
+    ${publicFeatures(profile.features, listing.kind)}
+    ${flexible ? '<p>No fixed hours</p>' : !call && rows.length ? schedule : ''}
+    ${place ? `<p>${esc(place)}<br><a href="https://www.google.com/maps/dir/?api=1&amp;destination=${encodeURIComponent(place)}" rel="noopener noreferrer">Directions in Google Maps ↗</a></p>` : ''}`;
 }

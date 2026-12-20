@@ -24,10 +24,13 @@ Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only be
 | v0.10.0 | Released with privacy checks, CI reporting, deployment safeguards, monitoring, contact arrangements and documentation. |
 | v0.11.0–v0.12.0 | Released during the [Tideswell beta](docs/BETA.md). Includes linked listings, feeds, recurring events, owner tools, pins and village discovery. |
 | v0.13.0 | Resident membership, home village, personalised updates, favourites and saved events. Wider directory and one moderated cover per business or group. |
-| [v0.14.0](docs/ROADMAP.md#v0140--listing-covers-and-new-village-review) | Account display names, cover follow-up and automatic village approval with retrospective Site Owner review. |
+| [v0.14.0](docs/ROADMAP.md#v0140--easier-business-and-group-management) | Clear navigation between villages, public pages and management. Easier page and cover editing, optional facilities and features, business availability options (regular hours, Call anytime or No fixed hours), recurring group meetings and usability testing with older residents. Display names and retrospective village review remain planned. |
+| [v0.15.0](docs/ROADMAP.md#v0150--resident-reviews-and-contributions) | Backlog for resident star ratings, the latest five reviews on each listing and personal contribution counts for reviews, edits, listing suggestions and GitHub activity. |
 | v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
 
-**Later backlog** · Explore images for posts and events and a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
+**Later backlog** · Explore optional logos beside business and group names on village directory cards, separate from cover photos. Consider images for posts and events and a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
+
+**Maintainability** · `routes/village.js` is split into focused modules ([PR #124](https://github.com/Village-hub/villagehub/pull/124)). Follow-up items for consolidating route-level SQL into `lib/db.js` and reviewing cover-read caching during beta are tracked in [Codebase maintainability](docs/ROADMAP.md#codebase-maintainability).
 
 - **Contributor workflow (v0.9.0)** — use the [PR checklist](.github/pull_request_template.md), [community standards](CODE_OF_CONDUCT.md) and [private security reporting guide](SECURITY.md). Choose a bug or feature template for public issues.
 

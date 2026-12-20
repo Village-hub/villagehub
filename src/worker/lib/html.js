@@ -30,6 +30,22 @@ ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHt
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--cream); color: var(--ink); line-height: 1.5; }
   header.site { background: var(--green); color: var(--cream); padding: .75rem 1.25rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
   header.site a { color: var(--honey); text-decoration: none; font-weight: 700; }
+  header.site nav, .page-trail ol, .page-trail li { display:flex; align-items:center; flex-wrap:wrap; }
+  header.site nav { gap:0 1.25rem; }
+  header.site nav a, .page-trail a { display:inline-flex; align-items:center; min-height:44px; }
+  header.site nav a:hover { text-decoration:underline; }
+  .page-trail ol { list-style:none; padding:0; margin:0 0 1rem; line-height:1.35; }
+  .page-trail li { max-width:100%; font-weight:650; }
+  .page-trail a { min-width:0; text-underline-offset:.2em; }
+  .page-trail span { margin:0 .65rem; color:#767365; font-size:1.35rem; }
+  .page-trail [aria-current] { padding-block:.5rem; }
+  a.page-action { display:inline-flex; align-items:center; min-height:44px; background:var(--green); color:white; font-weight:700; padding:.5rem 1rem; border-radius:8px; text-decoration:none; }
+  a.page-action:hover { text-decoration:underline; }
+  .owner-pages { list-style:none; padding:0; }
+  .owner-pages > li { border-top:1px solid #e3ddcf; padding-block:1rem; }
+  .owner-pages h3 { margin:0; }
+  .owner-pages .manage-nav { margin-top:.5rem; border-top:0; }
+  #owned-pages { scroll-margin-top:1rem; }
   main { max-width: 44rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
   h1, h2, h3 { text-wrap: balance; }
   h1 { font-family: Georgia, "Times New Roman", serif; color: var(--green); margin-top: 0; }
@@ -50,6 +66,28 @@ ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHt
 header.site a:focus-visible, .skip-link:focus-visible { outline-color: #ffd76b; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .profile, .schedule { margin: 1rem 0; }
+.listing-contacts h3 { margin:1rem 0 .35rem; font-size:1.1rem; }
+.listing-contacts div { display:flex; flex-wrap:wrap; gap:.25rem 1rem; align-items:center; }
+.listing-contacts a { display:inline-block; padding:.65rem 0; overflow-wrap:anywhere; font-weight:600; }
+.business-hours select, .group-meetings select { display:block; width:100%; padding:.65rem; font:inherit; background:white; border:1px solid #85917d; border-radius:6px; }
+.feature-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.5rem; }
+.feature-grid label { display:flex; align-items:center; gap:.65rem; margin:0; padding:.6rem; min-height:46px; cursor:pointer; border:1px solid #c9c2b0; border-radius:8px; }
+.feature-grid input[type=checkbox] { flex:none; width:1.25rem; height:1.25rem; margin:0; accent-color:var(--green); }
+.feature-grid label:has(:checked) { background:#eef6e8; border-color:var(--green); }
+.feature-grid label:focus-within { outline:2px solid var(--green); outline-offset:2px; }
+.feature-editor legend { padding-bottom:.5rem; }
+.listing-features { margin:1rem 0; padding:1rem; background:#f3f6ee; border-radius:8px; }
+.listing-features h3 { margin:0 0 .6rem; font-size:1.1rem; }
+.listing-features ul { margin:0; padding:0; list-style:none; }
+.listing-features span { color:var(--green); font-weight:bold; margin-right:.35rem; }
+form:has([name=kind] option[value=group]:checked) .features-business,
+form:has([name=kind] option[value=business]:checked) .features-group,
+form:has([name=kind] option[value=group]:checked) .business-hours,
+form:has([name=kind] option[value=business]:checked) .group-meetings,
+form:has([name=kind] option[value=group]:checked):has([name=group_schedule] option[value=events]:checked) .weekly-times,
+form:has([name=kind] option[value=business]:checked):has([name=availability] option:not([value=regular]):checked) .weekly-times,
+form:has([name=kind] option[value=group]:checked):has([name=group_schedule] option[value=regular]:checked) .schedule-warning,
+form:has([name=kind] option[value=business]:checked):has([name=availability] option[value=regular]:checked) .schedule-warning { display:none; }
 .profile, .profile fieldset, .slots > * { min-width: 0; }
 .profile legend, .profile summary { font-weight: 650; color: var(--green); }
 .profile fieldset { margin-top: .85rem; border-top: 1px solid #e3ddcf; }

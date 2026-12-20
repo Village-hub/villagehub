@@ -1,4 +1,4 @@
-import { profileFields, parseProfile, publicProfile, listingSummary } from '../lib/profile.js';
+import { categoryField, profileFields, parseProfile, publicProfile, listingSummary } from '../lib/profile.js';
 import { sendMail } from '../lib/mail.js';
 import { notifyReviewers, notifyClosedClaims } from '../lib/review-mail.js';
 import { invitation } from '../lib/invitations.js';
@@ -8,6 +8,10 @@ import { escapeHtml as esc, layout, redirect } from '../lib/html.js';
 import { EMAIL_RE, isHttpUrl } from '../lib/validate.js';
 import { isListingOwner, isVillageOwner, isSiteOwner } from '../lib/roles.js';
 import { GOVERNANCE_ACTIONS as GA, recordGovernanceEvent } from '../lib/governance.js';
+import { pageTrail } from '../lib/navigation.js';
+import { uatHost } from '../lib/uat.js';
+import { villageHref, slugFromHostname } from '../lib/village.js';
+import { listingCover } from './covers.js';
 
 const panel = slug => '/manage?listings=' + encodeURIComponent(slug);
 const endpoint = slug => '/api/manage/villages/' + encodeURIComponent(slug) + '/listings';
@@ -17,8 +21,8 @@ const ok = message => redirect('/manage?ok=' + encodeURIComponent(message));
 const governs = async (env, email, village) =>
   (await isVillageOwner(env, email, village.id)) || (await isSiteOwner(env, email));
 
-function page(title, content) {
-  const body = `<p><a href="/manage">← Manage</a></p><h1>${esc(title)}</h1>${content}`;
+function page(title, content, trail = [['/manage', 'Manage']]) {
+  const body = `${pageTrail(trail, title)}<h1>${esc(title)}</h1>${content}`;
   const extraHead = `
     .listing-form :is(input:not([type="checkbox"]),textarea,select) { width:100%; font:inherit; padding:.6rem; border:1px solid #85917d; border-radius:6px }
     .listing-actions { display:flex; flex-wrap:wrap; align-items:baseline; gap:.75rem }
@@ -63,7 +67,7 @@ function completeness(l) {
   if (!l.description?.trim()) missing.push('description');
   if (!profile.phone) missing.push('phone');
   if (!l.url && !profile.facebook && !profile.instagram && !profile.links?.length) missing.push('website or social link');
-  if (!Object.keys(profile.hours || {}).length) missing.push(l.kind === 'group' ? 'meeting times' : 'opening hours');
+  if (l.kind === 'business' && !profile.availability && !Object.keys(profile.hours || {}).length) missing.push('opening hours');
   return missing.length ? `<p class="muted">Optional details to add · ${missing.join(' · ')}</p>` : '';
 }
 
@@ -151,10 +155,10 @@ async function overview(env, village, params) {
       ${hidden.map(row).join('')}</details>` : ''}`);
 }
 
-function editor(village, l, categories, moderator, form, matches = []) {
+function editor(village, l, categories, moderator, form, matches = [], navigation = {}) {
   const base = endpoint(village.slug);
   const back = moderator ? `<p><a href="${panel(village.slug)}">All village listings</a></p>` : '';
-  const title = l.id ? l.title : 'Add a business or group';
+  const title = l.id ? 'Manage ' + l.title : 'Add a business or group';
   const action = l.id ? base + '/' + l.id + '/edit' : base + '/create';
   const review = !moderator && (village.moderation_level !== 'auto' || l.status !== 'published');
   const archive = l.id ? `<section class="card"><h2>${l.archived_at ? 'Restore listing' : 'Archive listing'}</h2>
@@ -164,15 +168,14 @@ function editor(village, l, categories, moderator, form, matches = []) {
       <button class="${l.archived_at ? '' : 'reject'}">${l.archived_at ? 'Restore' : 'Archive'} listing</button>
     </form></section>` : '';
   const alternatives = matches.map(other => `<p><a href="${panel(village.slug)}&amp;edit=${other.id}">Edit published listing #${other.id} · ${esc(other.title)}</a></p>`).join('');
-  if (l.archived_at) return page(title, back + `<p>Listing #${l.id} is archived and hidden from visitors.</p>` + alternatives + archive);
-  return page(title, `${back}${l.preview ? `<article class="card public-listing">
+  if (l.archived_at) return page(title, back + `<p>Listing #${l.id} is archived and hidden from visitors.</p>` + alternatives + archive, navigation.trail);
+  return page(title, `${back}${navigation.links || ''}${l.preview ? `<article class="card public-listing">
     <strong>Public preview · No changes saved</strong>${listingSummary(l, village, true)}</article>` : ''}
     ${l.error ? `<p class="banner err">${esc(l.error)}</p>` : ''}<section class="card"><h2>${esc(village.name)}</h2>
     ${l.id ? `<p class="muted">Listing #${l.id} · ${esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</p>` : ''}
     ${l.id && l.status !== 'published' ? `<p class="banner err">Hidden from visitors. Changes here only affect listing #${l.id}.
       ${moderator ? `<a href="${panel(village.slug)}">Check published listings</a> before editing.` : ''}</p>` : ''}
     ${alternatives}
-    ${l.coverLink || ''}
     ${!l.id && matches.length ? '<p>Check the existing listing before adding another with the same name.</p>' : ''}
     ${!l.id ? '<p>Publish an unclaimed listing on behalf of a local organisation.</p>' : ''}
     <form class="listing-form" method="post" action="${action}">
@@ -181,10 +184,7 @@ function editor(village, l, categories, moderator, form, matches = []) {
         <option value="business">Business</option>
         <option value="group"${l.kind === 'group' ? ' selected' : ''}>Club or group</option>
       </select>
-      <label for="category">Category</label><select id="category" name="category_id">
-        <option value="">Other</option>
-        ${categories.map(c => `<option value="${c.id}"${l.category_id === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
-      </select>
+      ${categoryField(categories, l.category_id)}
       <label for="description">Description</label><textarea id="description" name="description" rows="4" maxlength="2000">${esc(l.description || '')}</textarea>
       <label for="url">Website or social link</label><input type="url" id="url" name="url" maxlength="500" placeholder="https://example.org" value="${esc(l.url || '')}">
       ${moderator && !l.owner_user_id ? `<label for="contact">Private claim email (optional)</label>
@@ -195,10 +195,10 @@ function editor(village, l, categories, moderator, form, matches = []) {
       ${!l.id && matches.length ? '<label><input type="checkbox" name="distinct" value="yes" required> This is a different organisation</label>' : ''}
       <button>${!l.id ? 'Publish listing' : review ? 'Send for review' : 'Save changes'}</button>
       <button name="preview" value="yes">Preview public details</button>
-    </form></section>${archive}`);
+    </form></section>${archive}`, navigation.trail);
 }
 
-export async function listingPage(env, email, params) {
+export async function listingPage(env, email, params, url) {
   if (params.has('claim')) {
     const id = Number(params.get('claim'));
     return Number.isSafeInteger(id) && id > 0 ? claimPage(env, email, id) : fail('Invalid claim.');
@@ -230,13 +230,39 @@ export async function listingPage(env, email, params) {
   if (!edit && moderator) return params.has('history') ? activity(env, village) : overview(env, village, params);
   if (edit !== 'new' && !/^[1-9][0-9]{0,15}$/.test(edit)) return fail('Invalid listing.');
   const l = edit === 'new' ? (moderator ? {} : null) : await db.managedListing(env, village.id, Number(edit));
-  if (!l || (!moderator && !await isListingOwner(env, email, l.id))) return fail('Listing unavailable.');
-  if (env.COVERS && env.decodeCover && l.status === 'published' && !l.archived_at && await isListingOwner(env, email, l.id)) {
-    l.coverLink = `<p><a href="https://${village.slug}.villagehub.uk/listings/${l.id}#cover">Manage cover photo on the listing page</a></p>`;
+  const ownsPage = Boolean(l?.id && await isListingOwner(env, email, l.id));
+  if (!l || (!moderator && !ownsPage)) return fail('Listing unavailable.');
+  const home = villageHref(village.slug, url || { hostname: '' }, env);
+  const trail = [['/manage', 'Manage']];
+  if (ownsPage) trail.push(['/manage#owned-pages', 'My businesses and groups']);
+  trail.push([home + '/', village.name]);
+  const published = l.status === 'published' && !l.archived_at;
+  const canEditCover = published && ownsPage && env.COVERS && env.decodeCover &&
+    (env.DEPLOYMENT_ENV === 'production' || env.previewSlug || url?.hostname === uatHost);
+  const manage = home + panel(village.slug) + '&edit=' + l.id;
+  const publicLink = published ? `<a href="${esc(home)}/listings/${l.id}">View public page</a>` : '';
+  if (params.get('tab') === 'cover') {
+    if (!canEditCover || !url || (env.previewSlug || slugFromHostname(url.hostname, env)) !== village.slug) {
+      return fail('Cover editing unavailable.');
+    }
+    const cover = await listingCover(env, village, l.id, email, { ownsPage, editing: true });
+    if (!cover) return fail('Cover editing unavailable.');
+    return page('Cover photo', `<nav class="manage-nav" aria-label="Page management">
+      <a href="${esc(manage)}">Back to page details</a>${publicLink}</nav>
+      <section class="card"><h2>${esc(l.title)} · ${esc(village.name)}</h2>${cover}</section>`,
+      [...trail, [manage, l.title]]);
   }
+  const links = `<nav class="manage-nav" aria-label="Page management">
+    <a href="${esc(home)}/#directory">${esc(village.name)} directory</a>
+    ${publicLink}
+    ${canEditCover ? `<a class="page-action" href="${esc(manage)}&amp;tab=cover">Cover photo</a>` : ''}
+    ${ownsPage && published ? `<a href="${esc(home)}/post?manage=1&amp;listing_id=${l.id}">My posts</a>
+      ${l.kind === 'group' ? `<a class="page-action" href="${esc(home)}/events/manage?listing_id=${l.id}#add-event">Add a meeting</a>` : ''}
+      <a href="${esc(home)}/events/manage?listing_id=${l.id}">Manage events</a>` : ''}
+  </nav>`;
   const matches = moderator && l.id && (l.archived_at || l.status !== 'published')
     ? await db.publishedNamesakes(env, village.id, l.title) : [];
-  return editor(village, l, await db.listingCategories(env, village.id), moderator, null, matches);
+  return editor(village, l, await db.listingCategories(env, village.id), moderator, null, matches, { trail, links });
 }
 
 async function fields(env, village, form, actor) {
