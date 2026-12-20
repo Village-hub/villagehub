@@ -59,8 +59,12 @@ export async function listingReviews(env, village, id, email, url) {
   const link = n => `/listings/${id}?reviews=${n}#reviews`;
   const form = viewer?.hidden ? '<p>Your review has been hidden by a moderator.</p>' :
     viewer?.joined ? editor(id, viewer, email) : viewer
-      ? `<p><a href="/#residency">Join ${esc(village.name)}</a> to write a review.</p>`
-      : '<p><a href="/manage">Sign in</a> and join this village to review this page.</p>';
+      ? `<form method="post" action="/api/manage/residents/join/${esc(village.slug)}">
+          <input type="hidden" name="review" value="${id}">
+          <p>Only village members can leave a review.</p>
+          <button>Join ${esc(village.name)} to write a review</button>
+        </form>`
+      : `<p><a href="/manage?task=review-${id}">Sign in</a> and join this village to review this page.</p>`;
   const list = rows.filter(r => r.id).map(r => {
     const report = viewer?.owns && r.id !== viewer.id ? actionForm(id, r, 'report', 'Flag for moderation') : '';
     return card(r, report + (moderator ? actionForm(id, r, 'hide', decisions.hide) : ''));

@@ -5,7 +5,7 @@ import { categoryField, profileFields, parseProfile } from '../lib/profile.js';
 import { notifyReviewers } from '../lib/review-mail.js';
 import { getFirst, listingCategories, publishedNamesakes, suggestListing, publicPosts, publishPost, authorPosts, changeAuthorPost } from '../lib/db.js';
 import { upsertUser, sha256Hex } from '../lib/auth.js';
-import { layout, escapeHtml } from '../lib/html.js';
+import { layout, escapeHtml, formProblem } from '../lib/html.js';
 import { isHttpUrl } from '../lib/validate.js';
 import { parseUtc } from '../lib/dates.js';
 import { buildRssFeed, toRfc822 } from '../lib/rss.js';
@@ -111,21 +111,21 @@ export async function handleListingSubmission(request, env, village, url) {
   const categories = await listingCategories(env, village.id);
   const categoryId = formData.get('category_id') ? Number(formData.get('category_id')) : null;
   if (categoryId !== null && !categories.some(c => c.id === categoryId)) {
-    return renderSubmitForm(village, url, categories, formData, 'Choose a category from this village.');
+    return renderSubmitForm(village, url, categories, formData, 'Choose a category from this village.', [], 'category');
   }
   const title = String(formData.get('title') || '').trim().slice(0, 200);
   const description = String(formData.get('description') || '').trim().slice(0, 2000);
   const urlField = String(formData.get('url') || '').trim();
-  if (urlField.length > 500) return renderSubmitForm(village, url, categories, formData, 'Website links must be 500 characters or fewer.');
+  if (urlField.length > 500) return renderSubmitForm(village, url, categories, formData, 'Website links must be 500 characters or fewer.', [], 'url');
 
-  if (!title) return renderSubmitForm(village, url, categories, formData, 'Please enter a title.');
+  if (!title) return renderSubmitForm(village, url, categories, formData, 'Please enter a title.', [], 'title');
   // Fleet review 2026-12-11 (High): only absolute http(s) links are accepted — escapeHtml stops
   // attribute breakout but not javascript:/data: schemes inside <a href>. The scheme gate lives in
   // lib/validate.js; the village-page render re-checks stored rows as defence in depth.
-  if (urlField && !isHttpUrl(urlField)) return renderSubmitForm(village, url, categories, formData, 'Website link must start with http:// or https://.');
+  if (urlField && !isHttpUrl(urlField)) return renderSubmitForm(village, url, categories, formData, 'Website link must start with http:// or https://.', [], 'url');
 
   const kind = formData.get('kind') || 'business';
-  if (!['business', 'group'].includes(kind)) return renderSubmitForm(village, url, categories, formData, 'Choose a business or group.');
+  if (!['business', 'group'].includes(kind)) return renderSubmitForm(village, url, categories, formData, 'Choose a business or group.', [], 'kind');
   const profile = parseProfile(formData);
   if (profile.error) return renderSubmitForm(village, url, categories, formData, profile.error);
   const matches = await publishedNamesakes(env, village.id, title);
@@ -157,7 +157,7 @@ export async function handleListingSubmission(request, env, village, url) {
   return htmlPage('Suggestion received', body);
 }
 
-function renderSubmitForm(village, url, categories, formData, error, matches = []) {
+function renderSubmitForm(village, url, categories, formData, error, matches = [], field = 'profile-details') {
   if (!formData) formData = new URLSearchParams({
     title: (url.searchParams.get('title') || '').slice(0, 200),
     kind: url.searchParams.get('kind') || 'business',
@@ -165,7 +165,7 @@ function renderSubmitForm(village, url, categories, formData, error, matches = [
   const value = key => escapeHtml(String(formData?.get(key) || '').slice(0, 2000));
   const body = `
     <h1>Suggest a listing for ${escapeHtml(village.name)}</h1>
-    ${error ? `<div class="banner err" role="alert">${escapeHtml(error)}</div>` : ''}
+    ${error ? formProblem(error, field) : ''}
     <div class="card">
       ${matches.length ? `<div class="banner err" role="alert"><strong>Is this already listed?</strong>
         ${matches.map(l => `<p><a href="/listings/${l.id}">${escapeHtml(l.title)}</a>
@@ -179,7 +179,7 @@ function renderSubmitForm(village, url, categories, formData, error, matches = [
         <textarea id="description" name="description" rows="4" maxlength="2000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit">${value('description')}</textarea>
         <label for="url">Website or social link</label>
         <input id="url" name="url" type="url" maxlength="500" autocomplete="off" value="${value('url')}" placeholder="https://…">
-        ${profileFields(null, formData)}
+        <div id="profile-details" tabindex="-1">${profileFields(null, formData)}</div>
         <p>Signed-in suggestions are linked to your account. If you are adding a place for someone else, leave it open for them to claim. Signed-out suggestions are always unclaimed.</p>
         <label><input type="checkbox" name="unclaimed" value="yes"${formData?.get('unclaimed') === 'yes' ? ' checked' : ''}> Leave this listing unclaimed</label>
         ${matches.length ? '<label><input type="checkbox" name="distinct" value="yes" required> This is a different organisation</label>' : ''}
@@ -224,7 +224,7 @@ export async function handleGroupPage(env, village, url, gSlug) {
 export async function handleFeedPost(request, env, village, url) {
   const email = await getSessionEmail(request, env);
   const access = await publisherAccess(env, village.id, email);
-  if (!access) return htmlPage('Sign in required', '<p>Only Village Owners and listing owners can post here.</p><a href="/manage">Sign in</a>');
+  if (!access) return htmlPage('Sign in required', '<p>Only Village Owners and listing owners can post here.</p><a href="/manage?task=post">Sign in</a>');
   if (url.searchParams.has('manage')) return manageAuthorPosts(request, env, village, url, access);
   if (request.method !== 'POST') return renderPostForm(village, access, Number(url.searchParams.get('listing_id')));
   const formData = await request.formData().catch(() => null);

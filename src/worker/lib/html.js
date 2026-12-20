@@ -11,6 +11,12 @@ export function escapeHtml(value) {
   );
 }
 
+export function formProblem(message, field) {
+  return `<div class="banner err form-problem" role="alert" tabindex="-1" autofocus>
+    <strong>Check your details</strong><p>${escapeHtml(message)}</p>
+    <a href="#${escapeHtml(field)}">Go to the field to fix it</a></div>`;
+}
+
 /** Shared page shell for app pages (village subdomains, manage, auth). Self-contained styling; the apex landing renders its own warm-theme document in routes/directory.js + public/styles.css. */
 export function layout({ title, body, extraHead = '', feedHref = '', headMeta = '' }) {
   return `<!doctype html>
@@ -28,7 +34,7 @@ ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHt
 <style>
   :root { --green: #2d4a22; --cream: #faf6ee; --honey: #e8b04b; --ink: #26301f; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--cream); color: var(--ink); line-height: 1.5; }
+  body { font-size:1.125rem; margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--cream); color: var(--ink); line-height: 1.5; }
   header.site { background: var(--green); color: var(--cream); padding: .75rem 1.25rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
   header.site a { color: var(--honey); text-decoration: none; font-weight: 700; }
   header.site nav, .page-trail ol, .page-trail li { display:flex; align-items:center; flex-wrap:wrap; }
@@ -63,7 +69,7 @@ ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHt
   button { background: var(--green); color: #fff; border: 0; border-radius: 8px; padding: .6rem 1.25rem; font-size: 1rem; cursor: pointer; margin-top: .75rem; }
   button:hover { background: #3d6130; }
   a { color: var(--green); }
-  .muted { color: #6b7261; font-size: .9rem; }
+  .muted { color: #535b4b; font-size: 1rem; }
 .skip-link { position: absolute; left: -9999px; top: 0; z-index: 100; background: var(--green); color: #fff; padding: .6rem 1.25rem; border-radius: 0 0 8px 0; font-weight: 700; text-decoration: none; }
 .skip-link:focus { left: 0; }
 /* PR-4 a11y: visible keyboard focus everywhere (WCAG 2.4.7). Dual-tone ring — dark green outline + light honey halo — guarantees >=3:1 contrast on both light and dark surfaces. */
@@ -162,6 +168,16 @@ fieldset { border: 0; padding: 0; margin: 0; }
 button.reject { background: #8f3a2e; }
 button.reject:hover { background: #7c2f24; }
 ${extraHead}
+button, select, input:not([type=checkbox]):not([type=radio]):not([type=hidden]), summary { min-height:44px; }
+button, select, textarea, input { max-width:100%; }
+button, summary, .back-link, #bookmark { scroll-margin-block:6rem 2rem; }
+.back-link, .form-problem a, a#bookmark { display:inline-flex; align-items:center; min-height:44px; font-weight:650; text-underline-offset:.2em; }
+.back-link { padding:.35rem .9rem; margin:.4rem 0; border:1px solid currentColor; border-radius:.65rem; }
+.form-problem { border-left:5px solid #9d301c; }
+.form-problem a { color:inherit; }
+:target, :focus-visible { scroll-margin-block:6rem 2rem; }
+:is(input,select,textarea,fieldset):target { outline:3px solid #9d301c; outline-offset:3px; }
+@media (forced-colors:active) { :focus-visible { outline:3px solid Highlight; } }
 </style>
 </head>
 <body>
