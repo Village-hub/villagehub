@@ -12,7 +12,9 @@
  * modules: village-events.js, village-content.js, and village-shared.js.
  */
 import { parseUtc } from '../lib/dates.js';
-import { openBusinessAt, listingSummary } from '../lib/profile.js';
+import { openBusinessAt, listingOverview } from '../lib/profile.js';
+import { ratingLink } from '../lib/ratings.js';
+import { directoryListings } from '../lib/db.js';
 import { listingCover } from './covers.js';
 import { listingReviews, moderationPage, reviewAction } from './reviews.js';
 import { getFirst, getAll, publicListing, publicPosts, publicPostById, residentStatus } from '../lib/db.js';
@@ -91,7 +93,8 @@ export async function handleVillageHost(request, env) {
     if (!item) return missingPage('Post');
     return htmlPage('Village update', `<h1>Update from ${escapeHtml(item.publisher || village.name)}</h1>
       <section class="card">${activityCards([item], village)}</section>
-      <p><a href="/#village-feed">Back to village feed</a></p>`);
+      <p><a href="/#village-feed">Back to village feed</a></p>`,
+      { headMeta: '<link rel="stylesheet" href="/village.css">' });
   }
   const listing = path.match(/^\/listings\/([1-9]\d*)$/);
   if (listing && Number.isSafeInteger(+listing[1])) {
@@ -122,18 +125,10 @@ export async function handleVillageHost(request, env) {
 /* ---------- village home page ---------- */
 
 async function renderVillagePage(village, env, url, email) {
-  const listings = await getAll(
-    env,
-    `SELECT l.id, l.title, l.description, l.kind, l.featured, l.pinned, l.pin_order, l.profile_json, l.owner_user_id, c.name AS category_name
-       FROM listings l
-       LEFT JOIN categories c ON c.id = l.category_id AND c.village_id = l.village_id
-      WHERE l.village_id = ? AND l.status = 'published' AND l.archived_at IS NULL
-      ORDER BY c.sort_order ASC, c.name ASC, l.featured DESC, l.title ASC`,
-    [village.id],
-  );
+  const onlyOpen = url.searchParams.get('open') === '1';
+  const listings = await directoryListings(env, village.id, onlyOpen);
   const calendar = await villageCalendar(env, village.id, url.searchParams.get('month'));
   const pins = listings.filter(l => l.pinned).sort((a, b) => a.pin_order - b.pin_order || a.id - b.id);
-  const feed = await villageFeed(env, village, url);
   // Phase 5: group pages for this village (public /groups/<slug> routes) + viewer's moderation rights.
   const groups = await getAll(
     env,
@@ -141,6 +136,7 @@ async function renderVillagePage(village, env, url, email) {
     [village.id],
   );
   const canPost = Boolean(await publisherAccess(env, village.id, email));
+  const feed = await villageFeed(env, village, url, canPost);
   const resident = await residentStatus(env, village.id, email);
 
   const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
@@ -148,18 +144,31 @@ async function renderVillagePage(village, env, url, email) {
   const categories = [...new Set(listings.map(l => l.category_name || 'Other'))];
   const category = categories.find(c => c === url.searchParams.get('category'));
   const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
-  const onlyOpen = url.searchParams.get('open') === '1';
   const isOpen = onlyOpen ? openBusinessAt() : null;
-  let resultCount = 0;
-  const byCategory = new Map();
-  for (const l of listings) {
+  const matches = listings.filter(l => {
     const key = l.category_name || 'Other';
-    if ((category && category !== key) || (kind && kind !== l.kind)) continue;
-    if (needle && ![l.title, l.description, key].some(s => s?.toLowerCase().includes(needle))) continue;
-    if (isOpen && !isOpen(l)) continue;
-    resultCount++;
+    if ((category && category !== key) || (kind && kind !== l.kind)) return false;
+    if (needle && ![l.title, l.description, key].some(s => s?.toLowerCase().includes(needle))) return false;
+    return !isOpen || isOpen(l);
+  });
+  const resultCount = matches.length;
+  const size = 24;
+  const pages = Math.ceil(resultCount / size);
+  const rawPage = url.searchParams.get('directoryPage');
+  const page = /^[1-9]\d{0,5}$/.test(rawPage) ? Math.min(+rawPage, pages || 1) : 1;
+  const offset = (page - 1) * size;
+  const byCategory = new Map();
+  for (const l of matches.slice(offset, offset + size)) {
+    const key = l.category_name || 'Other';
     if (!byCategory.has(key)) byCategory.set(key, []);
     byCategory.get(key).push(l);
+  }
+  function directoryPage(number) {
+    const params = new URLSearchParams({ directoryPage: String(number) });
+    for (const name of ['q', 'kind', 'category', 'open', 'month', 'feed', 'page']) {
+      if (url.searchParams.has(name)) params.set(name, url.searchParams.get(name));
+    }
+    return '/?' + escapeHtml(params.toString()) + '#directory';
   }
 
   const home = url.hostname.endsWith('.localhost') ? `${url.protocol}//localhost${url.port ? ':' + url.port : ''}/` : `https://${villageDomain(env)}/`;
@@ -190,13 +199,12 @@ async function renderVillagePage(village, env, url, email) {
     ${email ? `<div class="wrap village-tools"><span>Signed in as <strong>${escapeHtml(resident.display_name || 'a Village Hub member')}</strong></span>
       ${canPost ? '<a href="/post">Post to feed</a><a href="/events/manage">Manage events</a>' : ''}</div>` : ''}
     <nav class="wrap village-tools" aria-label="Explore the village">
-      ${feed ? '<a href="#village-feed">Feed</a>' : ''}
+      ${feed ? '<a href="#village-feed">Village news</a>' : ''}
       <a href="#calendar">Events</a>
       <a href="/?kind=business#directory">Businesses</a>
       <a href="/?kind=group#directory">Clubs &amp; groups</a>
     </nav>
     <div class="wrap village-grid">
-    ${calendar}
     <div class="village-content">
     ${villageWelcome(content)}
 
@@ -215,6 +223,7 @@ async function renderVillagePage(village, env, url, email) {
     </section>` : ''}
     ${feed}
     </div>
+    ${calendar}
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
     ${listings.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
@@ -236,6 +245,7 @@ async function renderVillagePage(village, env, url, email) {
     </form>` : ''}
     ${query || kind || category || onlyOpen ? `<p class="directory-results"><strong>${resultCount} ${resultCount === 1 ? 'result' : 'results'}</strong>
       <a href="/#directory">Clear filters</a></p>` : ''}
+    ${pages > 1 ? `<p>Showing ${offset+1}–${Math.min(resultCount, offset+size)} of ${resultCount}</p>` : ''}
     ${[...byCategory.entries()].map(([catName, items]) => `
       <h3 class="directory-heading">${escapeHtml(catName)} <span>${items.length}</span></h3>
       <div class="directory-list">
@@ -243,12 +253,18 @@ async function renderVillagePage(village, env, url, email) {
         <article>
           <span class="category">${l.kind === 'group' ? 'Group' : 'Business'}${l.featured ? ' · Featured' : ''}</span>
           <h4><a href="/listings/${l.id}">${escapeHtml(l.title)}</a></h4>
+          ${ratingLink(l.average, l.review_count, l.id)}
           ${l.description ? `<p>${escapeHtml(shortSummary(l.description))}</p>` : ''}
           ${claimLink(l)}
         </article>`).join('\n        ')}
       </div>`).join('\n    ') || (listings.length
         ? (onlyOpen && kind === 'group' ? '<p>To see groups, untick “Businesses open now” and search again.</p>' : '<p>No listings match these filters.</p>')
         : '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>')}
+    ${pages > 1 ? `<nav class="feed-links" aria-label="Directory pages">
+      ${page > 1 ? `<a href="${directoryPage(page-1)}">Previous listings</a>` : ''}
+      <span>Page ${page} of ${pages}</span>
+      ${page < pages ? `<a href="${directoryPage(page+1)}">Next listings</a>` : ''}
+    </nav>` : ''}
     </section></div></main>
 
     <footer class="wrap village-footer">
@@ -290,6 +306,7 @@ function shortSummary(text) {
 async function renderListingPage(env, village, id, email, url) {
   const listing = await publicListing(env, village.id, id);
   if (!listing) return missingPage('Listing');
+  const profile = listingOverview(listing);
   const [posts, reviews] = await Promise.all([
     publicPosts(env, village.id, 20, id), listingReviews(env, village, id, email, url),
   ]);
@@ -304,21 +321,40 @@ async function renderListingPage(env, village, id, email, url) {
       <a href="/manage#owned-pages">My businesses and groups</a>
     </nav>` : ''}
     <article class="card public-listing">
+      <div class="place-heading">
+        <span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${escapeHtml(village.name)}</span>
+        <h1>${escapeHtml(listing.title)}</h1>
+        ${reviews.summary}
+        ${profile.overview ? `<div class="place-meta">${profile.overview}</div>` : ''}
+        <div class="place-actions">
+          ${profile.actions}
+          ${await saveControl(env, email, 'listing', id) || '<a href="/manage">Sign in to save</a>'}
+        </div>
+        ${shareLink('/listings/' + id, 'Listing')}
+      </div>
       ${await listingCover(env, village, id, email, { ownsPage })}
-      ${listingSummary(listing, village, false, reviews.summary)}
-      ${await saveControl(env, email, 'listing', id)}
-      ${claimLink(listing)}
-      <p>${shareLink('/listings/' + id, 'Listing')}</p>
-      <p><a href="mailto:${contactAddress(env)}?subject=${encodeURIComponent('Listing correction: ' + village.slug + ' #' + id)}">Report incorrect information by email</a></p>
     </article>
-    <section class="card">
+    <nav class="place-tabs" aria-label="On this page">
+      <a href="#about">About</a><a href="#updates">Updates &amp; events</a><a href="#reviews">Reviews</a>
+    </nav>
+    <div class="place-layout">
+    <section class="card" id="about">
+      <h2>About</h2>
+      ${listing.description ? `<p>${escapeHtml(listing.description)}</p>` : ''}
+      ${profile.details}
+      ${claimLink(listing)}
+      <p><a href="mailto:${contactAddress(env)}?subject=${encodeURIComponent('Listing correction: ' + village.slug + ' #' + id)}">Report incorrect information by email</a></p>
+    </section>
+    <div class="place-news">
+    <section id="updates">
       ${next ? `<h2>Next group event</h2>${activityCards([next], village)}` : ''}
       <h2>Updates &amp; events</h2>
       ${publish ? `<p><a href="/post?listing_id=${id}">Post an update</a> · <a href="/events/manage?listing_id=${id}#add-event">Add or manage events</a></p>` : ''}
       ${activityCards(posts, village) || (next ? '' : '<p>No updates or upcoming events yet.</p>')}
       <p><a href="/events?listing_id=${id}">View events hosted by ${escapeHtml(listing.title)}</a></p>
     </section>
-    ${reviews.section}`,
+    ${reviews.section}
+    </div></div>`,
     { headMeta: '<link rel="stylesheet" href="/village.css">' });
 }
 

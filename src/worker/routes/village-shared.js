@@ -39,20 +39,35 @@ export function claimLink(listing) {
   return listing.owner_user_id ? '' : `<p class="muted">Unclaimed · <a href="/manage?claim=${listing.id}">Claim this listing</a></p>`;
 }
 
-export function shareLink(path, label) {
-  return `<span class="share-actions"><a data-share href="${path}">${label} link</a></span>`;
+export function shareLink(path, label, text = label + ' link') {
+  return `<span class="share-actions"><a data-share href="${path}">${escapeHtml(text)}</a></span>`;
 }
 
-export function activityCards(items, village) {
-  return items.map(p => `
-    <article class="activity">
-      <div class="muted">${p.featured ? '📌 Pinned · ' : ''}${p.publisher
-        ? `<a href="/listings/${p.listing_id}">${escapeHtml(p.publisher)}</a>`
-        : escapeHtml(village.name)} · ${p.starts_at ? 'Event · ' : ''}${formatEventWhen(p.starts_at || p.created_at)}</div>
-      ${p.starts_at ? `<p><strong><a href="/events/${p.id}">${escapeHtml(p.body)}</a></strong></p>`
-        : `<p style="white-space:pre-wrap">${escapeHtml(p.body)}</p>`}
-      ${shareLink((p.starts_at ? '/events/' : '/posts/') + p.id, p.starts_at ? 'Event' : 'Post')}
-    </article>`).join('');
+export function activityCards(items, village, preview = false) {
+  return items.map(p => {
+    const publisher = p.publisher || village.name;
+    const event = Boolean(p.starts_at);
+    const path = (event ? '/events/' : '/posts/') + p.id;
+    const shortened = preview && !event && p.body.length > 480;
+    const text = shortened ? Array.from(p.body).slice(0, 460).join('').trimEnd() + '…' : p.body;
+    return `<article class="activity">
+      <header class="byline">
+        <span class="publisher-icon" aria-hidden="true">${escapeHtml(Array.from(publisher)[0].toUpperCase())}</span>
+        <div><strong>${p.publisher
+          ? `<a href="/listings/${p.listing_id}">${escapeHtml(publisher)}</a>`
+          : escapeHtml(publisher)}</strong>
+          <div class="post-date">${event ? 'Event posted' : 'Update'} · ${formatEventWhen(p.created_at)}</div>
+        </div>
+        ${p.featured ? '<span class="pinned">📌 Pinned</span>' : ''}
+      </header>
+      ${event ? `<div class="event-preview">
+        <strong><a href="${path}">${escapeHtml(p.body)}</a></strong>
+        <div>${formatEventWhen(p.starts_at)}</div>
+        ${p.location ? `<div>${escapeHtml(p.location)}</div>` : ''}
+      </div>` : `<p class="post-text">${escapeHtml(text)}</p>`}
+      ${shareLink(path, event ? 'Event' : 'Post', event ? 'View event' : shortened ? 'Read full update' : 'Post link')}
+    </article>`;
+  }).join('');
 }
 
 export function formatEventWhen(utc) {
