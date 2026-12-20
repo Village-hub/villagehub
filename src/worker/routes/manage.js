@@ -287,7 +287,7 @@ function renderDashboard(email, memberships, env, admin, notice, owned, pendingL
         <form class="card" action="/api/manage/account/display-name" method="post">
           <label for="display-name">Display name</label>
           <input id="display-name" name="display_name" autocomplete="nickname" maxlength="40" value="${escapeHtml(profile.display_name || '')}" aria-describedby="name-help">
-          <p id="name-help">Use a name or nickname instead of an email address. We suggest it on new reviews. Existing reviews keep the name you published. Clear this field to remove your name.</p>
+          <p id="name-help">New and edited reviews show this name. Setting a name also replaces your email on any reviews showing it. Reviews already signed with a name keep it until you edit them. If you clear this field, you’ll need to agree to show your email before publishing a review.</p>
           <button>Save display name</button>
         </form>
         <div class="card"><h2>Village management roles</h2>${villageLinks}</div>

@@ -4,6 +4,8 @@
 
 Site Owners have platform responsibilities. Village membership and listing ownership are separate grants. Choosing a preference on the dashboard never grants permissions.
 
+For resident reviews, listing owners and co-owners can flag reviews of their own pages. Reports leave the review and score visible. Only Village Owners for that village and Site Owners can decide reports, hide or restore reviews. They cannot decide reviews on pages they own. Editors have no review moderation rights. Authors can still remove their own reviews.
+
 | Role | Scope | How granted | Can do |
 |---|---|---|---|
 | **Site Owner** | Global (platform) | Bootstrap: `SITE_OWNER_EMAILS` env allowlist checked at sign-in; afterwards existing Site Owners add more via the admin block on `/manage` | Approve/reject new-village requests (`village_requests`) — approval creates the village and makes the requester its Village Owner; manage Site Owners; publishing requires a village or listing role |

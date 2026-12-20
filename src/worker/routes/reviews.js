@@ -1,5 +1,5 @@
 import { reviewPage, reviewViewer, writeReview, removeReview, reportReview, reviewQueue, moderateReview, publicListing } from '../lib/db.js';
-import { canModerateVillage, isSiteOwner } from '../lib/roles.js';
+import { isVillageOwner, isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { governanceEvent, GOVERNANCE_ACTIONS } from '../lib/governance.js';
 import { escapeHtml as esc } from '../lib/html.js';
 import { formatUkDate } from '../lib/dates.js';
@@ -11,7 +11,7 @@ const styles = { headMeta: '<link rel="stylesheet" href="/village.css">' };
 const decisions = { hide: 'Hide review', restore: 'Restore review', dismiss: 'Keep published' };
 
 async function reviewModerator(env, email, villageId) {
-  return !!email && (await canModerateVillage(env, email, villageId) || await isSiteOwner(env, email));
+  return !!email && (await isVillageOwner(env, email, villageId) || await isSiteOwner(env, email));
 }
 
 function actionForm(listing, row, action, label, queue = false) {
@@ -22,12 +22,14 @@ function actionForm(listing, row, action, label, queue = false) {
     <button name="action" value="${action}">${label}</button></form>`;
 }
 
-function editor(listing, row) {
+function editor(listing, row, email) {
   return `<form class="review-editor" method="post" action="/listings/${listing}/reviews">
     <h3>${row.id ? 'Edit your review' : 'Write a review'}</h3>
-    <p>Your name below, rating and review will be public. You can use a nickname. Leave out contact details.</p>
+    <p>Your review will appear publicly as <strong>${esc(row.account_name || email)}</strong>.
+      <a href="/manage?account=1#my-account">${row.account_name ? 'Change' : 'Set'} display name in My account</a></p>
+    ${row.account_name ? '' : `<label class="email-consent"><input type="checkbox" name="publish_email" value="yes" required>
+      I agree to show my email address publicly with this review.</label>`}
     ${row.id ? `<input type="hidden" name="id" value="${row.id}"><input type="hidden" name="revision" value="${row.revision}">` : ''}
-    <label>Public display name<input name="name" required maxlength="40" value="${esc(row.display_name || '')}"></label>
     <fieldset><legend>Your rating</legend>
       ${['Poor', 'Fair', 'Good', 'Very good', 'Excellent'].map((word, i) => `<label>
         <input required type="radio" name="rating" value="${i+1}"${row.rating === i+1 ? ' checked' : ''}>
@@ -52,21 +54,23 @@ export async function listingReviews(env, village, id, email, url) {
   const [rows, viewer] = await Promise.all([
     reviewPage(env, id, offset), reviewViewer(env, email, village.id, id),
   ]);
-  const moderator = viewer?.moderator;
+  const moderator = viewer?.moderator && !viewer.owns;
   const { total, average } = rows[0];
   const link = n => `/listings/${id}?reviews=${n}#reviews`;
   const form = viewer?.hidden ? '<p>Your review has been hidden by a moderator.</p>' :
-    viewer?.joined ? editor(id, viewer) : viewer
+    viewer?.joined ? editor(id, viewer, email) : viewer
       ? `<p><a href="/#residency">Join ${esc(village.name)}</a> to write a review.</p>`
-      : '<p><a href="/manage">Sign in</a> and join this village to review this page. Sign in to report a review.</p>';
+      : '<p><a href="/manage">Sign in</a> and join this village to review this page.</p>';
   const list = rows.filter(r => r.id).map(r => {
-    const report = viewer && r.id !== viewer.id ? actionForm(id, r, 'report', 'Report review') : '';
+    const report = viewer?.owns && r.id !== viewer.id ? actionForm(id, r, 'report', 'Flag for moderation') : '';
     return card(r, report + (moderator ? actionForm(id, r, 'hide', decisions.hide) : ''));
   }).join('');
   return {
     summary: ratingLink(average, total),
+    ownsPage: Boolean(viewer?.owns),
     section: `<section class="card" id="reviews"><h2>Resident reviews (${total})</h2>
-      ${url.searchParams.get('reported') === '1' ? '<p role="status">Review reported to village moderators.</p>' : ''}
+      ${viewer?.owns && url.searchParams.get('reported') === '1' ? '<p role="status">Review sent to the village and site owners. It stays public until they decide.</p>' : ''}
+      ${viewer?.owns ? '<p>As a page owner, you can flag a review for a village or site owner to assess. Flagging does not change the score.</p>' : ''}
       ${moderator ? '<a href="/reviews">Moderate reviews</a>' : ''}
       ${list}
       ${page > 1 ? `<a href="${link(page-1)}">Newer reviews</a> · <a href="${link(1)}">Latest reviews</a>` : ''}
@@ -82,7 +86,7 @@ const forbidden = () => htmlPage('Reviews', '<h1>Access unavailable</h1><p>You d
 export async function moderationPage(env, village, email, url) {
   if (!await reviewModerator(env, email, village.id)) return forbidden();
   const hidden = url.searchParams.get('hidden') === '1';
-  const rows = await reviewQueue(env, village.id, Number(hidden), positive(url.searchParams.get('after')));
+  const rows = await reviewQueue(env, village.id, Number(hidden), positive(url.searchParams.get('after')), email);
   return htmlPage('Moderate reviews', `<h1>${esc(village.name)} · Moderate reviews</h1>
     <nav class="manage-nav"><a href="/reviews">Reported</a><a href="/reviews?hidden=1">Hidden</a></nav>
     <h2>${hidden ? 'Hidden' : 'Reported'} reviews</h2>
@@ -106,24 +110,29 @@ export async function reviewAction(request, env, village, listingId, email) {
   if (action === 'save') {
     const viewer = await reviewViewer(env, email, village.id, listingId);
     if (!viewer?.joined || viewer.hidden || (id && viewer.id !== id)) return forbidden();
-    const name = String(fields.get('name') || '').trim();
+    const name = viewer.account_name;
     const body = String(fields.get('body') || '').trim();
     const rating = positive(fields.get('rating'));
-    if (!name || name.length > 40 || !body || body.length > 600 || !rating || rating > 5 || /[@\x00]/.test(name+body)) {
-      return htmlPage('Check your review', `<h1>Check your review</h1><p role="alert">Enter a public name, choose 1 to 5 stars and write a short review. Leave out email addresses and @ signs.</p>
-        ${editor(listingId, { id, revision, display_name: name, body, rating })}`, { ...styles, status: 400 });
+    const needsConsent = !name && fields.get('publish_email') !== 'yes';
+    if (needsConsent || !body || body.length > 600 || !rating || rating > 5 || /[@\x00]/.test(body)) {
+      const error = needsConsent ? 'Set a display name or confirm that your email can be shown publicly.' :
+        'Choose 1 to 5 stars and write a short review. Leave out email addresses and @ signs.';
+      return htmlPage('Check your review', `<h1>Check your review</h1><p role="alert">${error}</p>
+        ${editor(listingId, { id, revision, account_name: name, body, rating }, email)}`, { ...styles, status: 400 });
     }
-    if (id && viewer.revision === revision && viewer.display_name === name && viewer.body === body && viewer.rating === rating) {
+    const sameByline = name ? !viewer.use_email && viewer.display_name === name : viewer.use_email;
+    if (id && viewer.revision === revision && sameByline && viewer.body === body && viewer.rating === rating) {
       return redirect(destination);
     }
     result = await writeReview(env, village.id, listingId, email, { id, revision, name, body, rating });
   } else if (action === 'remove') {
     result = await removeReview(env, village.id, listingId, email, id, revision);
   } else if (action === 'report') {
+    if (!await isListingOwner(env, email, listingId)) return forbidden();
     result = await reportReview(env, village.id, listingId, email, id, revision);
     destination = path + '?reported=1#reviews';
   } else if (Object.hasOwn(decisions, action)) {
-    if (!await reviewModerator(env, email, village.id)) return forbidden();
+    if (!await reviewModerator(env, email, village.id) || await isListingOwner(env, email, listingId)) return forbidden();
     const audit = governanceEvent(env, email, GOVERNANCE_ACTIONS.reviewModerated,
       { villageSlug: village.slug, targetType: 'review', targetId: id, detail: action });
     result = await moderateReview(env, village, listingId, id, revision, action, audit);
