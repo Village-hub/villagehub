@@ -14,6 +14,12 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ## v0.15.0 — Resident reviews and contributions
 
+### Easier everyday tasks
+
+- [ ] Check larger text, 44px controls, keyboard focus and visible search labels on a phone and at 200% zoom. Try the links back to the directory and calendar.
+- [ ] Test sign-in from a review, saved item and event. Check the wrong-address and expired-link paths and confirm that joining returns to the review without granting management access.
+- [ ] Check that listing and village request errors link back to the problem and preserve the information entered. Repeat without JavaScript.
+
 ### Village directory
 
 - [ ] Verify directory star ratings against published reviews, including hidden and removed ratings. Check paging beyond 24 results, listing contact and save actions, and the village news feed with long posts, sharing and event venues.

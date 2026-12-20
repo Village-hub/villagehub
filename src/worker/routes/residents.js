@@ -18,6 +18,8 @@ export async function residentAction(env, email, parts, fields) {
   if (parts.length === 2 && ['join', 'leave', 'home'].includes(action) && isVillageSlug(target)) {
     const result = await changeResidence(env, email, target, action);
     if (action === 'home' && !result.meta.changes) return fail();
+    const review = fields.get('review');
+    if (action === 'join' && /^[1-9]\d{0,14}$/.test(review)) return redirect('/listings/' + review + '#reviews');
     return redirect(dashboard ? manage : '/#residency');
   }
   if (parts.length !== 3 || !['save', 'remove'].includes(action) ||
@@ -31,14 +33,14 @@ export function joinControl(village, email, { joined, total, moderator }) {
   return `<div class="residency" id="residency">
     <span>${total} resident${total === 1 ? '' : 's'} joined</span>
     ${moderator ? '<a href="/reviews">Moderate reviews</a>' : ''}
-    ${!email ? '<a href="/manage?home=1">Sign in to join</a>' :
+    ${!email ? '<a href="/manage?task=join">Sign in to join</a>' :
       joined ? `<strong>Joined</strong><a href="${manage}">Manage my villages</a>` :
         form('join/' + encodeURIComponent(village.slug), 'Join village')}
   </div>`;
 }
 
 export async function saveControl(env, email, type, id) {
-  if (!email) return '';
+  if (!email) return `<a id="bookmark" href="/manage?task=${type}-${id}">Sign in to save${type === 'event' ? ' this event' : ''}</a>`;
   const saved = await isSaved(env, email, type, id);
   const label = type === 'event' ? (saved ? 'Remove saved event' : 'Save event') :
     (saved ? 'Remove from favourites' : 'Add to favourites');

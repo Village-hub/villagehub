@@ -314,6 +314,7 @@ async function renderListingPage(env, village, id, email, url) {
   const { ownsPage } = reviews;
   return htmlPage(`${listing.title} · ${village.name}`, `
     ${pageTrail([[village.hubHome, 'Village Hub'], ['/', village.name], ['/#directory', 'Directory']], listing.title)}
+    <a class="back-link" href="/#directory">← Back to ${escapeHtml(village.name)} directory</a>
     ${ownsPage ? `<nav class="manage-nav" aria-label="Page owner">
       <a class="page-action" href="/manage?listings=${encodeURIComponent(village.slug)}&amp;edit=${id}">Manage page</a>
       <a href="#reviews">Moderate reviews</a>
@@ -327,7 +328,7 @@ async function renderListingPage(env, village, id, email, url) {
         ${profile.overview ? `<div class="place-meta">${profile.overview}</div>` : ''}
         <div class="place-actions">
           ${profile.actions}
-          ${await saveControl(env, email, 'listing', id) || '<a href="/manage">Sign in to save</a>'}
+          ${await saveControl(env, email, 'listing', id)}
         </div>
         ${shareLink('/listings/' + id, 'Listing')}
       </div>

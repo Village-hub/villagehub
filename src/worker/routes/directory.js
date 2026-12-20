@@ -129,8 +129,8 @@ export async function handleDirectory(request, env) {
         ${personal ? '' : `<p class="badge">Open source · AGPL-3.0 · Free for communities</p>
         <h1>Every village deserves a hub</h1>
         <p class="lede">Village Hub is a free, community-owned home page for your village — linking the groups, clubs, pubs and people that make it tick.</p>`}
+        <label class="search-label" for="q">Find your village</label>
         <form class="search" action="/#villages" method="get" role="search">
-          <label class="sr-only" for="q">Find your village</label>
           <input id="q" name="q" type="search" value="${escapeHtml(q)}" placeholder="Find your village…" autocomplete="off">
           <button class="btn btn-green" type="submit">Search</button>
         </form>
