@@ -31,11 +31,32 @@ import { EMAIL_RE } from '../lib/validate.js';
 
 const COOLDOWN_SECONDS = 60; // app-level rate limiting — EXIT_PLAN.md rule 2 (portable, no CF rules)
 
-// Carry only a home flag or listing ID through the sign-in interstitial. Never follow arbitrary return URLs.
+// Carry only known tasks through email and confirmation, never a supplied URL.
 export function loginQuery(url, separator = '?') {
   const id = url.searchParams.get('claim');
-  return /^[1-9][0-9]{0,15}$/.test(id) ? separator + 'claim=' + id :
-    url.searchParams.get('home') === '1' ? separator + 'home=1' : '';
+  if (/^[1-9][0-9]{0,15}$/.test(id)) return separator + 'claim=' + id;
+  const task = url.searchParams.get('task');
+  if (/^(?:join|post|events|(?:listing|review|event)-[1-9]\d{0,14})$/.test(task)) return separator + 'task=' + task;
+  for (const key of ['home', 'account', 'saved', 'residents', 'contributions']) {
+    if (url.searchParams.get(key) === '1') return separator + key + '=1';
+  }
+  return '';
+}
+
+export function loginDestination(url) {
+  const query = loginQuery(url);
+  if (query === '?home=1') return '/';
+  if (!query.startsWith('?task=')) return '/manage' + query;
+  const [task, id] = query.slice(6).split('-');
+  switch (task) {
+    case 'join': return '/#residency';
+    case 'post': return '/post';
+    case 'events': return '/events/manage';
+    case 'review': return '/listings/' + id + '#reviews';
+    case 'listing': return '/listings/' + id + '#bookmark';
+    case 'event': return '/events/' + id + '#bookmark';
+    default: return '/manage';
+  }
 }
 
 export async function handleRequestLink(request, env) {
@@ -113,7 +134,13 @@ export async function handleRequestLink(request, env) {
     return errorResponse(request, 502, "We couldn't send your sign-in email right now — please try again in a moment.");
   }
   if (contentType.includes('application/json')) return Response.json({ ok: true });
-  return new Response(null, { status: 302, headers: { Location: '/manage?sent=1' + loginQuery(new URL(request.url), '&') } });
+  const url = new URL(request.url);
+  const hint = email[0] + '…' + email.slice(email.lastIndexOf('@'));
+  return new Response(null, { status: 302, headers: {
+    Location: '/manage?sent=1' + loginQuery(url, '&'),
+    'Set-Cookie': `vh_inbox=${encodeURIComponent(hint)}; Path=/manage; Max-Age=120; HttpOnly; SameSite=Lax${url.protocol === 'https:' ? '; Secure' : ''}`,
+    'Cache-Control': 'no-store',
+  } });
 }
 
 export async function handleVerify(request, env) {
@@ -157,7 +184,7 @@ export async function handleVerify(request, env) {
   const domain = cookieDomainFor(url.hostname, env);
   return new Response(null, {
     status: 302,
-    headers: { Location: loginQuery(url) === '?home=1' ? '/' : '/manage' + loginQuery(url), 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure, domain }) },
+    headers: { Location: loginDestination(url), 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure, domain }) },
   });
 }
 
@@ -182,9 +209,9 @@ function renderConfirmInterstitial(url, email) {
         <input type="hidden" name="token" value="${escapeHtml(url.searchParams.get('token') || '')}">
         <button type="submit">Sign in as ${escapeHtml(email)}</button>
       </form>
-      <p class="muted">This is the one click that activates your magic link — email scanners and link prefetchers can't use it up for you.</p>
+      <p>Only continue if this is your email address. On a shared computer, sign out when you finish.</p>
     </div>
-    <p><a href="/manage">← Back to sign in</a></p>`;
+    <p><a href="/manage${loginQuery(url)}">Use a different email address</a></p>`;
   return new Response(layout({ title: 'Confirm sign-in', body }), {
     status: 200,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
@@ -202,7 +229,7 @@ function renderDisplayLinkPage(link, email) {
       <p class="muted">Or copy this URL: <code>${escapeHtml(link)}</code></p>
       <p class="muted">It works once and expires after ${MAGIC_LINK_TTL_MINUTES} minutes.</p>
     </div>
-    <p><a href="/manage">← Back to sign in</a></p>`;
+    <p><a href="/manage${loginQuery(new URL(link))}">← Back to sign in</a></p>`;
   return new Response(layout({ title: 'UAT sign-in link', body }), {
     status: 200,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
@@ -217,7 +244,7 @@ function errorResponse(request, status, message) {
   return new Response(
     layout({
       title: 'Sign-in problem',
-      body: `<h1>Couldn't sign you in</h1><div class="banner err">${escapeHtml(message)}</div><p><a href="/manage">Back to sign in</a></p>`,
+      body: `<h1>Couldn't sign you in</h1><div class="banner err" role="alert">${escapeHtml(message)}</div><p><a href="/manage${loginQuery(new URL(request.url))}">Request a new sign-in link</a></p>`,
     }),
     // PR-2: session-dependent HTML must never be cached (PREPROD_PLAN).
     { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } },

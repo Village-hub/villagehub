@@ -90,7 +90,11 @@ for (const bad of [{ start_0: '', end_0: '', mode_2: '' }, { end_0: '08:30' }, {
   assert.ok((await retry.text()).includes('value="Hill &amp; Dale"'));
 }
 for (const bad of [{ kind: 'x' }, { category_id: '-1' }, { contact_email: 'invalid' }]) {
-  await action('create', admin, { ...details, ...bad }, false);
+  const retry = await post(prefix + 'create', admin, { ...details, ...bad });
+  assert.equal(retry.status, 200);
+  const html = await retry.text();
+  assert.match(html, /role="alert"[\s\S]*href="#(kind|category|contact)"/);
+  assert.ok(html.includes('value="Hill &amp; Dale"'));
 }
 const preview = await (await post(prefix + 'create', admin, { ...details, preview: 'yes' })).text();
 const summary = preview.split('Public preview')[1].split('</article>')[0];

@@ -14,7 +14,7 @@
  */
 import { getFirst, run } from '../lib/db.js';
 import { getSessionEmail } from '../lib/auth.js';
-import { layout, escapeHtml } from '../lib/html.js';
+import { layout, escapeHtml, formProblem } from '../lib/html.js';
 import { EMAIL_RE, isVillageSlug } from '../lib/validate.js';
 
 
@@ -91,33 +91,40 @@ export async function handleVillageRequestPage(request, env) {
   const sent = url.searchParams.has('sent');
   const err = url.searchParams.get('err');
 
+  return villageRequestForm(email, sent, err);
+}
+
+function villageRequestForm(email, sent, err, form) {
+  const value = (name, max) => escapeHtml(String(form?.get(name) || '').slice(0, max));
   const textInput = 'width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;background:#fff';
   const emailField = email
     ? `<label for="email">Your email</label>
        <input id="email" name="email" type="email" value="${escapeHtml(email)}" readonly autocomplete="email">
        <p class="muted">Using your signed-in address — a Site Owner will contact you there.</p>`
     : `<label for="email">Your email *</label>
-       <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.org">`;
+       <input id="email" name="email" type="email" required autocomplete="email" value="${value('email',254)}" placeholder="you@example.org">`;
 
   const body = `
     <h1>Request a village</h1>
     ${sent ? '<div class="banner ok">Thanks — your request is in the queue. A Site Owner reviews new villages and will contact you at the email above.</div>' : ''}
-    ${err ? `<div class="banner err">${escapeHtml(err)}</div>` : ''}
+    ${err ? formProblem(err, err.includes('email') ? 'email' : 'slug') : ''}
     <div class="card">
       <form method="post" action="/api/village-requests">
+        <input type="hidden" name="retry" value="inline">
         <label for="name">Village name *</label>
-        <input id="name" name="name" type="text" required maxlength="200" autocomplete="off" placeholder="e.g. Smoky Vale" style="${textInput}">
-        <label for="slug">Suggested subdomain</label>
-        <input id="slug" name="slug" type="text" maxlength="63" autocomplete="off" placeholder="leave blank to use the village name (e.g. smoky-vale)" style="${textInput}">
+        <input id="name" name="name" type="text" required maxlength="200" autocomplete="off" value="${value('name',200)}" placeholder="e.g. Smoky Vale" style="${textInput}">
+        <label for="slug">Village web address (optional)</label>
+        <p id="slug-help">Leave this blank to use your village name. For example, Smoky Vale becomes <strong>smoky-vale.villagehub.uk</strong>.</p>
+        <input id="slug" name="slug" type="text" maxlength="63" autocomplete="off" value="${value('slug',63)}" aria-describedby="slug-help" placeholder="smoky-vale" style="${textInput}">
         ${emailField}
         <label for="note">Anything else we should know?</label>
-        <textarea id="note" name="note" rows="3" maxlength="1000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit"></textarea>
+        <textarea id="note" name="note" rows="3" maxlength="1000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit">${value('note',1000)}</textarea>
         <button type="submit">Request this village</button>
       </form>
       <p class="muted">New villages are approved by a Site Owner before their subdomain goes live. No account needed to ask — but signing in makes follow-up easier.</p>
     </div>
     <p><a href="/">← Village Hub home</a>${email ? ' · <a href="/manage">Manage</a>' : ''}</p>`;
-  return new Response(layout({ title: 'Request a village', body }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  return new Response(layout({ title: 'Request a village', body }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
 /** POST /api/village-requests — create the request row, then redirect back (POST-redirect-GET). */
@@ -139,6 +146,7 @@ export async function handleVillageRequestCreate(request, env) {
     note: String(form.get('note') || ''),
   });
 
+  if (!result.ok && form.get('retry') === 'inline') return villageRequestForm(sessionEmail, false, result.error, form);
   if (!result.ok) return redirect(`/request-village?err=${encodeURIComponent(result.error)}`);
   return redirect('/request-village?sent=1');
 }

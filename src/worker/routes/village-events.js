@@ -128,7 +128,7 @@ export async function handleEventsRoute(request, env, village, url) {
     <button>Filter calendar</button></form>` : '';
   if (window) {
     const items = await calendarEvents(env, village.id, selected, ...window);
-    return htmlPage(periods[range], `<h1>${escapeHtml(village.name)} events</h1>${filters}${choose}
+    return htmlPage(periods[range], `<a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>${filters}${choose}
       <h2 id="calendar-results">${periods[range]}</h2>
       ${agenda(items)}
       <a href="/">Village home</a>`);
@@ -172,7 +172,7 @@ export async function handleEventsRoute(request, env, village, url) {
     </table>`;
 
   const body = `
-    <h1>${escapeHtml(village.name)} events</h1>
+    <a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>
     <p class="muted">All times shown in UK local time. <a href="/events.ics">Subscribe to the calendar (.ics)</a> — works with Outlook, Apple Calendar and Google Calendar.</p>
     ${filters}${choose}
     <nav id="calendar-results" class="month-nav" aria-label="Choose month">
@@ -203,6 +203,7 @@ export async function handleEventDetailRoute(request, env, village, url, path) {
     Number(url.searchParams.get('listing_id')), url.searchParams.get('range'));
 
   const body = `
+    <a class="back-link" href="/events${back}#calendar-results">← Back to calendar</a>
     <h1>${escapeHtml(event.title)}</h1>
     ${await saveControl(env, email, 'event', +id)}
     <p class="muted">${eventTimes(event)}${event.location ? ` · ${escapeHtml(event.location)}` : ''}${hostedBy(event)}</p>
@@ -210,7 +211,7 @@ export async function handleEventDetailRoute(request, env, village, url, path) {
     <p>${shareLink('/events/' + event.id, 'Event')}</p>
     <p><a href="/events/${event.id}/ics.ics" download>Add to my calendar (.ics)</a></p>
     ${canManageEvents ? `<p><a href="/events/manage/${event.id}">Edit this event</a></p>` : ''}
-    <p><a href="/events${back}#calendar-results">← Back to calendar</a></p>`;
+    <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
 
   return htmlPage(event.title, body);
 }
@@ -272,6 +273,7 @@ export async function handleEventsManage(request, env, village, url) {
     return htmlPage('Sign in required', `
       <h1>Managing ${escapeHtml(village.name)} events</h1>
       <div class="banner err">Only Village Owners and listing owners can manage events. Sign in with an account that has one of those roles for this village.</div>
+      <p><a href="/manage?task=events">Sign in to manage events</a></p>
       <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`);
   }
 
@@ -387,7 +389,7 @@ async function renderEventsManageList(env, village, access, selected, msg, err) 
     </table>` : '<p class="muted">No events yet — create the first one below.</p>';
 
   const body = `
-    <h1>${escapeHtml(village.name)} events</h1>
+    <a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>
     ${banner}${errBanner}
     <section class="card">
       <h2 style="margin-top:0">Calendar entries (${events.length})</h2>

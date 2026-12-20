@@ -14,7 +14,7 @@ import { isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { villageContentForm } from '../lib/village-content.js';
 import { invitation } from '../lib/invitations.js';
 import { layout, escapeHtml } from '../lib/html.js';
-import { loginQuery } from './auth.js';
+import { loginQuery, loginDestination } from './auth.js';
 import { registry } from './registry.js';
 import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
@@ -32,7 +32,7 @@ export async function handleManage(request, env) {
   } catch (err) {
     console.error('session_verification_failed:manage');
   }
-  if (!email) return renderLogin(url, env);
+  if (!email) return renderLogin(url, env, cookies.vh_inbox);
   if (url.searchParams.get('contributions') === '1' || url.searchParams.get('github_callback') === '1') {
     return contributions(request, env, email, url, cookies[SESSION_COOKIE], htmlPage);
   }
@@ -212,9 +212,12 @@ function htmlPage(title, body) {
   return new Response(layout({ title, body }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
-function renderLogin(url, env = {}) {
+function renderLogin(url, env = {}, inbox = '') {
   const query = loginQuery(url);
   const claiming = query.startsWith('?claim=');
+  const destination = loginDestination(url);
+  const back = destination.startsWith('/listings/') ? 'Back to listing' :
+    destination.startsWith('/events/') && destination !== '/events/manage' ? 'Back to event' : '';
   const sent = url.searchParams.has('sent');
   const error = url.searchParams.get('error');
   // UAT display mode (DISPLAY_MAGIC_LINKS): no verifiable email sender exists on workers.dev yet —
@@ -222,18 +225,22 @@ function renderLogin(url, env = {}) {
   const displayMode = Boolean(env.DISPLAY_MAGIC_LINKS);
   const body = `
     <h1>Sign in</h1>
-    ${sent ? `<div class="banner ok">Check your inbox — we've emailed you a sign-in link. It works once and expires after ${MAGIC_LINK_TTL_MINUTES} minutes.</div>` : ''}
+    ${sent ? `<div class="banner ok" role="status"><strong>Check your inbox${inbox ? ' for ' + escapeHtml(inbox) : ''}</strong>
+      <p>Open the link in our email and confirm your address. The link works once and expires after ${MAGIC_LINK_TTL_MINUTES} minutes.</p>
+      <p>Nothing there? Check your junk folder. After one minute you can request another link below.</p>
+      <a href="#email">Use a different email address</a></div>` : ''}
     ${error ? `<div class="banner err">${escapeHtml(error)}</div>` : ''}
     <div class="card">
       ${claiming ? '<p>Sign in with your organisation email to continue your claim.</p>' : ''}
+      <p>${displayMode ? 'This test site shows your sign-in link on the next page.' : 'We’ll email you a link to sign in.'} You don’t need a password.</p>
       <form method="post" action="/api/auth/request-link${query}">
         <label for="email">Your email</label>
         <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.org">
         <button type="submit">${displayMode ? 'Show me my sign-in link' : 'Email me a sign-in link'}</button>
       </form>
-      ${displayMode ? '<p class="muted">UAT build: email sending is off — your single-use sign-in link is shown on the page after you submit.</p>' : ''}
-      <p class="muted">No passwords, nothing to remember — magic links only. See our <a href="/privacy">privacy notice</a>.</p>
-    </div>`;
+      <p class="muted">On a shared computer, sign out when you finish. <a href="/privacy">Privacy notice</a></p>
+    </div>
+    <a class="back-link" href="${back ? destination : '/'}">← ${back || 'Back to home'}</a>`;
   return htmlPage('Sign in', body);
 }
 

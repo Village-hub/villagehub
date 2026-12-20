@@ -314,4 +314,31 @@ assert.match(openPages, /Test page 124/);
 assert.doesNotMatch(openPages, /Test page 123/);
 assert.match(await visit('/?open=1&q=needle'), /Test page 124/);
 assert.doesNotMatch(await visit('/?open=1'), /Needle/);
+
+for (const [task, destination] of [
+  ['listing-2', '/listings/2#bookmark'], ['event-1', '/events/1#bookmark'],
+  ['review-2', '/listings/2#reviews'], ['join', '/#residency'], ['post', '/post'],
+  ['events', '/events/manage'], ['//other.example', '/manage'], ['listing-2/../admin', '/manage'],
+]) {
+  const query = '?task=' + encodeURIComponent(task);
+  const valid = destination !== '/manage';
+  const link = await fetchPreview('/hill/api/auth/request-link' + query, {
+    method: 'POST', headers: { 'content-type': 'application/json', origin: preview },
+    body: JSON.stringify({email: 'task' + destination.length + task.replace(/[^a-z0-9]/g, '') + '@example.org'}),
+  });
+  const verify = new URL((await link.json()).magicLink);
+  assert.equal(verify.searchParams.get('task'), valid ? task : null);
+  const confirm = await (await fetchPreview(verify.pathname + verify.search)).text();
+  assert.ok(confirm.includes('action="/hill/api/auth/verify' + (valid ? query : '') + '"'));
+  const result = await fetchPreview(verify.pathname + query, {
+    method: 'POST', headers: { origin: preview }, body: new URLSearchParams({ token: verify.searchParams.get('token') }),
+  });
+  assert.equal(result.headers.get('location'), '/hill' + destination);
+  const expired = await fetchPreview(verify.pathname + verify.search);
+  assert.equal(expired.status, 400);
+  assert.ok((await expired.text()).includes('href="/hill/manage' + (valid ? query : '') + '"'));
+}
+const fixWebsite = await visit('/submit', { title:'Community & friends', kind:'group', url:'ftp://example.org' });
+assert.match(fixWebsite, /href="#url"/);
+assert.match(fixWebsite, /value="Community &amp; friends"/);
 console.log('Listing feeds, categories, permissions, profile and recurrence checks passed.');
