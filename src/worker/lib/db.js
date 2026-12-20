@@ -177,17 +177,21 @@ export function saveVillageSettings(env, id, level, facebook, instagram) {
     instagram_url = COALESCE(?, instagram_url) WHERE id = ?`, [level, facebook, instagram, id]);
 }
 
-function directoryListingsQuery(villageId, onlyOpen) {
-  // The directory only needs the full schedule when filtering by current opening hours.
-  return { sql: `SELECT l.id, l.title, l.description, l.kind, l.featured, l.pinned, l.pin_order,
-      ${onlyOpen ? 'l.profile_json,' : ''} l.owner_user_id, c.name AS category_name,
+function directoryListingsQuery(villageId, { weekday, search }) {
+  // Only keyword searches need text beyond the 110-character card preview.
+  // Keep pins and categories available even when a place is closed.
+  const schedule = weekday == null ? '' : `CASE WHEN l.kind='business' THEN
+    json_extract(l.profile_json, '$.availability', ?, '$.exceptions') END AS day_schedule,`;
+  return { sql: `SELECT l.id, l.title, ${search ? 'l.description' : 'substr(l.description,1,111)'} AS description,
+      l.kind, l.featured, l.pinned, l.pin_order, ${schedule} l.owner_user_id, c.name AS category_name,
       count(r.id) AS review_count, avg(r.rating) AS average
     FROM listings l
     LEFT JOIN categories c ON c.id = l.category_id AND c.village_id = l.village_id
     LEFT JOIN listing_reviews r ON r.listing_id = l.id AND r.hidden = 0
     WHERE l.village_id = ? AND l.status = 'published' AND l.archived_at IS NULL
     GROUP BY l.id
-    ORDER BY c.sort_order, c.name, l.featured DESC, l.title, l.id`, params: [villageId] };
+    ORDER BY c.sort_order, c.name, l.featured DESC, l.title, l.id`,
+    params: schedule ? [`$.hours."${weekday}"`, villageId] : [villageId] };
 }
 
 // Public surfaces share the same projection. Private attribution stays in moderation queries.
@@ -634,10 +638,10 @@ const eventQuery = 'SELECT e.*' + eventSource;
 const eventSummary = 'SELECT e.id, e.title, e.starts_at, e.location' + eventSource;
 
 // One read transaction for the home page. No cached visibility or membership decisions.
-export async function villageHomeData(env, villageId, email, onlyOpen, calendar, feed) {
+export async function villageHomeData(env, villageId, email, directory, calendar, feed) {
   const { from, until, current, month } = calendar;
   const queries = [
-    directoryListingsQuery(villageId, onlyOpen),
+    directoryListingsQuery(villageId, directory),
     { sql: eventSummary + ' AND e.starts_at >= ? AND e.starts_at < ? ORDER BY e.starts_at',
       params: [villageId, from, until] },
     { sql: 'SELECT slug, title FROM group_pages WHERE village_id = ? ORDER BY sort_order ASC, title ASC',

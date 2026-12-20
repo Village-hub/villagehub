@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
-import { openBusinessAt, publicProfile, parseProfile, profileFields, listingSummary } from '../src/worker/lib/profile.js';
+import { openBusinessAt as openSchedule, scheduleClock, publicProfile, parseProfile, profileFields, listingSummary } from '../src/worker/lib/profile.js';
 import { parseVillageContent, villageNotice } from '../src/worker/lib/village-content.js';
 
+function openBusinessAt(now) {
+  const clock = scheduleClock(now);
+  return listing => {
+    const p = JSON.parse(listing.profile_json);
+    return openSchedule(clock, listing.kind === 'business'
+      ? JSON.stringify([p.availability, p.hours?.[clock.weekday], p.exceptions]) : null);
+  };
+}
 const monday = Date.parse('2026-06-01T12:00:00Z');
 const shifts = { kind: 'business', profile_json: JSON.stringify({
   hours: { 0: { start: '09:00', end: '13:00', second: '14:00', finish: '17:00' } },

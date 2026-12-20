@@ -12,7 +12,7 @@
  * modules: village-events.js, village-content.js, and village-shared.js.
  */
 import { parseUtc } from '../lib/dates.js';
-import { openBusinessAt, listingOverview } from '../lib/profile.js';
+import { openBusinessAt, scheduleClock, listingOverview } from '../lib/profile.js';
 import { ratingLink } from '../lib/ratings.js';
 import { listingCover } from './covers.js';
 import { listingReviews, moderationPage, reviewAction } from './reviews.js';
@@ -129,24 +129,25 @@ async function renderVillagePage(village, env, url, email) {
   const now = Date.now();
   const dates = calendarSelection(url.searchParams.get('month'), now);
   const selection = feedSelection(url);
+  const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
+  const clock = onlyOpen ? scheduleClock(now) : null;
+  const directory = { weekday: clock?.weekday, search: Boolean(query) };
   const { listings, events, later, groups, posts, resident } =
-    await villageHomeData(env, village.id, email, onlyOpen, dates, selection);
+    await villageHomeData(env, village.id, email, directory, dates, selection);
   const calendar = villageCalendar(dates, events, later);
   const pins = listings.filter(l => l.pinned).sort((a, b) => a.pin_order - b.pin_order || a.id - b.id);
   const canPost = Boolean(resident.can_post);
   const feed = villageFeed(village, url, canPost, selection, posts);
 
-  const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
   const needle = query.toLowerCase();
   const categories = [...new Set(listings.map(l => l.category_name || 'Other'))];
   const category = categories.find(c => c === url.searchParams.get('category'));
   const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
-  const isOpen = onlyOpen ? openBusinessAt(now) : null;
   const matches = listings.filter(l => {
     const key = l.category_name || 'Other';
     if ((category && category !== key) || (kind && kind !== l.kind)) return false;
     if (needle && ![l.title, l.description, key].some(s => s?.toLowerCase().includes(needle))) return false;
-    return !isOpen || isOpen(l);
+    return !clock || openBusinessAt(clock, l.day_schedule);
   });
   const resultCount = matches.length;
   const size = 24;
