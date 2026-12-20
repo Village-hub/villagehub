@@ -4,6 +4,21 @@
 
 Use one focused PR per task. Link the PR and record test evidence when ticking an item. Use disposable data for reproductions.
 
+## v0.15.0 — Resident reviews and contributions
+
+### Reviews on business, club and community group pages
+
+- [ ] Let signed-in residents of the listing’s village leave a star rating and a short written review. Use a labelled one-to-five-star choice that works with a keyboard and screen reader. Check membership and listing visibility on the server.
+- [ ] Show the average rating and review count near the page title. Show “No reviews yet” until the first review. At the bottom, show the five latest published reviews, newest first, with display name, stars, date and text. Keep email addresses private.
+- [ ] Let residents update or remove their own review. An edit replaces the previous rating in the average. Support reporting and moderation. Exclude removed or hidden reviews from the score, count and feed. Test the sixth review, edits, removals and suspended villages.
+
+### My contributions
+
+- [ ] Give each user a personal breakdown and total. Count reviews written, updates to existing reviews, businesses suggested, clubs or community groups suggested, and contributions to the Village Hub GitHub repository separately. Keep the design open to more contribution types.
+- [ ] Count each saved change once. Repeated submissions, unchanged saves and sync retries should not inflate totals. A review update counts as an update without adding a second review. Show the status of pending suggestions and agree how rejected or removed content affects totals.
+- [ ] Offer voluntary GitHub account linking with verified ownership and an unlink option. Define eligible activity such as merged pull requests, issues and code reviews. Avoid double counting commits within a pull request. Never match accounts by public email. Check API limits and the £0/month target before enabling sync.
+- [ ] Keep contribution history private by default. Agree what users can share and how account deletion affects attribution before publishing any counts.
+
 ## v0.14.0 — Easier business and group management
 
 ### Make it clear where you are and how to get back
