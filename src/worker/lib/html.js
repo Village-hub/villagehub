@@ -70,6 +70,18 @@ header.site a:focus-visible, .skip-link:focus-visible { outline-color: #ffd76b; 
 .listing-contacts div { display:flex; flex-wrap:wrap; gap:.25rem 1rem; align-items:center; }
 .listing-contacts a { display:inline-block; padding:.65rem 0; overflow-wrap:anywhere; font-weight:600; }
 .business-hours select, .group-meetings select { display:block; width:100%; padding:.65rem; font:inherit; background:white; border:1px solid #85917d; border-radius:6px; }
+.feature-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.5rem; }
+.feature-grid label { display:flex; align-items:center; gap:.65rem; margin:0; padding:.6rem; min-height:46px; cursor:pointer; border:1px solid #c9c2b0; border-radius:8px; }
+.feature-grid input[type=checkbox] { flex:none; width:1.25rem; height:1.25rem; margin:0; accent-color:var(--green); }
+.feature-grid label:has(:checked) { background:#eef6e8; border-color:var(--green); }
+.feature-grid label:focus-within { outline:2px solid var(--green); outline-offset:2px; }
+.feature-editor legend { padding-bottom:.5rem; }
+.listing-features { margin:1rem 0; padding:1rem; background:#f3f6ee; border-radius:8px; }
+.listing-features h3 { margin:0 0 .6rem; font-size:1.1rem; }
+.listing-features ul { margin:0; padding:0; list-style:none; }
+.listing-features span { color:var(--green); font-weight:bold; margin-right:.35rem; }
+form:has([name=kind] option[value=group]:checked) .features-business,
+form:has([name=kind] option[value=business]:checked) .features-group,
 form:has([name=kind] option[value=group]:checked) .business-hours,
 form:has([name=kind] option[value=business]:checked) .group-meetings,
 form:has([name=kind] option[value=group]:checked):has([name=group_schedule] option[value=events]:checked) .weekly-times,

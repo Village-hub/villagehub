@@ -70,6 +70,25 @@ async function visit(path, fields, status = 200, signedIn = Boolean(fields)) {
 assert.doesNotMatch(await visit('/listings/1'), /Post an update/);
 assert.match(await visit('/listings/1', null, 200, true), /Post an update/);
 assert.doesNotMatch(await visit('/listings/2', null, 200, true), /Post an update/);
+assert.match(await visit('/submit'), /name="feature_wheelchair"/);
+assert.doesNotMatch(await visit('/listings/1'), /<h3>Features/);
+const featureEdit = '/api/manage/villages/hill/listings/1/edit';
+const clubDetails = { kind: 'group', title: 'Chess', group_schedule: 'events' };
+const selectedFeatures = { feature_wifi: 'yes', feature_beginners: 'yes', feature_volunteers: 'yes',
+  feature_delivery: 'yes', feature_unknown: 'yes' };
+db.exec("UPDATE villages SET moderation_level='auto' WHERE id=1");
+await visit(featureEdit, { ...clubDetails, ...selectedFeatures }, 302);
+const publicClub = await visit('/listings/1');
+assert.match(publicClub, /Wi-Fi[\s\S]*Beginners welcome[\s\S]*Volunteers welcome/);
+assert.doesNotMatch(publicClub, /Delivery|Outdoor seating/);
+assert.match(await visit('/manage?listings=hill&edit=1', null, 200, true), /name="feature_wifi" value="yes" checked/);
+await visit(featureEdit, clubDetails, 302);
+assert.doesNotMatch(await visit('/listings/1'), /<h3>Features/);
+db.exec("UPDATE villages SET moderation_level='approve_all' WHERE id=1");
+const cafe = parseProfile(new URLSearchParams({ ...selectedFeatures, kind: 'business', availability: 'flexible' }));
+assert.deepEqual(JSON.parse(cafe.json).features, ['wifi', 'delivery']);
+assert.match(publicProfile({ kind: 'business', profile_json: cafe.json }), /Wi-Fi.*Delivery/);
+assert.doesNotMatch(publicProfile({ kind: 'group', profile_json: cafe.json }), /Delivery/);
 const editor = await visit('/events/manage?listing_id=1', null, 200, true);
 assert.match(await visit('/manage?listings=hill&edit=1', null, 200, true), /events\/manage\?listing_id=1#add-event">Add a meeting/);
 assert.match(editor, /value="1" selected>Chess/);
