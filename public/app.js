@@ -7,6 +7,27 @@ document.addEventListener('submit', (event) => {
   if (message && !window.confirm(message)) event.preventDefault();
 });
 
+// Read the live fields so a copied day can immediately be copied again.
+for (const button of document.querySelectorAll('button[data-copy-hours]')) {
+  const day = Number(button.dataset.copyHours);
+  const fields = button.form.elements;
+  const row = button.closest('fieldset');
+  const status = button.nextElementSibling;
+  row.addEventListener('input', () => { status.textContent = ''; });
+  button.addEventListener('click', () => {
+    const keys = ['mode_', 'start_', 'end_', 'second_', 'finish_'];
+    const values = keys.map(key => fields[key + (day - 1)].value);
+    if (!values.some(Boolean)) {
+      status.textContent = 'Enter hours or choose availability for the previous day first.';
+      return;
+    }
+    keys.forEach((key, index) => { fields[key + day].value = values[index]; });
+    row.querySelector('details').open = Boolean(values[3] || values[4]);
+    status.textContent = 'Hours copied. You can still change them.';
+  });
+  button.hidden = false;
+}
+
 // Remember open panels within this tab. Never persist form data or account details.
 const sections = document.querySelectorAll('.manage-sections details[id]');
 for (const section of sections) {
