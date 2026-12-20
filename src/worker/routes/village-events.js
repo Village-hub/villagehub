@@ -1,0 +1,455 @@
+/**
+ * Village calendar, event detail, ICS feeds, and event management routes.
+ */
+import { occurrences, shiftSeries } from '../lib/recurrence.js';
+import { publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent, managedEvents, deleteEvent, seriesDates } from '../lib/db.js';
+import { escapeHtml } from '../lib/html.js';
+import { saveControl } from './residents.js';
+import { discoveryWindow, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
+import { buildEventIcs, buildCalendarIcs } from '../lib/ics.js';
+import {
+  getSessionEmail,
+  publisherAccess,
+  canPublishAs,
+  organiserSelect,
+  shareLink,
+  formatEventWhen,
+  htmlPage,
+  invalidForm,
+  missingPage,
+  redirect,
+} from './village-shared.js';
+
+export async function villageCalendar(env, villageId, requested) {
+  const current = currentUkMonthKey();
+  const month = parseMonthKey(requested) && requested >= '1900-01' && requested <= '9998-12' ? requested : current;
+  const parsed = parseMonthKey(month);
+  const today = ukParts(Date.now());
+  const next = shiftMonthKey(month, 1);
+  const until = ukLocalToUtc(next + '-01T00:00');
+  const events = await calendarEvents(env, villageId, null, ukLocalToUtc(month + '-01T00:00'), until);
+  const later = month === current ? (await upcoming(env, villageId, 10)).filter(e => e.starts_at >= until) : [];
+  const days = new Map();
+  for (const event of events) {
+    const date = ukParts(parseUtc(event.starts_at));
+    if (!date) continue;
+    if (!days.has(date.day)) days.set(date.day, []);
+    days.get(date.day).push(event);
+  }
+  function cell(day) {
+    if (!day) return '<td></td>';
+    const items = days.get(day);
+    const mark = month === current && day === today.day ? ' aria-current="date"' : '';
+    return `<td${mark}>${items
+      ? `<a href="#day-${day}" aria-label="${day} ${monthKeyLabel(month)}, ${items.length} event${items.length === 1 ? '' : 's'}">${day}</a>`
+      : `<span>${day}</span>`}</td>`;
+  }
+  return `<aside class="card diary" id="calendar" aria-label="Events calendar">
+    <h2>Events calendar</h2>
+    <nav aria-label="Calendar month">
+      <a href="?month=${shiftMonthKey(month,-1)}#calendar" aria-label="Previous month">←</a>
+      <strong>${monthKeyLabel(month)}</strong>
+      <a href="?month=${next}#calendar" aria-label="Next month">→</a>
+    </nav>
+    <table><caption class="sr-only">${monthKeyLabel(month)} events</caption>
+      <thead><tr>${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => `<th scope="col">${d}</th>`).join('')}</tr></thead>
+      <tbody>${monthGrid(parsed.year, parsed.month).map(week => `<tr>${week.map(d => cell(d?.day)).join('')}</tr>`).join('')}</tbody>
+    </table>
+    ${month !== current ? '<a href="/#calendar">Back to this month</a>' : ''}
+    ${[...days].map(([day, items]) => `<div id="day-${day}">${items.map(e =>
+      `<p><a href="/events/${e.id}">${escapeHtml(e.title)}</a><br>${formatEventWhen(e.starts_at)}${e.location ? ' · ' + escapeHtml(e.location) : ''}${hostedBy(e)}</p>`).join('')}</div>`).join('') || '<p>No events this month.</p>'}
+    ${later.length ? `<h3>Coming up</h3>${later.map(e => `<p><a href="/events/${e.id}">${escapeHtml(e.title)}</a><br>${formatEventWhen(e.starts_at)}</p>`).join('')}` : ''}
+    <a href="/events?month=${month}">Full calendar →</a>
+  </aside>`;
+}
+
+function hostedBy(event) {
+  return event.organiser ? ` · Hosted by ${escapeHtml(event.organiser)}` : '';
+}
+
+function calendarDescription(event) {
+  return [event.description, event.organiser && 'Hosted by ' + event.organiser].filter(Boolean).join('\n');
+}
+
+export async function handleEventsRoute(request, env, village, url) {
+  const monthKey = url.searchParams.get('month') || currentUkMonthKey();
+  const parsed = parseMonthKey(monthKey);
+  if (!parsed) return redirect('/events'); // bad param → default month
+
+  const email = await getSessionEmail(request, env);
+  const canManageEvents = Boolean(await publisherAccess(env, village.id, email));
+
+  const choices = await eventOrganisers(env, village.id);
+  const selected = Number(url.searchParams.get('listing_id')) || null;
+  if (selected && !choices.some(l => l.id === selected)) return redirect('/events');
+  const filter = selected ? '&amp;listing_id=' + selected : '';
+  const range = url.searchParams.get('range');
+  const window = discoveryWindow(range);
+  const periods = {today: 'Today', tomorrow: 'Tomorrow', weekend: 'This weekend', upcoming: 'Upcoming (30 days)'};
+  const filters = `<nav class="manage-nav" aria-label="Find events">
+    <a href="/events?month=${escapeHtml(monthKey)}${filter}">Month</a>
+    ${Object.entries(periods).map(([key, name]) => `<a href="/events?range=${key}${filter}"${key === range ? ' aria-current="page"' : ''}>${name}</a>`).join('')}
+    </nav>`;
+  const choose = choices.length ? `<form method="get" action="/events">
+    <input type="hidden" name="month" value="${escapeHtml(monthKey)}">
+    ${window ? `<input type="hidden" name="range" value="${range}">` : ''}
+    ${organiserSelect(choices, selected, 'All organisers')}
+    <button>Filter calendar</button></form>` : '';
+  if (window) {
+    const items = await calendarEvents(env, village.id, selected, ...window);
+    return htmlPage(periods[range], `<h1>${escapeHtml(village.name)} events</h1>${filters}${choose}
+      <h2>${periods[range]}</h2>
+      ${items.map(e => `<article class="card"><h3><a href="/events/${e.id}">${escapeHtml(e.title)}</a></h3>
+        <p>${formatEventWhen(e.starts_at)}${hostedBy(e)}</p>${escapeHtml(e.location)}</article>`).join('') || '<p>No events in this period.</p>'}
+      <a href="/">Village home</a>`);
+  }
+  const midnight = month => ukLocalToUtc(month + '-01T00:00');
+  const events = await calendarEvents(env, village.id, selected, midnight(monthKey), midnight(shiftMonthKey(monthKey, 1)));
+
+  // Group by day for the calendar grid.
+  const byDay = new Map();
+  for (const e of events) {
+    const ms = parseUtc(e.starts_at);
+    if (Number.isNaN(ms)) continue;
+    const p = ukParts(ms);
+    if (!p || p.year !== parsed.year || p.month !== parsed.month) continue;
+    const key = `${parsed.year}-${String(parsed.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+    if (!byDay.has(key)) byDay.set(key, []);
+    byDay.get(key).push(e);
+  }
+
+  const weeks = monthGrid(parsed.year, parsed.month);
+  const prevMonth = shiftMonthKey(monthKey, -1);
+  const nextMonth = shiftMonthKey(monthKey, +1);
+  const monthLabel = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(parsed.year, parsed.month - 1, 1)));
+
+  const calendarHtml = `
+    <table style="width:100%;border-collapse:collapse;margin-top:1rem">
+      <caption class="sr-only">${escapeHtml(village.name)} events, ${escapeHtml(monthLabel)}</caption>
+      <thead><tr>${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => `<th scope="col" style="padding:.4rem;text-align:center;font-size:.85rem;color:#6b7261">${d}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${weeks.map(week => `
+        <tr>${week.map(cell => {
+          if (!cell) return '<td style="padding:.4rem;border:1px solid #e3ddcf;background:#faf6ee"></td>';
+          const key = `${parsed.year}-${String(parsed.month).padStart(2, '0')}-${String(cell.day).padStart(2, '0')}`;
+          const dayEvents = byDay.get(key) || [];
+          return `<td style="padding:.4rem;border:1px solid #e3ddcf;vertical-align:top;min-width:80px">
+            <div style="font-weight:600;font-size:.9rem;color:#2d4a22">${cell.day}</div>
+            ${dayEvents.map(e => `<div style="margin-top:.25rem"><a href="/events/${e.id}" style="display:block;background:#eef6e8;border-radius:4px;padding:.15rem .3rem;font-size:.8rem;text-decoration:none;color:#2d4a22">${escapeHtml(e.title)}${hostedBy(e)}</a></div>`).join('')}
+          </td>`;
+        }).join('')}</tr>`).join('\n        ')}
+      </tbody>
+    </table>`;
+
+  const body = `
+    <h1>${escapeHtml(village.name)} events</h1>
+    <p class="muted">All times shown in UK local time. <a href="/events.ics">Subscribe to the calendar (.ics)</a> — works with Outlook, Apple Calendar and Google Calendar.</p>
+    ${filters}${choose}
+    <nav class="month-nav" aria-label="Choose month">
+      <a href="/events?month=${prevMonth}${filter}" class="btn" aria-label="Previous month, ${escapeHtml(monthKeyLabel(prevMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem"><span aria-hidden="true">←</span> ${escapeHtml(monthKeyLabel(prevMonth))}</a>
+      <strong style="font-size:1.1rem">${escapeHtml(monthLabel)}</strong>
+      <a href="/events?month=${nextMonth}${filter}" class="btn" aria-label="Next month, ${escapeHtml(monthKeyLabel(nextMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem">${escapeHtml(monthKeyLabel(nextMonth))} <span aria-hidden="true">→</span></a>
+    </nav>
+    <div class="agenda">
+      ${events.length ? events.map(e => `<article class="card">
+        <strong>${formatEventWhen(e.starts_at)}</strong>
+        <h2><a href="/events/${e.id}">${escapeHtml(e.title)}</a></h2>
+        ${e.location ? escapeHtml(e.location) : ''}${e.organiser ? '<p>Hosted by ' + escapeHtml(e.organiser) + '</p>' : ''}
+      </article>`).join('') : '<p>No events match this month and organiser.</p>'}
+    </div>
+    <div class="table-scroll calendar-grid" role="region" aria-label="Monthly calendar" tabindex="0">${calendarHtml}</div>
+    <p style="margin-top:1.5rem"><a href="/">← Village home</a>${canManageEvents ? ` · <a href="/events/manage">Manage events</a>` : ''} · <a href="/privacy">Privacy</a></p>`;
+
+  return htmlPage(`${village.name} events`, body);
+}
+
+export async function handleEventDetailRoute(request, env, village, url, path) {
+  const id = path.split('/').pop();
+  if (!Number.isSafeInteger(+id)) return missingPage('Event');
+
+  const event = await publicEvent(env, village.id, +id);
+  if (!event) return missingPage('Event');
+
+  const email = await getSessionEmail(request, env);
+  const canManageEvents = canPublishAs(await publisherAccess(env, village.id, email), event.listing_id);
+
+  const body = `
+    <h1>${escapeHtml(event.title)}</h1>
+    ${await saveControl(env, email, 'event', +id)}
+    <p class="muted">${formatEventWhen(event.starts_at)}${event.ends_at ? ` – ${formatUkTime(event.ends_at)}` : ''}${event.location ? ` · ${escapeHtml(event.location)}` : ''}${hostedBy(event)}</p>
+    ${event.description ? `<div class="card" style="white-space:pre-wrap">${escapeHtml(event.description)}</div>` : ''}
+    <p>${shareLink('/events/' + event.id, 'Event')}</p>
+    <p><a href="/events/${event.id}/ics.ics" download>Download .ics</a></p>
+    ${canManageEvents ? `<p><a href="/events/manage/${event.id}">Edit this event</a></p>` : ''}
+    <p><a href="/events">← Back to calendar</a></p>`;
+
+  return htmlPage(event.title, body);
+}
+
+/** GET /events/<id>/ics.ics — downloadable calendar file for one event (RFC 5545). */
+export async function handleEventIcs(env, village, id) {
+  const event = await publicEvent(env, village.id, +id);
+  if (!event) return missingPage('Event');
+
+  let ics;
+  try {
+    ics = buildEventIcs({
+      uid: `event-${event.id}@villagehub.uk`,
+      startsAtUtc: event.starts_at,
+      endsAtUtc: event.ends_at || null,
+      title: event.title,
+      description: calendarDescription(event),
+      location: event.location,
+    });
+  } catch {
+    return new Response('Event has an invalid start time', { status: 500 });
+  }
+
+  return new Response(ics, {
+    headers: {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${village.slug}-event-${event.id}.ics"`,
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+/** GET /events.ics — aggregate calendar subscription for all upcoming events in this village. */
+export async function handleEventsIcsSubscription(env, village) {
+  const events = await upcoming(env, village.id, 200);
+  const ics = buildCalendarIcs({
+    calendarName: `${village.name} — Village Hub events`,
+    events: events.map((e) => ({
+      uid: `event-${e.id}@villagehub.uk`, // same UID scheme as the per-event download → calendar apps de-duplicate correctly
+      startsAtUtc: e.starts_at,
+      endsAtUtc: e.ends_at || null,
+      title: e.title,
+      description: calendarDescription(e),
+      location: e.location,
+    })),
+  });
+  return new Response(ics, {
+    headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+}
+
+/**
+ * /events/manage — Village Owners manage the calendar, listing owners only their events.
+ */
+export async function handleEventsManage(request, env, village, url) {
+  const email = await getSessionEmail(request, env);
+  const access = await publisherAccess(env, village.id, email);
+  if (!access) {
+    return htmlPage('Sign in required', `
+      <h1>Managing ${escapeHtml(village.name)} events</h1>
+      <div class="banner err">Only Village Owners and listing owners can manage events. Sign in with an account that has one of those roles for this village.</div>
+      <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`);
+  }
+
+  if (request.method !== 'POST') {
+    const editMatch = url.pathname.replace(/\/+$/, '').match(/^\/events\/manage\/(\d+)$/);
+    if (editMatch) return renderEventForm(village, access, (await managedEvents(env, village.id, access, +editMatch[1]))[0], url.searchParams.get('err'));
+    return renderEventsManageList(env, village, access, Number(url.searchParams.get('listing_id')), url.searchParams.get('msg'), url.searchParams.get('err'));
+  }
+
+  // POST: create / update / delete. All mutations redirect back to the list with a status param.
+  const formData = await request.formData().catch(() => null);
+  if (!formData) return invalidForm();
+  const action = String(formData.get('action') || '');
+
+  const scope = formData.get('scope') || 'one';
+  if (!['one', 'following', 'all'].includes(scope)) return invalidForm();
+  const idField = String(formData.get('id') || '');
+  const id = idField ? Number(idField) : null;
+  const selected = Number.isSafeInteger(id) && id > 0
+    ? (await managedEvents(env, village.id, access, id))[0] : null;
+  if ((idField || action === 'delete' || scope !== 'one') && !selected) return redirect('/events/manage?err=missing-id');
+  if (scope !== 'one' && !selected.series_id) return invalidForm();
+
+  if (action === 'delete') {
+    const result = await deleteEvent(env, village.id, selected, scope, access);
+    if (!result.meta.changes) return redirect('/events/manage?err=missing-id');
+    return redirect('/events/manage?msg=deleted');
+  }
+
+  const title = String(formData.get('title') || '').trim().slice(0, 200);
+  const description = String(formData.get('description') || '').trim().slice(0, 2000);
+  const location = String(formData.get('location') || '').trim().slice(0, 300);
+  // datetime-local submits naive UK wall time; convert to the UTC storage format here.
+  const startsUtc = ukLocalToUtc(String(formData.get('starts_at') || ''));
+  const endsRaw = String(formData.get('ends_at') || '').trim();
+  const endsUtc = endsRaw ? ukLocalToUtc(endsRaw) : '';
+
+  const draft = (code, dates) => {
+    if (code && !formData.has('editor') && action !== 'preview') return redirect('/events/manage?err=' + code);
+    const content = code ? `<p class="banner err" role="alert">${escapeHtml(eventErrorText(code))}</p>` :
+      `<article class="card"><h2>${escapeHtml(title)}</h2><p>${escapeHtml(location)}</p>
+      <p style="white-space:pre-wrap">${escapeHtml(description)}</p>
+      <p>${escapeHtml(access.choices.find(l => l.id === Number(formData.get('listing_id')))?.title || village.name)}</p>
+      <ol>${dates.map(d => `<li>${formatEventWhen(d.start)}${d.end ? ' – ' + formatEventWhen(d.end) : ''}</li>`).join('')}</ol>
+      <strong>Preview only. Nothing has been saved.</strong></article>`;
+    return htmlPage('Event details', `<h1>${code ? 'Check your event' : 'Event preview'}</h1>${content}
+      <section class="card">${eventFormInner(access, selected, null, formData)}</section>`);
+  };
+  if (!title) return draft('title-required');
+  if (!startsUtc) return draft('starts-invalid');
+  if (endsRaw && !endsUtc) return draft('ends-invalid');
+  if (endsUtc && endsUtc <= startsUtc) return draft('ends-before-starts');
+
+  const raw = formData.get('listing_id');
+  const organiser = raw ? Number(raw) : null;
+  if (!canPublishAs(access, organiser)) {
+    return draft('organiser');
+  }
+  const repeat = formData.get('repeat');
+  let dates = occurrences(startsUtc, endsUtc || null, repeat, Number(formData.get('count')));
+  if (!dates || (id && repeat)) return draft('repeat');
+  if (scope !== 'one') {
+    if (organiser !== selected.listing_id) return draft('series-organiser');
+    const rows = await seriesDates(env, village.id, selected, scope, access);
+    rows.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+    dates = shiftSeries(rows, selected.starts_at, startsUtc, endsUtc);
+    if (!dates) return draft('repeat');
+  }
+  if (action === 'preview') return draft(null, dates);
+  const result = await saveEvent(env, village.id, id, {
+    series: scope === 'one' ? null : selected.series_id,
+    title, description, location, start: startsUtc, end: endsUtc || null, organiser, dates,
+  }, access);
+  if (!result.meta.changes) return redirect('/events/manage?err=missing-id');
+  return redirect('/events/manage?msg=' + (id ? 'updated' : 'created'));
+}
+
+/** GET /events/manage — list every event with edit/delete actions + a "new event" form. */
+async function renderEventsManageList(env, village, access, selected, msg, err) {
+  const events = await managedEvents(env, village.id, access);
+
+  const banner = msg === 'created'
+    ? `<div class="banner ok">Event created — it now appears on the calendar.</div>`
+    : msg === 'updated'
+      ? `<div class="banner ok">Event updated.</div>`
+      : msg === 'deleted'
+        ? `<div class="banner ok">Event deleted.</div>`
+        : '';
+  const errBanner = err
+    ? `<div class="banner err">${escapeHtml(eventErrorText(err))}</div>`
+    : '';
+
+  const rows = events.length ? `
+    <table style="width:100%;border-collapse:collapse;margin-top:.5rem">
+      <thead><tr>
+        <th scope="col" style="text-align:left;padding:.4rem;font-size:.85rem;color:#6b7261">When (UK)</th>
+        <th scope="col" style="text-align:left;padding:.4rem;font-size:.85rem;color:#6b7261">Event</th>
+        <th scope="col" style="padding:.4rem">Actions</th>
+      </tr></thead>
+      <tbody>${events.map((e) => `
+      <tr style="border-top:1px solid #e3ddcf">
+        <td style="padding:.5rem .4rem;white-space:nowrap">${formatEventWhen(e.starts_at)}</td>
+        <td style="padding:.5rem .4rem"><strong>${escapeHtml(e.title)}</strong>${e.location ? `<div class="muted">${escapeHtml(e.location)}</div>` : ''}</td>
+        <td style="padding:.5rem .4rem;white-space:nowrap;text-align:right">
+          <a href="/events/manage/${e.id}" aria-label="Edit ${escapeHtml(e.title)}">Edit</a> ·
+          <form method="post" action="/events/manage" style="display:inline" data-confirm="Delete “${escapeHtml(e.title)}” for the selected dates? This cannot be undone.">
+            <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${e.id}">
+            ${seriesScope(e)}
+            <button type="submit" class="reject" aria-label="Delete ${escapeHtml(e.title)}" style="padding:.2rem .6rem;font-size:.85rem;margin:0">Delete</button>
+          </form>
+        </td>
+      </tr>`).join('')}</tbody>
+    </table>` : '<p class="muted">No events yet — create the first one below.</p>';
+
+  const body = `
+    <h1>${escapeHtml(village.name)} events</h1>
+    ${banner}${errBanner}
+    <section class="card">
+      <h2 style="margin-top:0">Calendar entries (${events.length})</h2>
+      <div class="table-scroll event-list" role="region" aria-label="Calendar entries" tabindex="0">${rows}</div>
+    </section>
+    <section class="card">
+      <h2 id="add-event" style="margin-top:0">Add an event</h2>
+      ${eventFormInner(access, null, selected)}
+    </section>
+    <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
+
+  return htmlPage(`${village.name} events — manage`, body);
+}
+
+/** GET /events/manage/<id> — edit form pre-filled from the stored event (UK wall time). */
+function renderEventForm(village, access, event, err) {
+  if (!event) {
+    const body = `
+      <h1>Event not found</h1>
+      <div class="banner err">No event with that id exists in ${escapeHtml(village.name)}.</div>
+      <p><a href="/events/manage">← Back to event management</a></p>`;
+    return htmlPage('Event not found', body, { status: 404 });
+  }
+
+  const body = `
+    <h1>Edit: ${escapeHtml(event.title)}</h1>
+    ${err ? `<div class="banner err">${escapeHtml(eventErrorText(err))}</div>` : ''}
+    <section class="card">
+      ${eventFormInner(access, event)}
+    </section>
+    <p><a href="/events/manage">← Back to all events</a></p>`;
+
+  return htmlPage(`Edit event — ${village.name}`, body);
+}
+
+/** Shared form fields for create + edit. datetime-local values are naive UK wall time. */
+function seriesScope(event, scope) {
+  return event?.series_id ? `<label>Apply to
+    <select name="scope"><option value="one">This date only</option>
+      <option value="following"${scope === 'following' ? ' selected' : ''}>This and all later dates</option>
+      <option value="all"${scope === 'all' ? ' selected' : ''}>Entire series, including past dates</option>
+    </select></label>` : '';
+}
+
+function eventFormInner(access, event, selected, draft) {
+  const read = (field, stored) => draft?.get(field) ?? stored ?? '';
+  const startsValue = read('starts_at', event ? utcToUkNaive(event.starts_at) : '');
+  const endsValue = read('ends_at', event && event.ends_at ? utcToUkNaive(event.ends_at) : '');
+  return `
+    <form method="post" class="event-editor" action="/events/manage">
+      <input type="hidden" name="editor" value="1">
+      ${event ? `<input type="hidden" name="id" value="${event.id}">` : ''}
+      <label for="title">Title *</label>
+      <input id="title" name="title" type="text" required maxlength="200" autocomplete="off" value="${escapeHtml(read('title', event?.title))}" placeholder="e.g. Village litter pick">
+      ${organiserSelect(access.choices, Number(read('listing_id', event?.listing_id ?? selected)), access.owner ? 'No organiser listed' : '')}
+      <label for="starts_at">Starts (UK time) *</label>
+      <input id="starts_at" name="starts_at" type="datetime-local" required value="${escapeHtml(startsValue)}">
+      <label for="ends_at">Ends (UK time — leave blank if open-ended)</label>
+      <input id="ends_at" name="ends_at" type="datetime-local" value="${escapeHtml(endsValue)}">
+      ${event ? seriesScope(event, read('scope')) + (event.series_id ? '<p>Series changes replace details and duration across the selected dates. Moving the start shifts them together in UK time. Change organisers one date at a time.</p>' : '<p>Changes apply to this date only.</p>') : `
+      <label>Repeat
+        <select name="repeat"><option value="">One-off event</option>
+          <option value="weekly"${read('repeat') === 'weekly' ? ' selected' : ''}>Weekly</option><option value="fortnightly"${read('repeat') === 'fortnightly' ? ' selected' : ''}>Fortnightly</option>
+          <option value="monthly"${read('repeat') === 'monthly' ? ' selected' : ''}>Monthly on the same date</option>
+        </select>
+      </label>
+      <label>Total dates if repeating (including the first)
+        <input type="number" name="count" min="2" max="52" value="${escapeHtml(read('count', 4))}">
+      </label>
+      <p class="muted">Each date can be edited or cancelled separately. Monthly events skip months without that date.</p>`}
+      <label for="location">Location</label>
+      <input id="location" name="location" type="text" maxlength="300" autocomplete="off" value="${escapeHtml(read('location', event?.location))}" placeholder="e.g. St Mary's Church hall">
+      <label for="description">Description</label>
+      <textarea id="description" name="description" rows="4" maxlength="2000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit">${escapeHtml(read('description', event?.description))}</textarea>
+      <button type="submit">${event ? 'Save changes' : 'Add event'}</button>
+      <button type="submit" name="action" value="preview">Preview event</button>
+    </form>`;
+}
+
+/** Human text for the PRG error params used by /events/manage. */
+function eventErrorText(code) {
+  switch (code) {
+    case 'title-required': return 'Please give the event a title.';
+    case 'starts-invalid': return 'Enter a valid UK start date and time. Check the clock change in March.';
+    case 'ends-invalid': return 'The end date/time is invalid — check the format.';
+    case 'ends-before-starts': return 'The end time must be after the start time.';
+    case 'organiser': return 'Choose a published listing in this village.';
+    case 'series-organiser': return 'Keep the current organiser when editing multiple dates.';
+    case 'repeat': return 'Choose 2–52 dates and check that every time exists across the UK clock change.';
+    case 'missing-id': return 'That action was missing a valid event id.';
+    default: return `Something went wrong (${escapeHtml(code)}).`;
+  }
+}

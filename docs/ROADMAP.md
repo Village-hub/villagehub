@@ -79,6 +79,14 @@ Includes [listing covers](IMAGES.md) with owner uploads and Village Owner or Sit
 
 Resident email notifications remain a later opt-in proposal. QR codes remain in the backlog.
 
+## Codebase maintainability
+
+Keep the Worker easy to navigate as features grow, without adding frameworks or recurring costs:
+
+- [x] **Split `src/worker/routes/village.js` into focused modules** — [PR #124](https://github.com/Village-hub/villagehub/pull/124) separates the 1,072-line file into `village.js` (dispatcher, home page and listing page), `village-events.js` (calendar, event pages, `.ics` feeds and event management), `village-content.js` (feed, RSS, `/submit`, group pages and feed posting) and `village-shared.js` (shared session, access and rendering helpers), with no circular imports or behaviour changes.
+- [ ] **Consolidate remaining inline SQL into `src/worker/lib/db.js`** — move existing route-level queries out of `src/worker/routes/admin.js`, `src/worker/routes/manage.js` and the split `village*.js` modules into `lib/db.js` (in focused PRs) so database access stays behind one adapter as described in [EXIT_PLAN.md](../EXIT_PLAN.md).
+- [ ] **Review cover-read caching during beta** — keep the publication/current-key checks and atomic D1 budget reservations documented in [IMAGES.md](IMAGES.md) for both environments, and decide whether edge caching or updated `Cache-Control` rules are needed before enabling covers broadly.
+
 ## v0.9.0 — Reliable listings and easier browsing
 
 The reports below describe what was observed on v0.8.0. PR #65 improved validation feedback. The exact cause of the original failed edit remains unconfirmed.

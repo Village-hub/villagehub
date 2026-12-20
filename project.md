@@ -29,6 +29,8 @@ Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only be
 
 **Later backlog** · Explore optional logos beside business and group names on village directory cards, separate from cover photos. Consider images for posts and events and a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
 
+**Maintainability** · `routes/village.js` is split into focused modules ([PR #124](https://github.com/Village-hub/villagehub/pull/124)). Follow-up items for consolidating route-level SQL into `lib/db.js` and reviewing cover-read caching during beta are tracked in [Codebase maintainability](docs/ROADMAP.md#codebase-maintainability).
+
 - **Contributor workflow (v0.9.0)** — use the [PR checklist](.github/pull_request_template.md), [community standards](CODE_OF_CONDUCT.md) and [private security reporting guide](SECURITY.md). Choose a bug or feature template for public issues.
 
 - **First contribution** - Check the [open PRs](https://github.com/Village-hub/villagehub/pulls) before picking a task. Coordinate work through the release checklist.
