@@ -3,6 +3,7 @@ import { isVillageOwner, isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { governanceEvent, GOVERNANCE_ACTIONS } from '../lib/governance.js';
 import { escapeHtml as esc } from '../lib/html.js';
 import { formatUkDate } from '../lib/dates.js';
+import { ratingLink } from '../lib/ratings.js';
 import { htmlPage, redirect, invalidForm, missingPage } from './village-shared.js';
 
 const positive = value => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(+value) ? +value : 0;
@@ -56,7 +57,6 @@ export async function listingReviews(env, village, id, email, url) {
   const moderator = viewer?.moderator && !viewer.owns;
   const { total, average } = rows[0];
   const link = n => `/listings/${id}?reviews=${n}#reviews`;
-  const summary = total ? `<span class="stars" aria-hidden="true">★</span> ${average.toFixed(1)} out of 5 · ${total} ${total === 1 ? 'review' : 'reviews'}` : 'No reviews yet';
   const form = viewer?.hidden ? '<p>Your review has been hidden by a moderator.</p>' :
     viewer?.joined ? editor(id, viewer, email) : viewer
       ? `<p><a href="/#residency">Join ${esc(village.name)}</a> to write a review.</p>`
@@ -66,8 +66,8 @@ export async function listingReviews(env, village, id, email, url) {
     return card(r, report + (moderator ? actionForm(id, r, 'hide', decisions.hide) : ''));
   }).join('');
   return {
+    summary: ratingLink(average, total),
     ownsPage: Boolean(viewer?.owns),
-    summary: `<p><a href="#reviews">${summary}</a></p>`,
     section: `<section class="card" id="reviews"><h2>Resident reviews (${total})</h2>
       ${viewer?.owns && url.searchParams.get('reported') === '1' ? '<p role="status">Review sent to the village and site owners. It stays public until they decide.</p>' : ''}
       ${viewer?.owns ? '<p>As a page owner, you can flag a review for a village or site owner to assess. Flagging does not change the score.</p>' : ''}

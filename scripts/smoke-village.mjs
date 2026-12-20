@@ -132,8 +132,8 @@ async function freshTokens(sinceLen) {
   check('directory search keeps sign-in visible', (await landing.text()).includes('href="/manage?home=1">Sign in</a>'));
   check('village page links to events + submit', html.includes('/events') && html.includes('/submit'));
   check('public village calendar shows today', html.includes('id="calendar"') && html.includes('aria-current="date"'));
-  check('directory follows the feed column as a sibling', /<\/div>\s*<section id="directory"/.test(html) &&
-    html.indexOf('id="calendar"') < html.indexOf('id="directory"'));
+  check('feed, calendar and full-width directory appear in reading order',
+    /<div class="village-content">[\s\S]*?<\/div>\s*<aside [^>]*id="calendar"[\s\S]*?<\/aside>\s*<section id="directory"/.test(html));
   const december = await (await vfetch('/?month=2026-12')).text();
   check('village calendar navigates across years', december.includes('?month=2027-01#calendar') && december.includes('/events?month=2026-12'));
   check('invalid month falls back to today', (await (await vfetch('/?month=oops')).text()).includes('aria-current="date"'));

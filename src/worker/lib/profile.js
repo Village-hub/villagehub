@@ -246,7 +246,19 @@ export function listingSummary(listing, village, preview = false, reviewSummary 
     ${publicProfile(listing, Date.now(), listing.url)}`;
 }
 
+function directions(place) {
+  return 'https://www.google.com/maps/dir/?api=1&amp;destination=' + encodeURIComponent(place);
+}
+
 export function publicProfile(listing, now = Date.now(), website = '') {
+  return profileSections(listing, now, website, false).details;
+}
+
+export function listingOverview(listing, now = Date.now()) {
+  return profileSections(listing, now, listing.url, true);
+}
+
+function profileSections(listing, now, website, separateActions) {
   const profile = JSON.parse(listing.profile_json || '{}');
   const { hours = {}, links = [], instagram, phone, facebook, address, postcode } = profile;
   const place = [address, postcode].filter(Boolean).join(', ');
@@ -254,7 +266,7 @@ export function publicProfile(listing, now = Date.now(), website = '') {
   const { today, override, upcoming, active } = scheduleAt(profile, scheduleClock(now));
   const badge = active ? (group ? 'Meeting now' : 'Open now') :
     override ? (override.start ? 'Special hours today' : 'Closed today') :
-    today?.mode === 'arrange' ? 'By arrangement today' : '';
+    today?.mode === 'arrange' ? 'By arrangement today' : today?.mode === 'closed' ? (group ? 'No meeting today' : 'Closed today') : '';
   const rows = Object.entries(hours).map(([i, h]) => {
     const slot = h.mode === 'closed' ? (group ? 'No meeting' : 'Closed') :
       h.mode === 'arrange' ? 'By arrangement' : esc(h.start + '–' + h.end);
@@ -268,15 +280,24 @@ export function publicProfile(listing, now = Date.now(), website = '') {
   const call = !group && profile.availability === 'call';
   const flexible = !group && profile.availability === 'flexible';
   const external = (url, label) => `<a href="${esc(url)}" rel="noopener">${esc(label)}</a>`;
+  const tel = phone && validPhone(phone) ? 'tel:' + phone.replace(/[^+0-9]/g, '') : '';
+  const status = call ? 'Call anytime' : flexible ? 'No fixed hours' : badge;
+  const overview = separateActions ? [status && `<strong>${status}</strong>`, esc(place)].filter(Boolean).join(' · ') : '';
+  const actions = separateActions ? [
+    tel && `<a href="${tel}">Call ${esc(phone)}</a>`,
+    place && `<a href="${directions(place)}" rel="noopener noreferrer">Directions ↗</a>`,
+    isHttpUrl(website) && external(website, 'Website ↗'),
+  ].filter(Boolean).join('') : '';
   const contacts = [
-    phone && validPhone(phone) && `<span>${call ? '<strong>Call anytime</strong>' : 'Call'} <a href="tel:${phone.replace(/[^+0-9]/g, '')}">${esc(phone)}</a></span>`,
-    isHttpUrl(website) && external(website, 'Visit website'),
+    !separateActions && tel && `<span>${call ? '<strong>Call anytime</strong>' : 'Call'} <a href="${tel}">${esc(phone)}</a></span>`,
+    !separateActions && isHttpUrl(website) && external(website, 'Visit website'),
     isFacebookUrl(facebook) && external(facebook, 'Facebook ↗'),
     isInstagramUrl(instagram) && external(instagram, 'Instagram ↗'),
     ...links.filter(l => isHttpUrl(l.url)).map(l => external(l.url, l.label))
   ].filter(Boolean);
-  return `${contacts.length ? `<section class="listing-contacts"><h3>Contact and links</h3><div>${contacts.join(' ')}</div></section>` : ''}
+  const details = `${contacts.length ? `<section class="listing-contacts"><h3>Contact and links</h3><div>${contacts.join(' ')}</div></section>` : ''}
     ${publicFeatures(profile.features, listing.kind)}
-    ${flexible ? '<p>No fixed hours</p>' : !call && rows.length ? schedule : ''}
-    ${place ? `<p>${esc(place)}<br><a href="https://www.google.com/maps/dir/?api=1&amp;destination=${encodeURIComponent(place)}" rel="noopener noreferrer">Directions in Google Maps ↗</a></p>` : ''}`;
+    ${flexible && !separateActions ? '<p>No fixed hours</p>' : !flexible && !call && rows.length ? schedule : ''}
+    ${place && !separateActions ? `<p>${esc(place)}<br><a href="${directions(place)}" rel="noopener noreferrer">Directions in Google Maps ↗</a></p>` : ''}`;
+  return { overview, actions, details };
 }

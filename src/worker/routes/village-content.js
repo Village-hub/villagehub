@@ -23,17 +23,16 @@ import {
   redirect,
 } from './village-shared.js';
 
-export async function villageFeed(env, village, url) {
+export async function villageFeed(env, village, url, canPost) {
   const size = 6;
   const type = url.searchParams.get('feed');
   const filter = ['posts', 'events'].includes(type) ? type : 'all';
   const raw = url.searchParams.get('page');
   const page = /^[1-9]\d{0,5}$/.test(raw) ? Number(raw) : 1;
   const rows = await publicPosts(env, village.id, size + 1, null, { filter, offset: (page - 1) * size });
-  if (!rows.length && filter === 'all' && page === 1) return '';
   function link(kind, number) {
     const params = new URLSearchParams();
-    for (const key of ['q', 'kind', 'category', 'month']) {
+    for (const key of ['q', 'kind', 'category', 'month', 'directoryPage']) {
       if (url.searchParams.has(key)) params.set(key, url.searchParams.get(key));
     }
     if (url.searchParams.get('open') === '1') params.set('open', '1');
@@ -41,12 +40,15 @@ export async function villageFeed(env, village, url) {
     if (number > 1) params.set('page', number);
     return '/?' + escapeHtml(params.toString()) + '#village-feed';
   }
-  return `<section class="card" id="village-feed" tabindex="-1">
-    <h2>Village feed</h2>
+  return `<section id="village-feed" tabindex="-1">
+    <div class="news-heading"><h2>Village feed</h2>
+      ${canPost ? '<a class="btn btn-green" href="/post">Write a post</a>' : ''}
+    </div>
     <nav class="feed-links" aria-label="Filter village feed">
       ${['all', 'posts', 'events'].map(kind => `<a href="${link(kind, 1)}"${kind === filter ? ' aria-current="true"' : ''}>${kind[0].toUpperCase() + kind.slice(1)}</a>`).join('')}
     </nav>
-    ${activityCards(rows.slice(0, size), village) || '<p>No items here yet.</p>'}
+    ${activityCards(rows.slice(0, size), village, true) || `<p class="card">No updates here yet.
+      ${filter !== 'all' || page > 1 ? `<a href="${link('all', 1)}">Show all updates</a>` : '<a href="#directory">Explore local businesses and groups</a>'}</p>`}
     ${page > 1 || rows.length > size ? `<nav class="feed-links" aria-label="Village feed pages">
       ${page > 1 ? `<a href="${link(filter, page - 1)}">Previous</a>` : ''}
       <span>Page ${page}</span>

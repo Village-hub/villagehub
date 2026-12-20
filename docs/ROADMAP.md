@@ -16,6 +16,8 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ### Village directory
 
+- [ ] Verify directory star ratings against published reviews, including hidden and removed ratings. Check paging beyond 24 results, listing contact and save actions, and the village news feed with long posts, sharing and event venues.
+
 - [ ] Check the 44px sheep logo on desktop and mobile and the matching browser icons. Verify private Saved items from My villages, Manage and a saved listing or event, including removal and suspended villages.
 
 - [ ] Verify visible filters, result counts and retention of **Businesses open now** across feed pages on UAT. Measure Worker CPU with a busy directory after reusing London date formatters and one clock per search.

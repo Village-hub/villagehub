@@ -252,4 +252,43 @@ assert.match(await visit('/submit', trade), /Thank you/);
 assert.equal(db.prepare("SELECT category_id FROM listings WHERE title='Hill Repairs'").get().category_id, services);
 db.exec("UPDATE listings SET status='published' WHERE title='Hill Repairs'");
 assert.match(await visit('/?category=Services'), /Hill Repairs/);
+// Cards use public aggregates only. Refreshes and moderation must change both surfaces.
+const repair = db.prepare("SELECT id FROM listings WHERE title='Hill Repairs'").get().id;
+db.prepare("UPDATE listings SET profile_json=?, url='https://example.org/repairs' WHERE id=?")
+  .run(JSON.stringify({ phone:'01234 567890', address:'A & B', postcode:'SK17 8AA' }), repair);
+for (const [user,rating] of [[1,4],[2,5]]) {
+  db.prepare('INSERT INTO listing_reviews(listing_id,user_id,display_name,rating,body) VALUES(?,?,?,?,?)')
+    .run(repair,user,'Reviewer',rating,'Only on the details page');
+}
+const result = await visit('/?category=Services');
+assert.ok(result.includes('href="/listings/'+repair+'#reviews"'));
+assert.match(result, /4\.5 out of 5 · 2 reviews/);
+assert.doesNotMatch(result, /Reviewer|Only on the details page/);
+const detail = await visit('/listings/'+repair);
+assert.match(detail, /4\.5 out of 5 · 2 reviews/);
+assert.match(detail, /href="tel:01234567890"/);
+assert.match(detail, /destination=A%20%26%20B%2C%20SK17%208AA/);
+assert.match(detail, /href="#about"[\s\S]*href="#updates"[\s\S]*href="#reviews"/);
+assert.match(detail, /Sign in to save/);
+assert.match(await visit('/listings/'+repair,null,200,true), /Add to favourites/);
+db.exec('UPDATE listing_reviews SET hidden=1 WHERE rating=5');
+assert.match(await visit('/?q=Repairs'), /4\.0 out of 5 · 1 review/);
+db.exec('DELETE FROM listing_reviews WHERE rating=4');
+assert.match(await visit('/?q=Repairs'), /No reviews yet/);
+assert.match(mixed, /class="byline"[\s\S]*class="event-preview"/);
+assert.doesNotMatch(mixed, /Write a post/);
+assert.match(await visit('/',null,200,true), /Write a post/);
+const longPost = db.prepare('INSERT INTO posts(village_id,body,featured) VALUES(1,?,1)')
+  .run('Village news '.repeat(45)+'End of post').lastInsertRowid;
+assert.match(await feed('/'), /Read full update/);
+assert.doesNotMatch(await feed('/'), /End of post/);
+assert.match(await visit('/posts/'+longPost), /End of post/);
+for (let i=0;i<25;i++) {
+  db.prepare("INSERT INTO listings(village_id,title,kind,status) VALUES(1,?,'business','published')").run('Test page '+(100+i));
+}
+const firstPage = await visit('/?q=Test+page&kind=business');
+assert.match(firstPage, /Showing 1–24 of 25/);
+assert.match(firstPage, /directoryPage=2&amp;q=Test\+page&amp;kind=business#directory/);
+assert.doesNotMatch(firstPage, /Test page 124/);
+assert.match(await visit('/?q=Test+page&kind=business&directoryPage=2'), /Test page 124/);
 console.log('Listing feeds, categories, permissions, profile and recurrence checks passed.');

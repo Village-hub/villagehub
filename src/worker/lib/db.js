@@ -171,7 +171,20 @@ export function saveVillageSettings(env, id, level, facebook, instagram) {
     instagram_url = COALESCE(?, instagram_url) WHERE id = ?`, [level, facebook, instagram, id]);
 }
 
-// Both public surfaces share the same projection. Attribution stays in moderation queries.
+export function directoryListings(env, villageId, onlyOpen) {
+  // The directory only needs the full schedule when filtering by current opening hours.
+  return getAll(env, `SELECT l.id, l.title, l.description, l.kind, l.featured, l.pinned, l.pin_order,
+      ${onlyOpen ? 'l.profile_json,' : ''} l.owner_user_id, c.name AS category_name,
+      count(r.id) AS review_count, avg(r.rating) AS average
+    FROM listings l
+    LEFT JOIN categories c ON c.id = l.category_id AND c.village_id = l.village_id
+    LEFT JOIN listing_reviews r ON r.listing_id = l.id AND r.hidden = 0
+    WHERE l.village_id = ? AND l.status = 'published' AND l.archived_at IS NULL
+    GROUP BY l.id
+    ORDER BY c.sort_order, c.name, l.featured DESC, l.title, l.id`, [villageId]);
+}
+
+// Public surfaces share the same projection. Private attribution stays in moderation queries.
 export function publicPosts(env, villageId, limit, listingId = null, browse = null) {
   const filter = browse?.filter || 'all';
   // Group upcoming and recent items in threes so a long series cannot bury
@@ -191,9 +204,9 @@ export function publicPosts(env, villageId, limit, listingId = null, browse = nu
     SELECT * FROM visible WHERE starts_at IS NULL OR starts_at < datetime('now')
   ) SELECT * FROM timeline ORDER BY CASE WHEN ? IS NULL THEN featured ELSE 0 END DESC,`;
   return getAll(env, `WITH activity AS (
-    SELECT id, body, featured, created_at, listing_id, NULL AS starts_at FROM posts WHERE village_id = ? AND ? != 'events'
+    SELECT id, body, featured, created_at, listing_id, NULL AS starts_at, NULL AS location FROM posts WHERE village_id = ? AND ? != 'events'
     UNION ALL
-    SELECT id, title, 0, created_at, listing_id, starts_at FROM events WHERE village_id = ? AND ? != 'posts'
+    SELECT id, title, 0, created_at, listing_id, starts_at, location FROM events WHERE village_id = ? AND ? != 'posts'
   ), visible AS (
   SELECT a.*, l.title AS publisher FROM activity a
     LEFT JOIN listings l ON l.id = a.listing_id AND l.village_id = ?
