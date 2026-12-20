@@ -30,6 +30,22 @@ ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHt
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--cream); color: var(--ink); line-height: 1.5; }
   header.site { background: var(--green); color: var(--cream); padding: .75rem 1.25rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
   header.site a { color: var(--honey); text-decoration: none; font-weight: 700; }
+  header.site nav, .page-trail ol, .page-trail li { display:flex; align-items:center; flex-wrap:wrap; }
+  header.site nav { gap:0 1.25rem; }
+  header.site nav a, .page-trail a { display:inline-flex; align-items:center; min-height:44px; }
+  header.site nav a:hover { text-decoration:underline; }
+  .page-trail ol { list-style:none; padding:0; margin:0 0 1rem; line-height:1.35; }
+  .page-trail li { max-width:100%; font-weight:650; }
+  .page-trail a { min-width:0; text-underline-offset:.2em; }
+  .page-trail span { margin:0 .65rem; color:#767365; font-size:1.35rem; }
+  .page-trail [aria-current] { padding-block:.5rem; }
+  a.page-action { display:inline-flex; align-items:center; min-height:44px; background:var(--green); color:white; font-weight:700; padding:.5rem 1rem; border-radius:8px; text-decoration:none; }
+  a.page-action:hover { text-decoration:underline; }
+  .owner-pages { list-style:none; padding:0; }
+  .owner-pages > li { border-top:1px solid #e3ddcf; padding-block:1rem; }
+  .owner-pages h3 { margin:0; }
+  .owner-pages .manage-nav { margin-top:.5rem; border-top:0; }
+  #owned-pages { scroll-margin-top:1rem; }
   main { max-width: 44rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
   h1, h2, h3 { text-wrap: balance; }
   h1 { font-family: Georgia, "Times New Roman", serif; color: var(--green); margin-top: 0; }
