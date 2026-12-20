@@ -18,7 +18,7 @@ import { loginQuery } from './auth.js';
 import { registry } from './registry.js';
 import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
-import { residentPanel } from './residents.js';
+import { residentPanel, savedPage } from './residents.js';
 import { villageDomain, villageHref } from '../lib/village.js';
 import { onboardingVillages, findOrganisations, coverBudget } from '../lib/db.js';
 
@@ -32,6 +32,7 @@ export async function handleManage(request, env) {
     console.error('session_verification_failed:manage');
   }
   if (!email) return renderLogin(url, env);
+  if (url.searchParams.get('saved') === '1') return htmlPage('Saved items', await savedPage(env, email, url));
   if (url.searchParams.has('organisation')) return organisationFinder(env, url);
   if (url.searchParams.has('listings') || url.searchParams.has('claim')) return listingPage(env, email, url.searchParams, url);
 
@@ -268,7 +269,8 @@ function renderDashboard(email, memberships, env, admin, notice, owned, pendingL
     <h1>Manage</h1>
     <p class="muted">Signed in as <strong>${escapeHtml(email)}</strong></p>
     ${notice ? `<div class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
-    <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
+    <div class="manage-nav"><a href="/manage?saved=1">Saved items</a>
+      <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form></div>
     <div class="manage-sections">
       ${listingCards}
       ${residentCard}

@@ -2,6 +2,14 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { crop, openPhoto, compress } from '../public/cover-preview/resize.mjs';
 import { storeImage } from './image-prototype/store.mjs';
+import { statSync } from 'node:fs';
+
+for (const [name, size] of [['logo-mark', 88], ['favicon', 64], ['apple-touch-icon', 180]]) {
+  const path = 'public/img/' + name + '.png';
+  const image = await sharp(path).metadata();
+  assert.deepEqual([image.width, image.height], [size, size]);
+  if (name === 'logo-mark') assert.ok(statSync(path).size < 10000);
+}
 
 assert.deepEqual(crop(4000, 3000), { source: [0, 375, 4000, 2250], width: 1280, height: 720 });
 assert.deepEqual(crop(2000, 4000, 2, 1, 0).source, [1000, 0, 1000, 562.5]);

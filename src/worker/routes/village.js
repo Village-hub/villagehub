@@ -161,7 +161,7 @@ async function renderVillagePage(village, env, url, email) {
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header"><div class="wrap header-inner">
       <a class="brand" href="${escapeHtml(home)}" aria-label="Village Hub home">
-        <img class="brand-mark" src="/img/logo-mark.png" width="28" height="28" alt="">
+        <img class="brand-mark" src="/img/logo-mark.png" width="44" height="44" alt="">
         <span>Village<b>Hub</b></span>
       </a>
       <a class="btn btn-green" href="${email ? '/manage' : '/manage?home=1'}">${email ? 'Manage' : 'Sign in'}</a>
@@ -268,6 +268,7 @@ async function renderVillagePage(village, env, url, email) {
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${escapeHtml(village.name)} · Village Hub</title>${headMeta}
     <link rel="icon" href="/img/favicon.png">
+    <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
     <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/village.css">
     <link rel="alternate" type="application/rss+xml" title="${escapeHtml(village.name)} feed" href="${escapeHtml(origin)}/feed">
     <script src="/app.js" defer></script></head><body>${body}</body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });

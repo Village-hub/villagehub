@@ -101,7 +101,7 @@ h1, h2, h3 {
   font-size: 1.25rem; color: var(--green-900); text-decoration: none;
 }
 .brand b { color: var(--green-500); }
-.brand-mark { display: block; border-radius: 8px; }
+.brand-mark { display: block; border-radius: 10px; }
 .site-header nav { margin-left:auto; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .site-header nav a { color: var(--ink); text-decoration: none; font-weight: 500; }
 .site-header nav a:hover { color: var(--green-700); text-decoration: underline; }

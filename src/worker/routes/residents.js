@@ -5,9 +5,10 @@ import { villageDomain, villageHref } from '../lib/village.js';
 import { isVillageSlug } from '../lib/validate.js';
 
 const manage = '/manage?residents=1#residents';
-const form = (path, label, dashboard = false) =>
+const savedPath = '/manage?saved=1';
+const form = (path, label, from = 'page') =>
   `<form method="post" action="/api/manage/residents/${path}">
-    <button class="btn btn-green" name="from" value="${dashboard ? 'dashboard' : 'page'}">${esc(label)}</button>
+    <button class="btn btn-green" name="from" value="${from}">${esc(label)}</button>
   </form>`;
 
 export async function residentAction(env, email, parts, fields) {
@@ -22,6 +23,7 @@ export async function residentAction(env, email, parts, fields) {
   if (parts.length !== 3 || !['save', 'remove'].includes(action) ||
       !['listing', 'event'].includes(target) || !/^[1-9]\d*$/.test(key) || !Number.isSafeInteger(+key)) return fail();
   await changeSave(env, email, target, +key, action === 'save');
+  if (fields.get('from') === 'saved') return redirect(savedPath);
   return redirect(dashboard ? manage : '/' + target + 's/' + key + '#bookmark');
 }
 
@@ -40,7 +42,27 @@ export async function saveControl(env, email, type, id) {
   const saved = await isSaved(env, email, type, id);
   const label = type === 'event' ? (saved ? 'Remove saved event' : 'Save event') :
     (saved ? 'Remove from favourites' : 'Add to favourites');
-  return `<div id="bookmark">${form((saved ? 'remove' : 'save') + '/' + type + '/' + id, label)}</div>`;
+  return `<div id="bookmark">${form((saved ? 'remove' : 'save') + '/' + type + '/' + id, label)}
+    ${saved ? `<a href="${savedPath}">View saved items</a>` : ''}</div>`;
+}
+
+function savedRows(items, url, env, from) {
+  return items.map(s => `<div class="resident-row">
+    <a href="${esc(villageHref(s.slug, url, env))}/${s.type}s/${s.id}">${esc(s.title)} · ${esc(s.name)}</a>
+    ${s.starts_at ? esc(formatUkDateTime(s.starts_at)) : ''}
+    ${form('remove/' + s.type + '/' + s.id, 'Remove', from)}</div>`).join('');
+}
+
+export async function savedPage(env, email, url) {
+  const saved = await savedItems(env, email);
+  const events = saved.filter(s => s.type === 'event');
+  const listings = saved.filter(s => s.type === 'listing');
+  return `<h1>Saved items</h1><p>Only you can see this list. Removing an item keeps it on the village page.</p>
+    <section class="card"><h2>Favourite businesses and groups (${listings.length})</h2>
+      ${savedRows(listings, url, env, 'saved') || '<p>Choose “Add to favourites” on a business or group page.</p>'}</section>
+    <section class="card"><h2>Saved events (${events.length})</h2>
+      ${savedRows(events, url, env, 'saved') || '<p>Choose “Save event” on an event page.</p>'}</section>
+    <p><a href="${manage}">Manage my villages</a></p>`;
 }
 
 export async function residentPanel(env, email, url) {
@@ -54,14 +76,11 @@ export async function residentPanel(env, email, url) {
       ${villages.length ? '<p>Leaving clears your home choice for that village and keeps your saved items and management roles.</p>' : ''}
       ${villages.map(v => `<div class="resident-row">
         ${v.status === 'active' ? `<a href="${esc(villageHref(v.slug, url, env))}">${esc(v.name)}</a>
-          ${v.is_home ? '<strong>Home village</strong>' : form('home/' + encodeURIComponent(v.slug), 'Make home', true)}` :
+          ${v.is_home ? '<strong>Home village</strong>' : form('home/' + encodeURIComponent(v.slug), 'Make home', 'dashboard')}` :
           `<span>${esc(v.name)} · Unavailable</span>`}
-        ${form('leave/' + encodeURIComponent(v.slug), 'Leave village', true)}</div>`).join('')}
+        ${form('leave/' + encodeURIComponent(v.slug), 'Leave village', 'dashboard')}</div>`).join('')}
       <h2>Favourites and saved events</h2>
-      ${saved.map(s => `<div class="resident-row">
-        <a href="${esc(villageHref(s.slug, url, env))}/${s.type}s/${s.id}">${esc(s.title)} · ${esc(s.name)}</a>
-        ${s.starts_at ? esc(formatUkDateTime(s.starts_at)) : ''}
-        ${form('remove/' + s.type + '/' + s.id, 'Remove', true)}</div>`).join('') ||
+      ${savedRows(saved, url, env, 'dashboard') ||
         '<p>Save a business, group or event from its page to find it here.</p>'}
     </div></details>`;
 }
@@ -78,7 +97,7 @@ export async function residentHome(env, email, url) {
   return `<section class="resident-home"><div class="wrap">
     <h1>My villages</h1>
     <nav aria-label="Joined villages">${villages.map(v => `<a class="btn btn-green" href="${base(v)}">${esc(v.name)}${v.is_home ? ' · Home' : ''}</a>`).join('')}
-      <a href="${manage}">My saved items and settings</a> <a href="#villages">All villages ↓</a></nav>
+      <a href="${savedPath}">Saved items</a> <a href="${manage}">Manage my villages</a> <a href="#villages">All villages ↓</a></nav>
     <div class="resident-updates">
       <section><h2>Latest updates</h2><ul>${items(posts, 'posts') || '<li>No updates yet.</li>'}</ul></section>
       <section><h2>Coming up</h2><ul>${items(events, 'events') || '<li>No upcoming events.</li>'}</ul></section>

@@ -23,6 +23,7 @@ export function layout({ title, body, extraHead = '', feedHref = '', headMeta = 
 ${headMeta}
 <title>${escapeHtml(title)} · Village Hub</title>
 <link rel="icon" href="/img/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHtml(title)} feed" href="${escapeHtml(feedHref)}">` : ''}
 <style>
   :root { --green: #2d4a22; --cream: #faf6ee; --honey: #e8b04b; --ink: #26301f; }
@@ -32,6 +33,7 @@ ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHt
   header.site a { color: var(--honey); text-decoration: none; font-weight: 700; }
   header.site nav, .page-trail ol, .page-trail li { display:flex; align-items:center; flex-wrap:wrap; }
   header.site nav { gap:0 1.25rem; }
+  header.site nav > a:first-child::before { content:""; width:44px; height:44px; flex:none; margin-right:.625rem; border-radius:10px; background:url(/img/logo-mark.png) center/cover; }
   header.site nav a, .page-trail a { display:inline-flex; align-items:center; min-height:44px; }
   header.site nav a:hover { text-decoration:underline; }
   .page-trail ol { list-style:none; padding:0; margin:0 0 1rem; line-height:1.35; }
