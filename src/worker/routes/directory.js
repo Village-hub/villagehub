@@ -109,7 +109,7 @@ export async function handleDirectory(request, env) {
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="brand" href="#top" aria-label="Village Hub home">
-        <img class="brand-mark" src="/img/logo-mark.png" width="28" height="28" alt="" aria-hidden="true">
+        <img class="brand-mark" src="/img/logo-mark.png" width="44" height="44" alt="" aria-hidden="true">
         <span>Village<b>Hub</b></span>
       </a>
       <nav aria-label="Main">

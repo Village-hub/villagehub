@@ -18,9 +18,10 @@ import { loginQuery } from './auth.js';
 import { registry } from './registry.js';
 import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
-import { residentPanel } from './residents.js';
+import { residentPanel, savedPage } from './residents.js';
+import { contributions } from './contributions.js';
 import { villageDomain, villageHref } from '../lib/village.js';
-import { onboardingVillages, findOrganisations, coverBudget } from '../lib/db.js';
+import { onboardingVillages, findOrganisations, coverBudget, accountProfile } from '../lib/db.js';
 
 export async function handleManage(request, env) {
   const url = new URL(request.url);
@@ -32,6 +33,10 @@ export async function handleManage(request, env) {
     console.error('session_verification_failed:manage');
   }
   if (!email) return renderLogin(url, env);
+  if (url.searchParams.get('contributions') === '1' || url.searchParams.get('github_callback') === '1') {
+    return contributions(request, env, email, url, cookies[SESSION_COOKIE], htmlPage);
+  }
+  if (url.searchParams.get('saved') === '1') return htmlPage('Saved items', await savedPage(env, email, url));
   if (url.searchParams.has('organisation')) return organisationFinder(env, url);
   if (url.searchParams.has('listings') || url.searchParams.has('claim')) return listingPage(env, email, url.searchParams, url);
 
@@ -161,8 +166,7 @@ export async function handleManage(request, env) {
   }
 
   // Phase 6: "What best describes you?" onboarding answer (migration 0005).
-  const intentRow = await getFirst(env, `SELECT role_intent FROM users WHERE email = ?`, [email]);
-  const roleIntent = intentRow?.role_intent || '';
+  const profile = await accountProfile(env, email);
 
   // POST-redirect-GET banners from routes/admin.js mutations.
   const okMsg = url.searchParams.get('ok');
@@ -173,7 +177,7 @@ export async function handleManage(request, env) {
   // the dashboard (a failed guard bounces back here with an err banner via failDelete()).
   if (url.searchParams.get('confirm-delete') === '1') return renderConfirmDelete(email, notice);
 
-  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent, recentPosts, groupPages, myListings, queues, claims, await residentPanel(env, email, url));
+  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, profile, recentPosts, groupPages, myListings, queues, claims, await residentPanel(env, email, url), url.searchParams.has('account'));
 }
 
 async function organisationFinder(env, url) {
@@ -233,7 +237,7 @@ function renderLogin(url, env = {}) {
   return htmlPage('Sign in', body);
 }
 
-function renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, roleIntent, recentPosts, groupPages, myListings, queues, claims, residentCard) {
+function renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, profile, recentPosts, groupPages, myListings, queues, claims, residentCard, accountOpen) {
   const domain = villageDomain(env); // 'villagehub.uk' by default; overridable via VILLAGE_DOMAIN
   const villageLinks = memberships.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
@@ -266,9 +270,12 @@ function renderDashboard(email, memberships, env, admin, notice, owned, pendingL
   const dangerCard = renderDangerZone(email);
   const body = `
     <h1>Manage</h1>
-    <p class="muted">Signed in as <strong>${escapeHtml(email)}</strong></p>
+    <p class="muted">Signed in as <strong>${escapeHtml(profile.display_name || 'a Village Hub member')}</strong>
+      · <a href="/manage?account=1#my-account">${profile.display_name ? 'Edit' : 'Set'} display name</a></p>
     ${notice ? `<div class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
-    <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
+    <div class="manage-nav"><a href="/manage?saved=1">Saved items</a>
+      <a href="/manage?contributions=1">My contributions</a>
+      <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form></div>
     <div class="manage-sections">
       ${listingCards}
       ${residentCard}
@@ -276,9 +283,15 @@ function renderDashboard(email, memberships, env, admin, notice, owned, pendingL
       ${ownerCards}
       ${adminCard ? `<details id="site-admin"><summary>Site administration</summary>${adminCard}</details>` : ''}
       ${pendingClaims ? `<details id="my-claims"><summary>Claims awaiting review (${claims.length})</summary>${pendingClaims}</details>` : ''}
-      <details id="my-account"><summary>My account</summary>
+      <details id="my-account"${accountOpen ? ' open' : ''}><summary>My account</summary>
+        <form class="card" action="/api/manage/account/display-name" method="post">
+          <label for="display-name">Display name</label>
+          <input id="display-name" name="display_name" autocomplete="nickname" maxlength="40" value="${escapeHtml(profile.display_name || '')}" aria-describedby="name-help">
+          <p id="name-help">Use a name or nickname instead of an email address. We suggest it on new reviews. Existing reviews keep the name you published. Clear this field to remove your name.</p>
+          <button>Save display name</button>
+        </form>
         <div class="card"><h2>Village management roles</h2>${villageLinks}</div>
-        ${renderOnboardingCard(roleIntent)}${dangerCard}
+        ${renderOnboardingCard(profile.role_intent || '')}${dangerCard}
       </details>
     </div>`;
   return htmlPage('Manage', body);
@@ -294,7 +307,7 @@ function renderDangerZone(email) {
   return `
     <div class="card" style="border:1px solid #8f3a2e">
       <h2 style="margin-top:0;color:#8f3a2e">Danger zone</h2>
-      <p class="muted">Deleting your account permanently removes your sign-in identity, village memberships and listing ownership. Published content remains public. Internal attribution and moderation records can retain your email.</p>
+      <p class="muted">Deleting your account permanently removes your sign-in identity, display name, reviews, contribution statistics, GitHub link, village memberships and listing ownership. Published listings, posts and events remain public. Internal attribution and moderation records can retain your email.</p>
       <form method="get" action="/manage"><input type="hidden" name="confirm-delete" value="1"><button type="submit" class="reject">Delete my account…</button></form>
     </div>`;
 }
@@ -306,7 +319,7 @@ function renderConfirmDelete(email, notice) {
     ${notice && !notice.ok ? `<div class="banner err">${escapeHtml(notice.msg)}</div>` : ''}
     <div class="card">
       <p>This will permanently erase your account: your sign-in identity, village memberships and listing ownership. It cannot be undone.</p>
-      <p class="muted">Published content remains public, including any contact details in the text. Internal attribution and moderation records can retain your email.</p>
+      <p class="muted">Reviews, contribution statistics, your display name and GitHub link will be removed. Published listings, posts and events remain public, including contact details in the text. Internal attribution and moderation records can retain your email.</p>
       <form method="post" action="/api/manage/account/delete">
         <label for="confirm-email">Type your email address to confirm</label>
         <input id="confirm-email" name="confirm_email" type="email" required autocomplete="off" placeholder="${escapeHtml(email)}">

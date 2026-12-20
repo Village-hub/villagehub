@@ -25,22 +25,40 @@ a:not(.btn) { color: var(--green-700); text-underline-offset: .18em; }
 .village-content { grid-area: 1 / 1; min-width: 0; display: grid; gap: 1.75rem; }
 .village-grid h2 { font-size: 1.7rem; }
 #directory { grid-column: 1 / -1; min-width: 0; scroll-margin-top: 6rem; }
-.directory-filter { display: grid; gap: .5rem; grid-template-columns: minmax(0,1fr) minmax(0,1.3fr) auto; }
+.directory-filter { display: grid; align-items: end; gap: 1rem; }
 .directory-filter input, .directory-filter select {
   min-width: 0; width: 100%; padding: .65rem; background: var(--paper); color: var(--ink);
   font: inherit; border: 1px solid #887e68; border-radius: .65rem;
 }
-.directory-filter > input { grid-column: 1 / -1; }
+.directory-filter label { display: grid; gap: .35rem; font-weight: 600; min-width: 0; }
+.directory-filter :is(input[type="search"],select,button) { min-height: 44px; font-size: 1rem; font-weight: 400; }
+.directory-results { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+.directory-results a { display: inline-flex; align-items: center; min-height: 44px; }
 .directory-filter .open-filter { display:flex; align-items:center; gap:.5rem; min-height:44px; }
 @media (min-width: 1000px) {
   .directory-filter { grid-template-columns: minmax(0,2fr) minmax(0,1fr) minmax(0,1.3fr) auto auto; }
-  .directory-filter > input { grid-column: auto; }
 }
 @media (max-width: 999px) {
   .directory-filter { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .directory-query { grid-column: 1 / -1; }
 }
 .directory-filter .open-filter input { width:1.2rem; height:1.2rem; padding:0; }
 .bulletin { border-left:5px solid #e6a534; }
+.stars { color: #86500c; letter-spacing: .08em; }
+.review { border-top: 1px solid #d6d1c5; padding-block: 1rem; }
+.review p { white-space: pre-wrap; }
+.review form { display: inline-block; margin-right: .75rem; }
+.review-editor fieldset { min-width: 0; margin: 1rem 0; }
+.review-editor input[name="name"], .review-editor textarea {
+  display: block; width: 100%; box-sizing: border-box; padding: .65rem;
+  border: 1px solid #887e68; border-radius: .5rem; font: inherit; font-weight: 400;
+}
+.review-editor legend { font-weight: bold; }
+.review-editor label:has(input:checked) { background: #edf3ea; }
+.review-editor button, .review button { min-height: 44px; }
+.review-editor fieldset label { display: flex; align-items: center; gap: .75rem; min-height: 44px; margin: 0; }
+.review-editor input[type="radio"] { width: 1.25rem; height: 1.25rem; margin: 0; }
+#reviews summary { cursor: pointer; padding-block: .75rem; }
 .bulletin p { white-space:pre-wrap; overflow-wrap:anywhere; }
 .village-pins { display:flex; gap:.6rem; flex-wrap:wrap; }
 .village-pins a { background:#edf3ea; padding:.75rem 1rem; border-radius:10px; overflow-wrap:anywhere; font-weight:600; }

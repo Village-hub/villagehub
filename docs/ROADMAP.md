@@ -14,18 +14,29 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ## v0.15.0 — Resident reviews and contributions
 
+### Village directory
+
+- [ ] Check the 44px sheep logo on desktop and mobile and the matching browser icons. Verify private Saved items from My villages, Manage and a saved listing or event, including removal and suspended villages.
+
+- [ ] Verify visible filters, result counts and retention of **Businesses open now** across feed pages on UAT. Measure Worker CPU with a busy directory after reusing London date formatters and one clock per search.
+
 ### Reviews on business, club and community group pages
 
-- [ ] Let signed-in residents of the listing’s village leave a star rating and a short written review. Use a labelled one-to-five-star choice that works with a keyboard and screen reader. Check membership and listing visibility on the server.
-- [ ] Show the average rating and review count near the page title. Show “No reviews yet” until the first review. At the bottom, show the five latest published reviews, newest first, with display name, stars, date and text. Keep email addresses private.
-- [ ] Let residents update or remove their own review. An edit replaces the previous rating in the average. Support reporting and moderation. Exclude removed or hidden reviews from the score, count and feed. Test the sixth review, edits, removals and suspended villages.
+- [x] Let signed-in residents of the listing’s village leave a star rating and a short written review. Use a labelled one-to-five-star choice that works with a keyboard and screen reader. Check membership and listing visibility on the server.
+- [x] Show the average rating and review count near the page title. Show “No reviews yet” until the first review. At the bottom, show the five latest published reviews, newest first, with display name, stars, date and text. Keep email addresses private.
+- [x] Let residents update or remove their own review. An edit replaces the previous rating in the average. Support reporting and moderation. Exclude removed or hidden reviews from the score, count and feed. Test the sixth review, edits, removals and suspended villages.
+
+[PR #138](https://github.com/Village-hub/villagehub/pull/138) · Apply migrations 0023 and 0024 before the Worker. Local evidence includes `node scripts/smoke-reviews.mjs`, keyboard submission without JavaScript at 320–1366px, upgraded local D1 export and SQLite restore. Verify signed-in reporting and the village moderation queue on UAT before release.
 
 ### My contributions
 
-- [ ] Give each user a personal breakdown and total. Count reviews written, updates to existing reviews, businesses suggested, clubs or community groups suggested, and contributions to the Village Hub GitHub repository separately. Keep the design open to more contribution types.
-- [ ] Count each saved change once. Repeated submissions, unchanged saves and sync retries should not inflate totals. A review update counts as an update without adding a second review. Show the status of pending suggestions and agree how rejected or removed content affects totals.
-- [ ] Offer voluntary GitHub account linking with verified ownership and an unlink option. Define eligible activity such as merged pull requests, issues and code reviews. Avoid double counting commits within a pull request. Never match accounts by public email. Check API limits and the £0/month target before enabling sync.
-- [ ] Keep contribution history private by default. Agree what users can share and how account deletion affects attribution before publishing any counts.
+- [x] Show the signed-in user a private total for reviews, review edits, business suggestions, group suggestions and optional GitHub activity. Pending and published suggestions count once. Exclude rejected, removed and hidden content and suspended villages. Show pending suggestions by name and village.
+- [x] Keep suggestion credit independent of ownership. Include new linked-village submissions, exclude refreshes and anonymous submissions. Count edits to visible reviews separately. Never backfill from ownership or moderation revisions. Remove private attribution on account deletion.
+- [x] Offer an optional display name under My account. Use it in signed-in greetings and suggest it on new reviews. Existing public review names stay unchanged.
+- [x] Add voluntary GitHub verification, refresh and unlink. Replace the private snapshot of public merged pull requests, authored issues and distinct other people's pull requests reviewed. Never match by email or count commits separately.
+- [ ] Verify [optional GitHub setup](DEPLOYMENT.md#optional-github-contribution-counts) with a test account before enabling it. Keep statistics private. Any future public sharing needs a separate decision.
+
+[PR #138](https://github.com/Village-hub/villagehub/pull/138) · Migration 0024. Local evidence includes `node scripts/smoke-contributions.mjs`, simulated GitHub responses, a fresh and upgraded local D1 database, export and restore, and no-script Edge checks at 320–1366px.
 
 ## v0.14.0 — Easier business and group management
 

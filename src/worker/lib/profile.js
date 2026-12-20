@@ -195,31 +195,39 @@ export function profileFields(json, form) {
     ${featureFields(features, form)}`;
 }
 
-function scheduleAt({ hours = {}, exceptions = [] }, now) {
+function scheduleClock(now) {
   const parts = ukParts(now);
   const date = [parts.year, parts.month, parts.day].map(n => String(n).padStart(2, '0')).join('-');
+  const local = [parts.hour, parts.minute].map(n => String(n).padStart(2, '0')).join(':');
+  return { date, local, weekday: days.findIndex(day => day.startsWith(parts.weekday)) };
+}
+
+function scheduleAt({ hours = {}, exceptions = [] }, { date, local, weekday }) {
   const upcoming = exceptions.filter(e => e.until >= date).sort((a, b) => a.from.localeCompare(b.from));
   const override = upcoming.find(e => e.from <= date);
-  const today = override || hours[days.findIndex(day => day.startsWith(parts.weekday))];
-  const local = [parts.hour, parts.minute].map(n => String(n).padStart(2, '0')).join(':');
+  const today = override || hours[weekday];
 
   const active = (today?.start && today.start <= local && local < today.end) ||
     (today?.second && today.second <= local && local < today.finish);
   return { today, override, upcoming, active, local, date };
 }
 
-export function openBusiness(listing, now = Date.now()) {
-  if (listing.kind !== 'business' || !listing.profile_json) return false;
-  const profile = JSON.parse(listing.profile_json);
-  return (!profile.availability || profile.availability === 'regular') && Boolean(scheduleAt(profile, now).active);
+// Share one London clock across this request's directory, never across requests.
+export function openBusinessAt(now = Date.now()) {
+  const clock = scheduleClock(now);
+  return listing => {
+    if (listing.kind !== 'business' || !listing.profile_json) return false;
+    const profile = JSON.parse(listing.profile_json);
+    return (!profile.availability || profile.availability === 'regular') && Boolean(scheduleAt(profile, clock).active);
+  };
 }
 
 function nextMeeting(profile, now) {
   // Use UK noon for subsequent calendar days to avoid DST boundary skips.
-  const current = scheduleAt(profile, now);
+  const current = scheduleAt(profile, scheduleClock(now));
   const noon = Date.parse(current.date + 'T12:00:00Z');
   for (let i = 0; i <= 7; i++) {
-    const { today, date } = i ? scheduleAt(profile, noon + i * 86400000) : current;
+    const { today, date } = i ? scheduleAt(profile, scheduleClock(noon + i * 86400000)) : current;
     const start = [today?.start, today?.second].find(t => t && (i || t > current.local));
     if (start) {
       const label = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Europe/London' }).format(noon + i * 86400000);
@@ -229,10 +237,11 @@ function nextMeeting(profile, now) {
   return '';
 }
 
-export function listingSummary(listing, village, preview = false) {
+export function listingSummary(listing, village, preview = false, reviewSummary = '') {
   const heading = preview ? 'h2' : 'h1';
   return `<span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${esc(village.name)}</span>
     <${heading}>${esc(listing.title)}</${heading}>
+    ${reviewSummary}
     ${listing.description ? `<p>${esc(listing.description)}</p>` : ''}
     ${publicProfile(listing, Date.now(), listing.url)}`;
 }
@@ -242,7 +251,7 @@ export function publicProfile(listing, now = Date.now(), website = '') {
   const { hours = {}, links = [], instagram, phone, facebook, address, postcode } = profile;
   const place = [address, postcode].filter(Boolean).join(', ');
   const group = listing.kind === 'group';
-  const { today, override, upcoming, active } = scheduleAt(profile, now);
+  const { today, override, upcoming, active } = scheduleAt(profile, scheduleClock(now));
   const badge = active ? (group ? 'Meeting now' : 'Open now') :
     override ? (override.start ? 'Special hours today' : 'Closed today') :
     today?.mode === 'arrange' ? 'By arrangement today' : '';

@@ -14,7 +14,7 @@
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
 import { registryAction } from './registry.js';
 import { listingAction } from './listings.js';
-import { createApprovedVillage, decideListing, residentErasure } from '../lib/db.js';
+import { createApprovedVillage, decideListing, residentErasure, setDisplayName } from '../lib/db.js';
 import { residentAction } from './residents.js';
 import { notifyListingDecision, notifyClosedClaims } from '../lib/review-mail.js';
 import { parseVillageContent } from '../lib/village-content.js';
@@ -49,6 +49,14 @@ export async function handleAdminAction(request, env) {
   }
 
   const segs = url.pathname.replace(/^\/api\/manage\//, '').split('/').filter(Boolean);
+  if (segs.join('/') === 'account/display-name') {
+    const value = form.get('display_name');
+    if (typeof value !== 'string' || value.trim().length > 40 || /[@\x00-\x1f]/.test(value)) {
+      return redirect('/manage?account=1&err=Use+up+to+40+characters+without+email+addresses+or+%40+signs.');
+    }
+    await setDisplayName(env, email, value.trim());
+    return redirect('/manage?account=1&ok=Display+name+saved.');
+  }
   if (segs[0] === 'residents') return residentAction(env, email, segs.slice(1), form);
   if (segs[0] === 'registry' && segs.length === 2) return registryAction(env, email, segs[1], form);
   if (segs[0] === 'villages' && segs[1]) {

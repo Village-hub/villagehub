@@ -224,6 +224,13 @@ for (let i = 1; i <= 8; i++) {
 }
 const feed = async path => (await visit(path)).split('<h2>Village feed</h2>')[1].split('</section>')[0];
 const mixed = await feed('/?q=hill');
+const filtered = await visit('/?q=hill&open=1');
+assert.match(filtered, /open=1&amp;feed=posts#village-feed/);
+assert.match(filtered, /open=1&amp;feed=all&amp;page=2#village-feed/);
+assert.match(filtered, /name="open" value="1" checked/);
+assert.match(filtered, /Search in Hill/);
+assert.match(filtered, /\d+ results?<\/strong>/);
+assert.doesNotMatch(await feed('/?open=0'), /open=/);
 assert.equal(mixed.match(/class="activity"/g).length, 6);
 assert.match(mixed, /Village update 8/);
 assert.match(mixed, /Village event 1/);

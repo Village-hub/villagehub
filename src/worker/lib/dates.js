@@ -8,6 +8,15 @@
  */
 
 const UK_TZ = 'Europe/London';
+const UK_PARTS_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: UK_TZ,
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', weekday: 'short',
+});
+const UK_OFFSET_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: UK_TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+});
 
 /** Parse a stored UTC string ('YYYY-MM-DD HH:MM:SS') to epoch ms; NaN if invalid. */
 export function parseUtc(utc) {
@@ -35,13 +44,8 @@ export function toIcsStampUtc(epochMs) {
 export function ukParts(epochMs) {
   const d = new Date(epochMs);
   if (Number.isNaN(d.getTime())) return null;
-  const fmt = new Intl.DateTimeFormat('en-GB', {
-    timeZone: UK_TZ,
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', weekday: 'short',
-  });
   const parts = {};
-  for (const p of fmt.formatToParts(d)) parts[p.type] = p.value;
+  for (const p of UK_PARTS_FMT.formatToParts(d)) parts[p.type] = p.value;
   return {
     year: +parts.year,
     month: +parts.month,          // 1-12
@@ -65,12 +69,8 @@ export function ukParts(epochMs) {
 
 /** Europe/London UTC offset in ms at a given instant (0 in GMT, 3600000 in BST). */
 function ukOffsetMs(epochMs) {
-  const dtf = new Intl.DateTimeFormat('en-GB', {
-    timeZone: UK_TZ, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-  });
   const parts = {};
-  for (const p of dtf.formatToParts(new Date(epochMs))) {
+  for (const p of UK_OFFSET_FMT.formatToParts(new Date(epochMs))) {
     if (p.type !== 'literal') parts[p.type] = p.value;
   }
   // en-GB can render midnight as '24' with hour12:false — same guard as ukParts().
