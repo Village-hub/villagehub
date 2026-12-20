@@ -4,21 +4,45 @@
 
 Use one focused PR per task. Link the PR and record test evidence when ticking an item. Use disposable data for reproductions.
 
-## v0.14.0 — Listing covers and new village review
+## v0.14.0 — Easier business and group management
+
+### Make it clear where you are and how to get back
+
+- [ ] Give public pages a visible trail from **Village Hub** through the named village and its directory to the current business or group. Use real links that also work after opening a shared link directly.
+- [ ] Distinguish **Manage** from the public page. Show the village, page name and current task while editing. Make it easy to return to **My businesses and groups**, view the public page or switch to another page without using the browser Back button.
+- [ ] Carry that context into posts, events, claims and village administration. Return people to the relevant page after saving or cancelling. Keep links in the correct village on UAT and production.
+- [ ] Test a resident finding a group and returning to its village, and an owner switching between two similarly named pages in different villages. Check direct links, signed-out views, keyboard focus, long names, narrow screens and 200% zoom.
+
+### Make everyday tasks easy to find
+
+- [ ] Use familiar Facebook conventions where they help. Give people a clear page name and cover, a visible **About** section, recent **Posts** and upcoming **Events**. Use plain words with icons, readable text, strong contrast and large, well-spaced controls. Keep essential actions visible without opening a menu or hovering.
+- [ ] On **Manage**, show **My businesses and groups** prominently to owners. Show each page's name, village and status with **Manage page** and **View public page** side by side. Keep village administration separate. Give owners a **Manage page** shortcut on their public page.
+- [ ] Test with older residents and owners who already use Facebook, on phones and computers. Without prompting, ask residents to find a phone number and the next meeting. Ask owners to change a category, update availability, replace a banner and check what visitors see. Record where people hesitate or need help, revise the wording or layout and repeat. Check keyboard use and 200% zoom.
+
+### One management page per business or group
+
+- [ ] Put the existing editing tools together. Start with **Page details**, **Cover photo** and either **Opening hours** or **Meetings**. Let owners and co-owners edit the name, category, description, address, directions, public contacts, website, social links and other public details. Keep private claims, permissions and ownership changes separate.
+- [ ] Show the page name and village throughout. Provide a public preview, clear **Save changes** and **Cancel** actions, and a confirmation saying whether changes are live or waiting for review. Keep entered values on errors and explain how to correct them beside the relevant field.
+- [ ] Move cover upload, crop, description, replacement and removal into management. Show the existing banner there. Keep the public page for viewing, with no upload form. Retain removal for local Village Owners and Site Owners and record moderation actions. Check permissions on every request, including across villages and linked listings.
+- [ ] Keep the existing [cover safeguards](IMAGES.md), including one 640 × 360 WebP up to 250 KB, publishing permission, alt text, independent validation and storage limits. Test mobile and keyboard editing, replacement, archive, deletion and recovery. Verify object backup and restore separately from D1.
+- [ ] Check decoder CPU and memory with malformed and oversized files. Verify metadata removal, reporting, privacy, separate private buckets and usage monitoring against the £0 monthly target. Keep ordinary profile editing usable without JavaScript.
+
+### Business availability
+
+- [ ] Let businesses choose **Regular opening hours**, **Call anytime** or **No fixed hours** without inventing a weekly schedule. Keep existing hours and by-arrangement entries editable. Apply the same choices to new submissions, edits, previews and profile completeness checks.
+- [ ] For **Call anytime**, show the public phone number as a tap-to-call link. If missing, ask for a public number or offer **No fixed hours**. Never use a private account or claim email. Calling availability does not imply a 24-hour opening or emergency service. Only scheduled opening hours qualify for **Open now**.
+
+### Group meetings as recurring events
+
+- [ ] Replace the business hours prompt for groups with **Add a meeting**. Allow no regular meetings, one-off events and repeating meetings. Start with weekly, fortnightly and monthly patterns, including “first Tuesday of the month”. Capture start date, local times, venue and an optional end date.
+- [ ] Show the next meeting on the group page and the same occurrences in village events, the calendar and calendar downloads. Keep UK local times across clock changes. Allow changing or cancelling one date or the series. Avoid duplicates and preserve saved events when other dates change.
+- [ ] Preserve existing meeting information. Let owners preview and confirm conversion before publishing recurring events. Test groups with no schedule, skipped dates, hidden listings and suspended villages.
 
 ### Account display names
 
 - [ ] Let users choose, edit or clear a display name in account settings. Trim, limit length and escape on output. Use “Member” when unset. Never derive names from email addresses.
 - [ ] Replace email labels on village pages, dashboard greetings, post attribution and the new village review list. Keep email private for sign-in, account confirmation and restricted administration where required. Preserve explicitly published business contact details.
 - [ ] Keep identity and permissions independent of names. Test duplicate names, existing accounts, malicious input, account erasure and missing names across pages and feeds.
-
-### One cover per business or group
-
-- [ ] Trial a local editor during v0.13 UAT. Choose JPEG, PNG or WebP, drag or use the keyboard to position, zoom, reset and preview a 16:9 crop. Export a static WebP up to 1280 × 720 and 250 KB. See [image checks](IMAGES.md).
-- [ ] Prove independent decode, validation and metadata removal within Worker Free limits before accepting uploads. Measure memory and CPU with malformed and oversized inputs.
-- [ ] Verify separate private UAT and production R2 targets, quotas, read monitoring, export and restore before enabling each environment. Keep the £0/month target. Store only the processed cover through a portable adapter.
-- [ ] Let listing owners and co-owners add, replace or remove one cover on the listing detail page. Require publishing rights and alt text. Keep the placeholder and existing forms usable without JavaScript. Test moderation, reporting, removal, privacy and cleanup on replacement, archive and deletion.
-- [ ] Verify phone, desktop and keyboard use and permissions across listings and villages. Defer directory thumbnails, village banners, feed and event images and galleries.
 
 ### Automatic village approval and retrospective review
 
@@ -28,6 +52,8 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 - [ ] Test concurrent requests, replay, unauthorised actions, private requester details, suspension across hosts and discovery, and recovery. Verify reviewed villages leave the queue without changing their visibility.
 
 ## v0.13.0 — Resident membership and village layout
+
+Includes [listing covers](IMAGES.md) with owner uploads and Village Owner or Site Owner removal. See [#120](https://github.com/Village-hub/villagehub/pull/120), [#121](https://github.com/Village-hub/villagehub/pull/121) and [#122](https://github.com/Village-hub/villagehub/pull/122).
 
 **Primary goal:** A signed-in resident can make Tideswell their home village and keep up with other villages they join. The current “I'm a resident” answer records a preference only. Never enrol existing accounts automatically.
 
@@ -59,7 +85,7 @@ Keep the Worker easy to navigate as features grow, without adding frameworks or 
 
 - [x] **Split `src/worker/routes/village.js` into focused modules** — [PR #124](https://github.com/Village-hub/villagehub/pull/124) separates the 1,072-line file into `village.js` (dispatcher, home page and listing page), `village-events.js` (calendar, event pages, `.ics` feeds and event management), `village-content.js` (feed, RSS, `/submit`, group pages and feed posting) and `village-shared.js` (shared session, access and rendering helpers), with no circular imports or behaviour changes.
 - [ ] **Consolidate remaining inline SQL into `src/worker/lib/db.js`** — move existing route-level queries out of `src/worker/routes/admin.js`, `src/worker/routes/manage.js` and the split `village*.js` modules into `lib/db.js` (in focused PRs) so database access stays behind one adapter as described in [EXIT_PLAN.md](../EXIT_PLAN.md).
-- [ ] **Review cover-read caching before production rollout** — keep the publication/current-key checks and atomic D1 budget reservations documented in [IMAGES.md](IMAGES.md) for the UAT pilot, and decide whether edge caching or updated `Cache-Control` rules are needed before enabling covers broadly.
+- [ ] **Review cover-read caching during beta** — keep the publication/current-key checks and atomic D1 budget reservations documented in [IMAGES.md](IMAGES.md) for both environments, and decide whether edge caching or updated `Cache-Control` rules are needed before enabling covers broadly.
 
 ## v0.9.0 — Reliable listings and easier browsing
 
@@ -132,7 +158,8 @@ UAT includes CI reporting, private diagnostics, beta guidance, feed privacy, gat
 
 ### Later backlog
 
-- Village hero uploads and images in feed posts and events.
+- Optional small business or group logo in addition to the cover photo. Try it beside the listing name on village directory cards. Compare layouts with and without a logo, long names, narrow screens and enlarged text. Review storage and read costs before enabling extra images.
+- Village hero uploads, directory thumbnails, galleries and images in feed posts and events.
 - A separate village forum needs a moderation plan. Keep public feeds limited to authorised publishers.
 
 ## v1.0.0 — Deferred until after beta

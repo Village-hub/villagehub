@@ -16,6 +16,8 @@ import { listingCover } from './covers.js';
 import { getFirst, getAll, publicListing, publicPosts, publicPostById } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
+import { hubHome, pageTrail } from '../lib/navigation.js';
+import { isListingOwner } from '../lib/roles.js';
 import { joinControl, saveControl } from './residents.js';
 import { isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { slugFromHostname, villageDomain } from '../lib/village.js';
@@ -85,7 +87,7 @@ export async function handleVillageHost(request, env) {
   }
   const listing = path.match(/^\/listings\/([1-9]\d*)$/);
   if (listing && Number.isSafeInteger(+listing[1])) {
-    return renderListingPage(env, village, +listing[1], email);
+    return renderListingPage(env, { ...village, hubHome: hubHome(url, env) }, +listing[1], email);
   }
   if (path === '/events') return handleEventsRoute(request, env, village, url);
   const icsMatch = path.match(/^\/events\/(\d+)\/ics\.ics$/);
@@ -271,10 +273,15 @@ async function renderListingPage(env, village, id, email) {
   if (!listing) return missingPage('Listing');
   const posts = await publicPosts(env, village.id, 20, id);
   const publish = canPublishAs(await publisherAccess(env, village.id, email), id);
+  const ownsPage = await isListingOwner(env, email, id);
   return htmlPage(`${listing.title} · ${village.name}`, `
-    <p><a href="/#directory">← ${escapeHtml(village.name)} directory</a></p>
+    ${pageTrail([[village.hubHome, 'Village Hub'], ['/', village.name], ['/#directory', 'Directory']], listing.title)}
+    ${ownsPage ? `<nav class="manage-nav" aria-label="Page owner">
+      <a class="page-action" href="/manage?listings=${encodeURIComponent(village.slug)}&amp;edit=${id}">Manage page</a>
+      <a href="/manage#owned-pages">My businesses and groups</a>
+    </nav>` : ''}
     <article class="card public-listing">
-      ${await listingCover(env, village, id, email)}
+      ${await listingCover(env, village, id, email, { ownsPage })}
       ${listingSummary(listing, village)}
       ${await saveControl(env, email, 'listing', id)}
       ${claimLink(listing)}

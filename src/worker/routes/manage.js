@@ -33,7 +33,7 @@ export async function handleManage(request, env) {
   }
   if (!email) return renderLogin(url, env);
   if (url.searchParams.has('organisation')) return organisationFinder(env, url);
-  if (url.searchParams.has('listings') || url.searchParams.has('claim')) return listingPage(env, email, url.searchParams);
+  if (url.searchParams.has('listings') || url.searchParams.has('claim')) return listingPage(env, email, url.searchParams, url);
 
   // Phase 4: list the villages this user belongs to (membership rows join via users.email).
   const memberships = await getAll(
@@ -89,7 +89,7 @@ export async function handleManage(request, env) {
   {
     const rows = await getAll(
       env,
-      `SELECT v.slug AS village_slug, l.id, l.title, l.status, l.archived_at, l.owner_user_id, pu.email AS primary_email
+      `SELECT v.slug AS village_slug, v.name AS village_name, l.id, l.title, l.status, l.archived_at, l.owner_user_id, pu.email AS primary_email
          FROM listing_owners lo
          JOIN listings l ON l.id = lo.listing_id
          JOIN villages v ON v.id = l.village_id
@@ -243,7 +243,7 @@ function renderDashboard(email, memberships, env, admin, notice, owned, pendingL
 
   const pendingClaims = claims.length ? `<section class="card"><h2>Claims awaiting review</h2>
     <ul>${claims.map(l => `<li><a href="/manage?claim=${l.id}">${escapeHtml(l.title)}</a> · ${escapeHtml(l.name)}</li>`).join('')}</ul>
-    <p class="muted">Approved claims appear under Your listings. Closed requests disappear from this list.</p>
+    <p class="muted">Approved claims appear under My businesses and groups. Closed requests disappear from this list.</p>
   </section>` : '';
   const listingAdmin = queues.length ? `<section class="card"><h2>Manage listings</h2>
     <p>Select a village to edit listings, review suggestions and handle ownership requests. New listings you add here are public and unclaimed.</p>
@@ -253,8 +253,8 @@ function renderDashboard(email, memberships, env, admin, notice, owned, pendingL
     </div>`).join('')}
   </section>` : '';
   const budget = admin?.budget;
-  const usage = budget ? `<section class="card"><h2>UAT cover budget ${budget.enabled ? '' : '· paused'}</h2>
-    <p>Reserved for this pilot, including failed attempts. These counters do not reset each month.</p>
+  const usage = budget ? `<section class="card"><h2>Cover storage budget ${budget.enabled ? '' : '· paused'}</h2>
+    <p>Reserved for this site, including failed attempts. These counters do not reset each month.</p>
     <ul><li>${budget.bytes.toLocaleString('en-GB')} / 5,000,000,000 bytes</li>
     <li>${budget.writes.toLocaleString('en-GB')} / 500,000 writes</li>
     <li>${budget.reads.toLocaleString('en-GB')} / 5,000,000 reads</li></ul></section>` : '';
@@ -270,11 +270,11 @@ function renderDashboard(email, memberships, env, admin, notice, owned, pendingL
     ${notice ? `<div class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
     <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
     <div class="manage-sections">
+      ${listingCards}
       ${residentCard}
       ${listingAdmin ? `<details id="village-admin"><summary>Manage listings and pins · ${queues.reduce((n, v) => n + v.pending + v.requests, 0)} awaiting review</summary>${listingAdmin}</details>` : ''}
       ${ownerCards}
       ${adminCard ? `<details id="site-admin"><summary>Site administration</summary>${adminCard}</details>` : ''}
-      ${listingCards ? `<details id="owned-pages"><summary>Your listings</summary>${listingCards}</details>` : ''}
       ${pendingClaims ? `<details id="my-claims"><summary>Claims awaiting review (${claims.length})</summary>${pendingClaims}</details>` : ''}
       <details id="my-account"><summary>My account</summary>
         <div class="card"><h2>Village management roles</h2>${villageLinks}</div>
@@ -329,10 +329,13 @@ function renderMyListingsCard(listings, env) {
     .map((l) => {
       const home = escapeHtml(l.home);
       const owners = l.owner_emails.join(', ');
-      return `<li><strong>${escapeHtml(l.title)}</strong> <span class="muted">(${escapeHtml(l.village_slug)} · ${l.archived_at ? 'archived' : escapeHtml(l.status)})</span>
-        <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}">${l.archived_at ? 'Restore listing' : 'Edit or archive'} #${l.id}</a>
+      return `<li><h3>${escapeHtml(l.title)}</h3>
+        <a href="${home}/">${escapeHtml(l.village_name)}</a> · ${l.archived_at ? 'Archived' : escapeHtml(l.status)}
+        <div class="manage-nav">
+          <a class="page-action" href="${home}/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}">${l.archived_at ? 'Restore listing' : 'Manage page'}</a>
+          ${l.status === 'published' && !l.archived_at ? `<a href="${home}/listings/${l.id}">View public page</a>` : ''}
+        </div>
         ${l.status === 'published' && !l.archived_at ? `<nav class="manage-nav" aria-label="Manage ${escapeHtml(l.title)}">
-          <a href="${home}/listings/${l.id}">View listing</a>
           <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;share=${l.id}">Manage other villages</a>
           <a href="${home}/post?listing_id=${l.id}">Post an update</a>
           <a href="${home}/post?manage=1&amp;listing_id=${l.id}">My posts</a>
@@ -340,6 +343,7 @@ function renderMyListingsCard(listings, env) {
           <a href="${home}/events/manage?listing_id=${l.id}">Manage events</a>
         </nav>` : ''}
         <details><summary>Manage ownership</summary>
+        <p>Co-owners must have signed in at least once. Transferring ownership hands the page to another organiser and removes your access.</p>
         <p class="muted" style="margin:.25rem 0">Owners: ${escapeHtml(owners)}${l.is_primary ? ' — you are the primary owner' : ''}</p>
         ${invitation(env, l, false)}
         <form method="post" action="/api/manage/villages/${encodeURIComponent(l.village_slug)}/listings/owners" style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.25rem 0">
@@ -352,14 +356,13 @@ function renderMyListingsCard(listings, env) {
     })
     .join('\n        ');
   return `
-    <div class="card">
-      <h2 id="my-listings" tabindex="-1" style="margin-top:0">Your listings</h2>
-      <p class="muted">Listings you own. Add or remove co-owners by email — they must have signed in at least once (v1 rule). Transferring primary ownership hands the listing to a new organiser and removes you from its owner set.</p>
-      <ul style="padding-left:1.2rem;margin:.5rem 0">
+    <section class="card" id="owned-pages">
+      <h2 id="my-listings" tabindex="-1" style="margin-top:0">My businesses and groups</h2>
+      <ul class="owner-pages">
         ${items(listings.filter(l => !l.archived_at && l.status !== 'rejected'))}
       </ul>
       ${hidden.length ? `<details><summary>Rejected and archived (${hidden.length})</summary><ul>${items(hidden)}</ul></details>` : ''}
-    </div>`;
+    </section>`;
 }
 
 /** Phase 6 "What best describes you?" onboarding card — three plain server-rendered forms, no client JS. */

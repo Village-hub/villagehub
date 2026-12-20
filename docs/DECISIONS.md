@@ -69,3 +69,7 @@ Use a private R2 Standard binding behind the storage adapter and cumulative D1 r
 ## 19 December 2026 · Split `routes/village.js` into focused modules
 
 Decomposed the 1,072-line `src/worker/routes/village.js` into four acyclic sibling modules (`village.js`, `village-events.js`, `village-content.js`, `village-shared.js`) in [PR #124](https://github.com/Village-hub/villagehub/pull/124). `handleVillageHost` stays the single entry exported to `src/worker/index.js`, so routing order, HTML output, permissions, schema and cost posture are unchanged. Moving remaining inline SQL from `routes/admin.js`, `routes/manage.js` and `routes/village*.js` into `lib/db.js` is tracked separately in [ROADMAP.md](ROADMAP.md#codebase-maintainability) to keep each PR focused.
+
+## 19 December 2026 · Production beta covers
+
+Beta testers use production. Include covers in v0.13 with separate private Standard buckets and budgets. Require the production village hostname to match the listing. Keep the standalone preview and test fixtures on UAT.

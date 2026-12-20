@@ -1,4 +1,4 @@
-// Local browser prototype. Coordinates are fractions of the available travel.
+// Coordinates are fractions of the available travel.
 export function crop(width, height, zoom = 1, x = .5, y = .5) {
   const scale = Math.min(width / 16, height / 9) / zoom;
   if (!(scale >= 1)) throw new Error('Choose a larger picture or zoom out.');

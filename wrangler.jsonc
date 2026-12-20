@@ -1,6 +1,6 @@
 {
   "name": "village-hub",
-  "main": "./src/worker/uat-entry.js",
+  "main": "./src/worker/entry.js",
   "r2_buckets": [
     { "binding": "COVERS", "bucket_name": "village-hub-uat-covers" }
   ],
