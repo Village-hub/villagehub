@@ -21,6 +21,7 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ### One management page per business or group
 
+- [x] Let owners tick shared facilities and relevant business services, club activities or community options. Show only selected features on public pages.
 - [ ] Put the existing editing tools together. Start with **Page details**, **Cover photo** and either **Opening hours** or **Meetings**. Let owners and co-owners edit the name, category, description, address, directions, public contacts, website, social links and other public details. Keep private claims, permissions and ownership changes separate.
 - [ ] Show the page name and village throughout. Provide a public preview, clear **Save changes** and **Cancel** actions, and a confirmation saying whether changes are live or waiting for review. Keep entered values on errors and explain how to correct them beside the relevant field.
 - [ ] Move cover upload, crop, description, replacement and removal into management. Show the existing banner there. Keep the public page for viewing, with no upload form. Retain removal for local Village Owners and Site Owners and record moderation actions. Check permissions on every request, including across villages and linked listings.
