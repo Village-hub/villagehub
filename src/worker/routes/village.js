@@ -71,7 +71,7 @@ export async function handleVillageHost(request, env) {
   }
   const listing = path.match(/^\/listings\/([1-9]\d*)$/);
   if (listing && Number.isSafeInteger(+listing[1])) {
-    return renderListingPage(env, village, +listing[1], email, url);
+    return renderListingPage(env, { ...village, hubHome: hubHome(url, env) }, +listing[1], email);
   }
   if (path === '/events') return handleEventsRoute(request, env, village, url);
   const icsMatch = path.match(/^\/events\/(\d+)\/ics\.ics$/);
@@ -326,14 +326,14 @@ function activityCards(items, village) {
     </article>`).join('');
 }
 
-async function renderListingPage(env, village, id, email, url) {
+async function renderListingPage(env, village, id, email) {
   const listing = await publicListing(env, village.id, id);
   if (!listing) return missingPage('Listing');
   const posts = await publicPosts(env, village.id, 20, id);
   const publish = canPublishAs(await publisherAccess(env, village.id, email), id);
   const ownsPage = await isListingOwner(env, email, id);
   return htmlPage(`${listing.title} · ${village.name}`, `
-    ${pageTrail([[hubHome(url, env), 'Village Hub'], ['/', village.name], ['/#directory', 'Directory']], listing.title)}
+    ${pageTrail([[village.hubHome, 'Village Hub'], ['/', village.name], ['/#directory', 'Directory']], listing.title)}
     ${ownsPage ? `<nav class="manage-nav" aria-label="Page owner">
       <a class="page-action" href="/manage?listings=${encodeURIComponent(village.slug)}&amp;edit=${id}">Manage page</a>
       <a href="/manage#owned-pages">My businesses and groups</a>
