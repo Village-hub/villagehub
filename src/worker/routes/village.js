@@ -19,7 +19,7 @@ import { listingReviews, moderationPage, reviewAction } from './reviews.js';
 import { getFirst, publicListing, publicPosts, publicPostById, villageHomeData } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
-import { hubHome, pageTrail } from '../lib/navigation.js';
+import { hubHome, pageTrail, PageTemplate } from '../lib/navigation.js';
 import { joinControl, saveControl } from './residents.js';
 import { isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { slugFromHostname, villageDomain } from '../lib/village.js';
@@ -52,7 +52,7 @@ import {
 } from './village-content.js';
 
 /**
- * Main entry: returns a Response for village subdomains, or null to fall through
+ * Main entry: returns a Response or PageTemplate for village subdomains, or null to fall through
  * to static assets / other routes. Called from index.js before the ASSETS fallback.
  */
 export async function handleVillageHost(request, env) {
@@ -213,7 +213,7 @@ async function renderVillagePage(village, env, url, email) {
       </ul>
     </section>` : ''}
 
-    ${villageNotice(content)}
+    ${villageNotice(content, now)}
     ${pins.length ? `<section class="card"><h2>Pinned by the village</h2>
       <nav class="village-pins" aria-label="Pinned listings">${pins.map(l =>
         `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
@@ -285,18 +285,19 @@ async function renderVillagePage(village, env, url, email) {
     `<meta name="twitter:description" content="${escapeHtml(description)}">`,
   ].join('\n');
 
-  return new Response(`<!doctype html><html lang="en-GB"><head>
+  return new PageTemplate(`<!doctype html><html lang="en-GB"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${escapeHtml(village.name)} · Village Hub</title>${headMeta}
     <link rel="icon" href="/img/favicon.png">
     <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
     <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/village.css">
     <link rel="alternate" type="application/rss+xml" title="${escapeHtml(village.name)} feed" href="${escapeHtml(origin)}/feed">
-    <script src="/app.js" defer></script></head><body>${body}</body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+    <script src="/app.js" defer></script></head><body>${body}</body></html>`);
 }
 
 function shortSummary(text) {
-  const chars = Array.from(text);
+  if (text.length <= 110) return text;
+  const chars = Array.from(text.slice(0, 222));
   return chars.length > 110 ? chars.slice(0, 109).join('').trimEnd() + '…' : text;
 }
 

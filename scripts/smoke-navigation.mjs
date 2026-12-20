@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { layout } from '../src/worker/lib/html.js';
-import { pageNavigation } from '../src/worker/lib/navigation.js';
+import { pageNavigation, PageTemplate } from '../src/worker/lib/navigation.js';
+
+const home = await pageNavigation(new PageTemplate(`<a href="/events">Events</a>
+  <form method="get" action="/#directory"></form>
+  <a href="https://villagehub.uk/">Home</a><a href="//example.org/">External</a>
+  <link rel="stylesheet" href="/village.css">`),
+  new URL('https://village-hub.askewholdings.workers.dev/'), { previewPrefix: '/hill' });
+assert.equal(home.headers.get('cache-control'), 'no-store');
+assert.match(home.headers.get('content-type'), /^text\/html/);
+const preview = await home.text();
+assert.ok(preview.includes('href="/hill/events"') && preview.includes('action="/hill/#directory"'));
+assert.ok(preview.includes('href="/">Home') && preview.includes('href="/village.css"'));
+assert.ok(preview.includes('target="_blank" rel="noopener" href="//example.org/"'));
 
 async function render(url, env = {}) {
   const body = `<a href="#section">Jump</a><a href="mailto:user@example.org">Email</a>

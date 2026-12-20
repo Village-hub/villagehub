@@ -4,9 +4,10 @@ import { escapeHtml as esc } from './html.js';
 import { ukParts } from './dates.js';
 
 export function villageNotice({ announcement, expires }, now = Date.now()) {
+  if (!announcement) return '';
   const { year, month, day } = ukParts(now);
   const date = [year, month, day].map(n => String(n).padStart(2, '0')).join('-');
-  if (!announcement || (expires && expires < date)) return '';
+  if (expires && expires < date) return '';
   return `<aside class="card bulletin"><h2>Village announcement</h2><p>${esc(announcement)}</p>
     ${expires ? `<small>Until ${esc(expires)} inclusive</small>` : ''}</aside>`;
 }
