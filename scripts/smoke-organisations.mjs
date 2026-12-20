@@ -193,8 +193,11 @@ assert.ok(businessPage.includes('New name') && businessPage.includes('Opening ho
 const filtered = await home(calendar);
 assert.ok(filtered.includes('Hosted by New name') && !filtered.includes('Other fair'));
 assert.ok(filtered.includes('2090-07&amp;listing_id=' + id));
-const eventId = filtered.match(/href="\/events\/(\d+)"/)[1];
-assert.ok((await home('/events/' + eventId)).includes('Hosted by New name'));
+const [, eventId, query] = filtered.match(/href="\/events\/(\d+)(\?[^"]+)"/);
+assert.equal(query, calendar.slice('/events'.length).replace('&', '&amp;'));
+const detail = await home('/events/' + eventId + query.replace('&amp;', '&'));
+assert.ok(detail.includes('Hosted by New name'));
+assert.ok(detail.includes('href="/events' + query + '#calendar-results"'));
 assert.ok((await home('/events.ics')).includes('Hosted by New name'));
 assert.ok((await home(eventPath + '/' + eventId, admin)).includes('value="' + id + '" selected'));
 await action(id + '/archive', editor, {}, false);
