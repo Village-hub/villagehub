@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { openBusiness, publicProfile, parseProfile, profileFields, listingSummary } from '../src/worker/lib/profile.js';
+import { openBusinessAt, publicProfile, parseProfile, profileFields, listingSummary } from '../src/worker/lib/profile.js';
 import { parseVillageContent, villageNotice } from '../src/worker/lib/village-content.js';
 
 const monday = Date.parse('2026-06-01T12:00:00Z');
@@ -23,12 +23,12 @@ for (const kind of ['business', 'group']) {
 }
 const profile = { hours: { 0: { start: '09:00', end: '12:00', second: '14:00', finish: '16:00' } }, links: [] };
 const listing = kind => ({ kind, profile_json: JSON.stringify(profile) });
-assert.equal(openBusiness(listing('business'), monday), false);
-assert.equal(openBusiness(listing('business'), monday + 3600000), true);
-assert.equal(openBusiness(listing('group'), monday + 3600000), false);
+assert.equal(openBusinessAt(monday)(listing('business')), false);
+assert.equal(openBusinessAt(monday + 3600000)(listing('business')), true);
+assert.equal(openBusinessAt(monday + 3600000)(listing('group')), false);
 assert.match(publicProfile(listing('group'), monday), /Next scheduled meeting.*14:00/);
 profile.exceptions = [{ from: '2026-06-01', until: '2026-06-01' }];
-assert.equal(openBusiness(listing('business'), monday + 3600000), false);
+assert.equal(openBusinessAt(monday + 3600000)(listing('business')), false);
 assert.match(publicProfile(listing('group'), monday), /Monday,? 8 Jun/);
 const plumber = new URLSearchParams({
   kind: 'business', availability: 'call', start_0: '09:00', end_0: '17:00',
@@ -38,7 +38,7 @@ assert.match(parseProfile(plumber).error, /public phone number/);
 assert.match(profileFields(null, plumber), /value="call" selected/);
 plumber.set('phone', '01234 567890');
 const onCall = { kind: 'business', profile_json: parseProfile(plumber).json };
-assert.equal(openBusiness(onCall, monday), false);
+assert.equal(openBusinessAt(monday)(onCall), false);
 assert.deepEqual(JSON.parse(onCall.profile_json).exceptions, []);
 assert.match(publicProfile(onCall, monday), /Call anytime.*tel:01234567890/);
 assert.doesNotMatch(publicProfile(onCall, monday), /Open now|Opening hours/);
@@ -47,7 +47,7 @@ plumber.set('availability', 'flexible');
 plumber.delete('phone');
 const flexible = { kind: 'business', profile_json: parseProfile(plumber).json };
 assert.match(publicProfile(flexible), /No fixed hours/);
-assert.equal(openBusiness(flexible, monday), false);
+assert.equal(openBusinessAt(monday)(flexible), false);
 plumber.set('availability', 'events');
 assert.ok(parseProfile(plumber).error);
 const club = parseProfile(new URLSearchParams({ kind: 'group', group_schedule: 'events' }));

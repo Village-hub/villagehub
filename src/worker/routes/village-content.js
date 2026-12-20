@@ -36,6 +36,7 @@ export async function villageFeed(env, village, url) {
     for (const key of ['q', 'kind', 'category', 'month']) {
       if (url.searchParams.has(key)) params.set(key, url.searchParams.get(key));
     }
+    if (url.searchParams.get('open') === '1') params.set('open', '1');
     params.set('feed', kind);
     if (number > 1) params.set('page', number);
     return '/?' + escapeHtml(params.toString()) + '#village-feed';

@@ -6,6 +6,10 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ## v0.15.0 — Resident reviews and contributions
 
+### Village directory
+
+- [ ] Verify visible filters, result counts and retention of **Businesses open now** across feed pages on UAT. Measure Worker CPU with a busy directory after reusing London date formatters and one clock per search.
+
 ### Reviews on business, club and community group pages
 
 - [ ] Let signed-in residents of the listing’s village leave a star rating and a short written review. Use a labelled one-to-five-star choice that works with a keyboard and screen reader. Check membership and listing visibility on the server.

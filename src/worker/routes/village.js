@@ -12,7 +12,7 @@
  * modules: village-events.js, village-content.js, and village-shared.js.
  */
 import { parseUtc } from '../lib/dates.js';
-import { openBusiness, listingSummary } from '../lib/profile.js';
+import { openBusinessAt, listingSummary } from '../lib/profile.js';
 import { listingCover } from './covers.js';
 import { getFirst, getAll, publicListing, publicPosts, publicPostById } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
@@ -141,13 +141,15 @@ async function renderVillagePage(village, env, url, email) {
   const category = categories.find(c => c === url.searchParams.get('category'));
   const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
   const onlyOpen = url.searchParams.get('open') === '1';
-  const now = Date.now();
+  const isOpen = onlyOpen ? openBusinessAt() : null;
+  let resultCount = 0;
   const byCategory = new Map();
   for (const l of listings) {
-    if (onlyOpen && !openBusiness(l, now)) continue;
     const key = l.category_name || 'Other';
     if ((category && category !== key) || (kind && kind !== l.kind)) continue;
     if (needle && ![l.title, l.description, key].some(s => s?.toLowerCase().includes(needle))) continue;
+    if (isOpen && !isOpen(l)) continue;
+    resultCount++;
     if (!byCategory.has(key)) byCategory.set(key, []);
     byCategory.get(key).push(l);
   }
@@ -208,19 +210,24 @@ async function renderVillagePage(village, env, url, email) {
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
     ${listings.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
-      <input type="search" name="q" aria-label="Search local listings" placeholder="Search local listings" maxlength="100" value="${escapeHtml(query)}">
-      <select name="kind" aria-label="Listing type">
+      <label class="directory-query">Search in ${escapeHtml(village.name)}
+        <input type="search" name="q" placeholder="Name or keyword" maxlength="100" value="${escapeHtml(query)}">
+      </label>
+      <label>Listing type
+      <select name="kind">
         <option value="">All types</option>
         <option value="business"${kind === 'business' ? ' selected' : ''}>Businesses</option>
         <option value="group"${kind === 'group' ? ' selected' : ''}>Groups</option>
-      </select>
-      <select name="category" aria-label="Category"><option value="">All categories</option>
+      </select></label>
+      <label>Category
+      <select name="category"><option value="">All categories</option>
         ${categories.map(c => `<option${category === c ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('')}
-      </select>
+      </select></label>
       <label class="open-filter"><input type="checkbox" name="open" value="1"${onlyOpen ? ' checked' : ''}> Businesses open now</label>
       <button class="btn btn-green" type="submit">Search</button>
     </form>` : ''}
-    ${query || kind || category || onlyOpen ? '<p><a href="/#directory">Clear filters</a></p>' : ''}
+    ${query || kind || category || onlyOpen ? `<p class="directory-results"><strong>${resultCount} ${resultCount === 1 ? 'result' : 'results'}</strong>
+      <a href="/#directory">Clear filters</a></p>` : ''}
     ${[...byCategory.entries()].map(([catName, items]) => `
       <h3 class="directory-heading">${escapeHtml(catName)} <span>${items.length}</span></h3>
       <div class="directory-list">
@@ -231,7 +238,9 @@ async function renderVillagePage(village, env, url, email) {
           ${l.description ? `<p>${escapeHtml(shortSummary(l.description))}</p>` : ''}
           ${claimLink(l)}
         </article>`).join('\n        ')}
-      </div>`).join('\n    ') || (listings.length ? '<p>No listings match these filters.</p>' : '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>')}
+      </div>`).join('\n    ') || (listings.length
+        ? (onlyOpen && kind === 'group' ? '<p>To see groups, untick “Businesses open now” and search again.</p>' : '<p>No listings match these filters.</p>')
+        : '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>')}
     </section></div></main>
 
     <footer class="wrap village-footer">
