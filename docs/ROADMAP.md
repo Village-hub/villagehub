@@ -6,6 +6,13 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ## v0.14.0 — Easier business and group management
 
+### Make it clear where you are and how to get back
+
+- [ ] Give public pages a visible trail from **Village Hub** through the named village and its directory to the current business or group. Use real links that also work after opening a shared link directly.
+- [ ] Distinguish **Manage** from the public page. Show the village, page name and current task while editing. Make it easy to return to **My businesses and groups**, view the public page or switch to another page without using the browser Back button.
+- [ ] Carry that context into posts, events, claims and village administration. Return people to the relevant page after saving or cancelling. Keep links in the correct village on UAT and production.
+- [ ] Test a resident finding a group and returning to its village, and an owner switching between two similarly named pages in different villages. Check direct links, signed-out views, keyboard focus, long names, narrow screens and 200% zoom.
+
 ### Make everyday tasks easy to find
 
 - [ ] Use familiar Facebook conventions where they help. Give people a clear page name and cover, a visible **About** section, recent **Posts** and upcoming **Events**. Use plain words with icons, readable text, strong contrast and large, well-spaced controls. Keep essential actions visible without opening a menu or hovering.

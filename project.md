@@ -24,7 +24,7 @@ Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only be
 | v0.10.0 | Released with privacy checks, CI reporting, deployment safeguards, monitoring, contact arrangements and documentation. |
 | v0.11.0–v0.12.0 | Released during the [Tideswell beta](docs/BETA.md). Includes linked listings, feeds, recurring events, owner tools, pins and village discovery. |
 | v0.13.0 | Resident membership, home village, personalised updates, favourites and saved events. Wider directory and one moderated cover per business or group. |
-| [v0.14.0](docs/ROADMAP.md#v0140--easier-business-and-group-management) | Easier page management and cover editing, flexible business hours, recurring group meetings and usability testing with older residents. Display names and retrospective review of automatically approved villages remain planned. |
+| [v0.14.0](docs/ROADMAP.md#v0140--easier-business-and-group-management) | Clear navigation between villages, public pages and management. Easier page and cover editing, flexible business hours, recurring group meetings and usability testing with older residents. Display names and retrospective village review remain planned. |
 | v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
 
 **Later backlog** · Explore optional logos beside business and group names on village directory cards, separate from cover photos. Consider images for posts and events and a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
