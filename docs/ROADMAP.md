@@ -29,8 +29,8 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ### Business availability
 
-- [ ] Let businesses choose **Regular opening hours**, **Call anytime** or **No fixed hours** without inventing a weekly schedule. Keep existing hours and by-arrangement entries editable. Apply the same choices to new submissions, edits, previews and profile completeness checks.
-- [ ] For **Call anytime**, show the public phone number as a tap-to-call link. If missing, ask for a public number or offer **No fixed hours**. Never use a private account or claim email. Calling availability does not imply a 24-hour opening or emergency service. Only scheduled opening hours qualify for **Open now**.
+- [x] Let businesses choose **Regular opening hours**, **Call anytime** or **No fixed hours** without inventing a weekly schedule. Keep existing hours and by-arrangement entries editable. Apply the same choices to new submissions, edits, previews and profile completeness checks.
+- [x] For **Call anytime**, show the public phone number as a tap-to-call link. If missing, ask for a public number or offer **No fixed hours**. Never use a private account or claim email. Calling availability does not imply a 24-hour opening or emergency service. Only scheduled opening hours qualify for **Open now**.
 
 ### Group meetings as recurring events
 
