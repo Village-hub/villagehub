@@ -103,6 +103,14 @@ Includes [listing covers](IMAGES.md) with owner uploads and Village Owner or Sit
 
 Resident email notifications remain a later opt-in proposal. QR codes remain in the backlog.
 
+## Workers performance and page speed
+
+[Performance review, measurements and acceptance tests](PERFORMANCE.md) · 20 December 2026
+
+- [ ] Verify Free plan CPU headroom on Cloudflare. Prioritise London date formatting, directory filtering, busy calendars and cover decoding (P01–P05).
+- [ ] Reduce the 28px logo transfer, preserve filters during feed navigation and bound dashboard growth (P06–P08).
+- [ ] Measure D1 reads and latency, then repeat browser and correctness checks on each affected route (P09–P10).
+
 ## Codebase maintainability
 
 Keep the Worker easy to navigate as features grow, without adding frameworks or recurring costs:
