@@ -1,4 +1,4 @@
-import { profileFields, parseProfile, publicProfile, listingSummary } from '../lib/profile.js';
+import { categoryField, profileFields, parseProfile, publicProfile, listingSummary } from '../lib/profile.js';
 import { sendMail } from '../lib/mail.js';
 import { notifyReviewers, notifyClosedClaims } from '../lib/review-mail.js';
 import { invitation } from '../lib/invitations.js';
@@ -184,10 +184,7 @@ function editor(village, l, categories, moderator, form, matches = [], navigatio
         <option value="business">Business</option>
         <option value="group"${l.kind === 'group' ? ' selected' : ''}>Club or group</option>
       </select>
-      <label for="category">Category</label><select id="category" name="category_id">
-        <option value="">Other</option>
-        ${categories.map(c => `<option value="${c.id}"${l.category_id === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
-      </select>
+      ${categoryField(categories, l.category_id)}
       <label for="description">Description</label><textarea id="description" name="description" rows="4" maxlength="2000">${esc(l.description || '')}</textarea>
       <label for="url">Website or social link</label><input type="url" id="url" name="url" maxlength="500" placeholder="https://example.org" value="${esc(l.url || '')}">
       ${moderator && !l.owner_user_id ? `<label for="contact">Private claim email (optional)</label>

@@ -289,6 +289,15 @@ export function managedListing(env, villageId, id) {
   return getFirst(env, 'SELECT * FROM listings WHERE village_id = ? AND id = ?', [villageId, id]);
 }
 
+export function createApprovedVillage(env, slug, name) {
+  return batch(env, [
+    { sql: "INSERT INTO villages (slug, name, moderation_level) VALUES (?, ?, 'approve_all')", params: [slug, name] },
+    { sql: `INSERT INTO categories (village_id, name, slug, sort_order)
+      SELECT id, 'Shops', 'shops', 4 FROM villages WHERE slug = ?
+      UNION ALL SELECT id, 'Services', 'services', 5 FROM villages WHERE slug = ?`, params: [slug, slug] }
+  ]);
+}
+
 export function listingCategories(env, villageId) {
   return getAll(env, 'SELECT id, name FROM categories WHERE village_id = ? ORDER BY sort_order, name', [villageId]);
 }
@@ -569,9 +578,9 @@ export function listingQueues(env, email, siteOwner) {
 
 export function suggestListing(env, villageId, data) {
   return insertAndGetId(env, `INSERT INTO listings
-    (village_id, title, description, url, status, kind, owner_user_id, profile_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [villageId, data.title, data.description, data.url, data.status, data.kind, data.ownerId, data.profile]);
+    (village_id, title, description, url, status, kind, owner_user_id, profile_json, category_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [villageId, data.title, data.description, data.url, data.status, data.kind, data.ownerId, data.profile, data.categoryId]);
 }
 
 const eventQuery = `SELECT e.*, l.title AS organiser FROM events e

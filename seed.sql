@@ -8,7 +8,8 @@ INSERT OR IGNORE INTO categories (village_id, name, slug, sort_order) VALUES
   ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Clubs',                'clubs',               1),
   ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Pubs & restaurants',   'pubs-restaurants',     2),
   ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Community groups',     'community-groups',     3),
-  ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Shops & services',     'shops-services',       4);
+  ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Shops',                'shops',                4),
+  ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Services',             'services',             5);
 
 -- Retire the old Phase-2 placeholder rows once, so re-running the seed on an existing
 -- local DB doesn't leave both placeholders and demo content side by side.
@@ -23,7 +24,7 @@ WHERE v.slug = 'tideswell'
 
 INSERT INTO listings (village_id, category_id, title, description, url, status, featured)
 SELECT v.id, c.id, 'Tideswell Village Shop & Post Office', '[demo] Corner shop with post office counter, local produce and the village noticeboard. Open daily 8am–5:30pm.', '', 'published', 0
-FROM villages v JOIN categories c ON c.village_id = v.id AND c.slug = 'shops-services'
+FROM villages v JOIN categories c ON c.village_id = v.id AND c.slug = 'shops'
 WHERE v.slug = 'tideswell'
   AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.village_id = v.id AND l.title = 'Tideswell Village Shop & Post Office');
 
