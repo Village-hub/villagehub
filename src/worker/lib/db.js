@@ -68,11 +68,17 @@ export function setDisplayName(env, email, name) {
 const reviewNavigation = `EXISTS(SELECT 1 FROM users u WHERE u.email=? AND (u.is_site_owner=1
   OR EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role='owner')))`;
 
-export function residentStatus(env, villageId, email) {
-  return getFirst(env, `SELECT COUNT(*) AS total, ${reviewNavigation} AS moderator,
+function residentStatusQuery(villageId, email) {
+  return { sql: `SELECT COUNT(*) AS total, ${reviewNavigation} AS moderator,
+    EXISTS(SELECT 1 FROM users u WHERE u.email=? AND (
+      EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role='owner')
+      OR EXISTS(SELECT 1 FROM listing_owners o JOIN listings l ON l.id=o.listing_id
+        WHERE o.user_id=u.id AND l.village_id=? AND l.status='published' AND l.archived_at IS NULL)
+    )) AS can_post,
     (SELECT display_name FROM users WHERE email=?) AS display_name,
     COUNT(CASE WHEN user_id = (SELECT id FROM users WHERE email = ?) THEN 1 END) AS joined
-    FROM village_residents WHERE village_id = ?`, [email || null, villageId, email || null, email || null, villageId]);
+    FROM village_residents WHERE village_id = ?`,
+    params: [email || null, villageId, email || null, villageId, villageId, email || null, email || null, villageId] };
 }
 
 export function joinedVillages(env, email) {
@@ -171,9 +177,9 @@ export function saveVillageSettings(env, id, level, facebook, instagram) {
     instagram_url = COALESCE(?, instagram_url) WHERE id = ?`, [level, facebook, instagram, id]);
 }
 
-export function directoryListings(env, villageId, onlyOpen) {
+function directoryListingsQuery(villageId, onlyOpen) {
   // The directory only needs the full schedule when filtering by current opening hours.
-  return getAll(env, `SELECT l.id, l.title, l.description, l.kind, l.featured, l.pinned, l.pin_order,
+  return { sql: `SELECT l.id, l.title, l.description, l.kind, l.featured, l.pinned, l.pin_order,
       ${onlyOpen ? 'l.profile_json,' : ''} l.owner_user_id, c.name AS category_name,
       count(r.id) AS review_count, avg(r.rating) AS average
     FROM listings l
@@ -181,11 +187,16 @@ export function directoryListings(env, villageId, onlyOpen) {
     LEFT JOIN listing_reviews r ON r.listing_id = l.id AND r.hidden = 0
     WHERE l.village_id = ? AND l.status = 'published' AND l.archived_at IS NULL
     GROUP BY l.id
-    ORDER BY c.sort_order, c.name, l.featured DESC, l.title, l.id`, [villageId]);
+    ORDER BY c.sort_order, c.name, l.featured DESC, l.title, l.id`, params: [villageId] };
 }
 
 // Public surfaces share the same projection. Private attribution stays in moderation queries.
 export function publicPosts(env, villageId, limit, listingId = null, browse = null) {
+  const { sql, params } = publicPostsQuery(villageId, limit, listingId, browse);
+  return getAll(env, sql, params);
+}
+
+function publicPostsQuery(villageId, limit, listingId = null, browse = null) {
   const filter = browse?.filter || 'all';
   // Group upcoming and recent items in threes so a long series cannot bury
   // updates. A sparse side leaves room for the other to fill the page.
@@ -203,7 +214,7 @@ export function publicPosts(env, villageId, limit, listingId = null, browse = nu
     SELECT * FROM next_events UNION ALL
     SELECT * FROM visible WHERE starts_at IS NULL OR starts_at < datetime('now')
   ) SELECT * FROM timeline ORDER BY CASE WHEN ? IS NULL THEN featured ELSE 0 END DESC,`;
-  return getAll(env, `WITH activity AS (
+  return { sql: `WITH activity AS (
     SELECT id, body, featured, created_at, listing_id, NULL AS starts_at, NULL AS location FROM posts WHERE village_id = ? AND ? != 'events'
     UNION ALL
     SELECT id, title, 0, created_at, listing_id, starts_at, location FROM events WHERE village_id = ? AND ? != 'posts'
@@ -214,9 +225,8 @@ export function publicPosts(env, villageId, limit, listingId = null, browse = nu
       AND (? IS NULL OR a.listing_id = ?)
   ), ${timeline}
     CASE WHEN starts_at >= datetime('now') THEN starts_at END ASC NULLS LAST,
-    coalesce(starts_at, created_at) DESC, id DESC, starts_at IS NULL DESC LIMIT ? OFFSET ?`,
-  [villageId, filter, villageId, filter, villageId, listingId, listingId,
-    ...(browse ? [] : [listingId]), limit, browse?.offset || 0]);
+    coalesce(starts_at, created_at) DESC, id DESC, starts_at IS NULL DESC LIMIT ? OFFSET ?`, params: [villageId, filter, villageId, filter, villageId, listingId, listingId,
+    ...(browse ? [] : [listingId]), limit, browse?.offset || 0] };
 }
 
 export function ownedOrganisers(env, villageId, email) {
@@ -616,10 +626,33 @@ export function suggestListing(env, villageId, data) {
       data.categoryId, data.actor, data.actor ? data.kind : null, data.key]);
 }
 
-const eventQuery = `SELECT e.*, l.title AS organiser FROM events e
+const eventSource = `, l.title AS organiser FROM events e
   LEFT JOIN listings l ON l.id = e.listing_id AND l.village_id = e.village_id
     AND l.archived_at IS NULL AND l.status = 'published'
   WHERE e.village_id = ?`;
+const eventQuery = 'SELECT e.*' + eventSource;
+const eventSummary = 'SELECT e.id, e.title, e.starts_at, e.location' + eventSource;
+
+// One read transaction for the home page. No cached visibility or membership decisions.
+export async function villageHomeData(env, villageId, email, onlyOpen, calendar, feed) {
+  const { from, until, current, month } = calendar;
+  const queries = [
+    directoryListingsQuery(villageId, onlyOpen),
+    { sql: eventSummary + ' AND e.starts_at >= ? AND e.starts_at < ? ORDER BY e.starts_at',
+      params: [villageId, from, until] },
+    { sql: 'SELECT slug, title FROM group_pages WHERE village_id = ? ORDER BY sort_order ASC, title ASC',
+      params: [villageId] },
+    publicPostsQuery(villageId, feed.size + 1, null, feed),
+    residentStatusQuery(villageId, email),
+  ];
+  if (month === current) queries.push({
+    sql: eventSummary + " AND e.starts_at >= datetime('now') ORDER BY e.starts_at LIMIT 10",
+    params: [villageId],
+  });
+  const [listings, events, groups, posts, [resident], upcoming = []] =
+    (await batch(env, queries)).map(result => result.results);
+  return { listings, events, groups, posts, resident, later: upcoming.filter(e => e.starts_at >= until) };
+}
 
 export function publicEvent(env, villageId, id) {
   return getFirst(env, eventQuery + ' AND e.id = ?', [villageId, id]);

@@ -20,15 +20,18 @@ import {
   redirect,
 } from './village-shared.js';
 
-export async function villageCalendar(env, villageId, requested) {
-  const current = currentUkMonthKey();
+export function calendarSelection(requested, now) {
+  const today = ukParts(now);
+  const current = `${today.year}-${String(today.month).padStart(2, '0')}`;
   const month = parseMonthKey(requested) && requested >= '1900-01' && requested <= '9998-12' ? requested : current;
   const parsed = parseMonthKey(month);
-  const today = ukParts(Date.now());
   const next = shiftMonthKey(month, 1);
   const until = ukLocalToUtc(next + '-01T00:00');
-  const events = await calendarEvents(env, villageId, null, ukLocalToUtc(month + '-01T00:00'), until);
-  const later = month === current ? (await upcoming(env, villageId, 10)).filter(e => e.starts_at >= until) : [];
+  return { current, month, parsed, today, next, until, from: ukLocalToUtc(month + '-01T00:00') };
+}
+
+export function villageCalendar({ current, month, parsed, today, next }, events, later) {
+  const label = monthKeyLabel(month);
   const days = new Map();
   for (const event of events) {
     const date = ukParts(parseUtc(event.starts_at));
@@ -41,17 +44,17 @@ export async function villageCalendar(env, villageId, requested) {
     const items = days.get(day);
     const mark = month === current && day === today.day ? ' aria-current="date"' : '';
     return `<td${mark}>${items
-      ? `<a href="#day-${day}" aria-label="${day} ${monthKeyLabel(month)}, ${items.length} event${items.length === 1 ? '' : 's'}">${day}</a>`
+      ? `<a href="#day-${day}" aria-label="${day} ${label}, ${items.length} event${items.length === 1 ? '' : 's'}">${day}</a>`
       : `<span>${day}</span>`}</td>`;
   }
   return `<aside class="card diary" id="calendar" aria-label="Events calendar">
     <h2>Events calendar</h2>
     <nav aria-label="Calendar month">
       <a href="?month=${shiftMonthKey(month,-1)}#calendar" aria-label="Previous month">←</a>
-      <strong>${monthKeyLabel(month)}</strong>
+      <strong>${label}</strong>
       <a href="?month=${next}#calendar" aria-label="Next month">→</a>
     </nav>
-    <table><caption class="sr-only">${monthKeyLabel(month)} events</caption>
+    <table><caption class="sr-only">${label} events</caption>
       <thead><tr>${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => `<th scope="col">${d}</th>`).join('')}</tr></thead>
       <tbody>${monthGrid(parsed.year, parsed.month).map(week => `<tr>${week.map(d => cell(d?.day)).join('')}</tr>`).join('')}</tbody>
     </table>

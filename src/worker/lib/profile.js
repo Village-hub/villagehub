@@ -202,23 +202,30 @@ function scheduleClock(now) {
   return { date, local, weekday: days.findIndex(day => day.startsWith(parts.weekday)) };
 }
 
+function isActive(today, local) {
+  return Boolean((today?.start && today.start <= local && local < today.end) ||
+    (today?.second && today.second <= local && local < today.finish));
+}
+
 function scheduleAt({ hours = {}, exceptions = [] }, { date, local, weekday }) {
   const upcoming = exceptions.filter(e => e.until >= date).sort((a, b) => a.from.localeCompare(b.from));
   const override = upcoming.find(e => e.from <= date);
   const today = override || hours[weekday];
 
-  const active = (today?.start && today.start <= local && local < today.end) ||
-    (today?.second && today.second <= local && local < today.finish);
+  const active = isActive(today, local);
   return { today, override, upcoming, active, local, date };
 }
 
 // Share one London clock across this request's directory, never across requests.
 export function openBusinessAt(now = Date.now()) {
-  const clock = scheduleClock(now);
+  const { date, local, weekday } = scheduleClock(now);
   return listing => {
-    if (listing.kind !== 'business' || !listing.profile_json) return false;
+    if (listing.kind !== 'business' || !listing.profile_json || listing.profile_json === '{}') return false;
     const profile = JSON.parse(listing.profile_json);
-    return (!profile.availability || profile.availability === 'regular') && Boolean(scheduleAt(profile, clock).active);
+    if (profile.availability && profile.availability !== 'regular') return false;
+    // Validated overrides never overlap. A closure also replaces regular hours.
+    const override = profile.exceptions?.find(e => e.from <= date && e.until >= date);
+    return isActive(override || profile.hours?.[weekday], local);
   };
 }
 
