@@ -67,7 +67,7 @@ function completeness(l) {
   if (!l.description?.trim()) missing.push('description');
   if (!profile.phone) missing.push('phone');
   if (!l.url && !profile.facebook && !profile.instagram && !profile.links?.length) missing.push('website or social link');
-  if (!Object.keys(profile.hours || {}).length) missing.push(l.kind === 'group' ? 'meeting times' : 'opening hours');
+  if (l.kind === 'business' && !profile.availability && !Object.keys(profile.hours || {}).length) missing.push('opening hours');
   return missing.length ? `<p class="muted">Optional details to add · ${missing.join(' · ')}</p>` : '';
 }
 

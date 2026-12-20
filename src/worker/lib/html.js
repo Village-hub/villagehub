@@ -66,6 +66,13 @@ ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHt
 header.site a:focus-visible, .skip-link:focus-visible { outline-color: #ffd76b; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .profile, .schedule { margin: 1rem 0; }
+.business-hours select, .group-meetings select { display:block; width:100%; padding:.65rem; font:inherit; background:white; border:1px solid #85917d; border-radius:6px; }
+form:has([name=kind] option[value=group]:checked) .business-hours,
+form:has([name=kind] option[value=business]:checked) .group-meetings,
+form:has([name=kind] option[value=group]:checked):has([name=group_schedule] option[value=events]:checked) .weekly-times,
+form:has([name=kind] option[value=business]:checked):has([name=availability] option:not([value=regular]):checked) .weekly-times,
+form:has([name=kind] option[value=group]:checked):has([name=group_schedule] option[value=regular]:checked) .schedule-warning,
+form:has([name=kind] option[value=business]:checked):has([name=availability] option[value=regular]:checked) .schedule-warning { display:none; }
 .profile, .profile fieldset, .slots > * { min-width: 0; }
 .profile legend, .profile summary { font-weight: 650; color: var(--green); }
 .profile fieldset { margin-top: .85rem; border-top: 1px solid #e3ddcf; }
