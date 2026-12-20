@@ -28,9 +28,10 @@ export async function residentAction(env, email, parts, fields) {
 }
 
 export async function joinControl(env, village, email) {
-  const { joined, total } = await residentStatus(env, village.id, email);
+  const { joined, total, moderator } = await residentStatus(env, village.id, email);
   return `<div class="residency" id="residency">
     <span>${total} resident${total === 1 ? '' : 's'} joined</span>
+    ${moderator ? '<a href="/reviews">Moderate reviews</a>' : ''}
     ${!email ? '<a href="/manage?home=1">Sign in to join</a>' :
       joined ? `<strong>Joined</strong><a href="${manage}">Manage my villages</a>` :
         form('join/' + encodeURIComponent(village.slug), 'Join village')}

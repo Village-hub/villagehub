@@ -34,6 +34,7 @@ export const GOVERNANCE_ACTIONS = Object.freeze({
   listingApproved: 'listing_approved',
   listingRejected: 'listing_rejected',
   postDeleted: 'post_deleted',
+  reviewModerated: 'review_moderated',
   accountErased: 'account_erased',
 });
 

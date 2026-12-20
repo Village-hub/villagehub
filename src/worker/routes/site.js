@@ -45,6 +45,7 @@ export async function handlePrivacy(request, env) {
 
     <section class="card">
       <h2>What we collect and who sees it</h2>
+      <p>Reviews show your chosen display name, rating, text and date publicly. Your sign-in email stays private on reviews. Leaving a village keeps existing reviews. You can remove your own reviews, and deleting your account deletes them. Moderators can see reported and hidden reviews and restore hidden ones.</p>
       <p>Anyone can read published listings, posts, group pages and events. Contact details you include in public text may also appear in feeds and calendars. We keep the email address associated with each village post for moderation. The village feed and RSS omit it from the byline.</p>
       <p>We use your email to send sign-in links and manage your account, roles, submissions and village requests. Moderators see information needed to review requests. Other owners of a listing can see your email. We record administrative decisions, including who made them, to resolve disputes.</p>
       <p>Village and site owners can enter a private contact email for an unclaimed listing. A matching verified email can claim it. Other requests share the claimant’s email with the owners reviewing the claim. The contact is removed when ownership is assigned. Requests close on a decision, assignment or archive. Deleting your account removes your pending claims and matching contact addresses. Administrative records remain.</p>

@@ -14,6 +14,7 @@
 import { parseUtc } from '../lib/dates.js';
 import { openBusinessAt, listingSummary } from '../lib/profile.js';
 import { listingCover } from './covers.js';
+import { listingReviews, moderationPage, reviewAction } from './reviews.js';
 import { getFirst, getAll, publicListing, publicPosts, publicPostById } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
@@ -71,6 +72,11 @@ export async function handleVillageHost(request, env) {
   const email = await getSessionEmail(request, env);
 
   const path = url.pathname.replace(/\/+$/, '') || '/'; // normalise trailing slashes
+  const review = path.match(/^\/listings\/([1-9]\d*)\/reviews$/);
+  if (review && Number.isSafeInteger(+review[1])) {
+    if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
+    return reviewAction(request, env, village, +review[1], email);
+  }
   const formRoute = ['/submit', '/post', '/events/manage', '/api/listings/create', '/api/posts/create'].includes(path);
   if (!['GET', 'HEAD'].includes(request.method) && !(formRoute && request.method === 'POST')) {
     return new Response('Method not allowed', {
@@ -78,6 +84,7 @@ export async function handleVillageHost(request, env) {
     });
   }
   if (path === '/' || path === '') return renderVillagePage(village, env, url, email);
+  if (path === '/reviews') return moderationPage(env, village, email, url);
   const post = path.match(/^\/posts\/([1-9]\d*)$/);
   if (post && Number.isSafeInteger(+post[1])) {
     const item = await publicPostById(env, village.id, +post[1]);
@@ -88,7 +95,7 @@ export async function handleVillageHost(request, env) {
   }
   const listing = path.match(/^\/listings\/([1-9]\d*)$/);
   if (listing && Number.isSafeInteger(+listing[1])) {
-    return renderListingPage(env, { ...village, hubHome: hubHome(url, env) }, +listing[1], email);
+    return renderListingPage(env, { ...village, hubHome: hubHome(url, env) }, +listing[1], email, url);
   }
   if (path === '/events') return handleEventsRoute(request, env, village, url);
   const icsMatch = path.match(/^\/events\/(\d+)\/ics\.ics$/);
@@ -279,10 +286,12 @@ function shortSummary(text) {
   return chars.length > 110 ? chars.slice(0, 109).join('').trimEnd() + '…' : text;
 }
 
-async function renderListingPage(env, village, id, email) {
+async function renderListingPage(env, village, id, email, url) {
   const listing = await publicListing(env, village.id, id);
   if (!listing) return missingPage('Listing');
-  const posts = await publicPosts(env, village.id, 20, id);
+  const [posts, reviews] = await Promise.all([
+    publicPosts(env, village.id, 20, id), listingReviews(env, village, id, email, url),
+  ]);
   // Listing timelines put the next scheduled event first, ahead of past activity.
   const next = listing.kind === 'group' && parseUtc(posts[0]?.starts_at) >= Date.now() ? posts.shift() : null;
   const publish = canPublishAs(await publisherAccess(env, village.id, email), id);
@@ -295,7 +304,7 @@ async function renderListingPage(env, village, id, email) {
     </nav>` : ''}
     <article class="card public-listing">
       ${await listingCover(env, village, id, email, { ownsPage })}
-      ${listingSummary(listing, village)}
+      ${listingSummary(listing, village, false, reviews.summary)}
       ${await saveControl(env, email, 'listing', id)}
       ${claimLink(listing)}
       <p>${shareLink('/listings/' + id, 'Listing')}</p>
@@ -307,7 +316,8 @@ async function renderListingPage(env, village, id, email) {
       ${publish ? `<p><a href="/post?listing_id=${id}">Post an update</a> · <a href="/events/manage?listing_id=${id}#add-event">Add or manage events</a></p>` : ''}
       ${activityCards(posts, village) || (next ? '' : '<p>No updates or upcoming events yet.</p>')}
       <p><a href="/events?listing_id=${id}">View events hosted by ${escapeHtml(listing.title)}</a></p>
-    </section>`,
+    </section>
+    ${reviews.section}`,
     { headMeta: '<link rel="stylesheet" href="/village.css">' });
 }
 

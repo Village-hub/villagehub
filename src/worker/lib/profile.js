@@ -237,10 +237,11 @@ function nextMeeting(profile, now) {
   return '';
 }
 
-export function listingSummary(listing, village, preview = false) {
+export function listingSummary(listing, village, preview = false, reviewSummary = '') {
   const heading = preview ? 'h2' : 'h1';
   return `<span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${esc(village.name)}</span>
     <${heading}>${esc(listing.title)}</${heading}>
+    ${reviewSummary}
     ${listing.description ? `<p>${esc(listing.description)}</p>` : ''}
     ${publicProfile(listing, Date.now(), listing.url)}`;
 }
