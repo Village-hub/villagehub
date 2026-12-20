@@ -303,7 +303,7 @@ export async function handleEventsManage(request, env, village, url) {
     return draft('organiser');
   }
   const repeat = formData.get('repeat');
-  let dates = occurrences(startsUtc, endsUtc || null, repeat, Number(formData.get('count')));
+  let dates = occurrences(startsUtc, endsUtc || null, repeat, Number(formData.get('count')), formData.get('through'));
   if (!dates || (id && repeat)) return draft('repeat');
   if (scope !== 'one') {
     if (organiser !== selected.listing_id) return draft('series-organiser');
@@ -424,12 +424,16 @@ function eventFormInner(access, event, selected, draft) {
         <select name="repeat"><option value="">One-off event</option>
           <option value="weekly"${read('repeat') === 'weekly' ? ' selected' : ''}>Weekly</option><option value="fortnightly"${read('repeat') === 'fortnightly' ? ' selected' : ''}>Fortnightly</option>
           <option value="monthly"${read('repeat') === 'monthly' ? ' selected' : ''}>Monthly on the same date</option>
+          <option value="monthly-weekday"${read('repeat') === 'monthly-weekday' ? ' selected' : ''}>Monthly on the same weekday (for example, first Tuesday)</option>
         </select>
       </label>
       <label>Total dates if repeating (including the first)
         <input type="number" name="count" min="2" max="52" value="${escapeHtml(read('count', 4))}">
       </label>
-      <p class="muted">Each date can be edited or cancelled separately. Monthly events skip months without that date.</p>`}
+        <label>Or repeat up to and including this date (optional)
+          <input type="date" name="through" value="${escapeHtml(read('through'))}">
+        </label>
+        <p class="muted">An end date replaces the total above. Choose up to 52 dates. Monthly repeats skip months without that date or weekday occurrence. Preview the dates before saving. You can edit or cancel individual dates later.</p>`}
       <label for="location">Location</label>
       <input id="location" name="location" type="text" maxlength="300" autocomplete="off" value="${escapeHtml(read('location', event?.location))}" placeholder="e.g. St Mary's Church hall">
       <label for="description">Description</label>
@@ -448,7 +452,7 @@ function eventErrorText(code) {
     case 'ends-before-starts': return 'The end time must be after the start time.';
     case 'organiser': return 'Choose a published listing in this village.';
     case 'series-organiser': return 'Keep the current organiser when editing multiple dates.';
-    case 'repeat': return 'Choose 2–52 dates and check that every time exists across the UK clock change.';
+    case 'repeat': return 'Choose a total or end date giving 2–52 dates. Check that every time exists across the UK clock change.';
     case 'missing-id': return 'That action was missing a valid event id.';
     default: return `Something went wrong (${escapeHtml(code)}).`;
   }

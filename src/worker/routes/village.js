@@ -11,6 +11,7 @@
  * Events, feeds, submissions, group pages, and shared helpers live in sibling
  * modules: village-events.js, village-content.js, and village-shared.js.
  */
+import { parseUtc } from '../lib/dates.js';
 import { openBusiness, listingSummary } from '../lib/profile.js';
 import { listingCover } from './covers.js';
 import { getFirst, getAll, publicListing, publicPosts, publicPostById } from '../lib/db.js';
@@ -272,6 +273,8 @@ async function renderListingPage(env, village, id, email) {
   const listing = await publicListing(env, village.id, id);
   if (!listing) return missingPage('Listing');
   const posts = await publicPosts(env, village.id, 20, id);
+  // Listing timelines put the next scheduled event first, ahead of past activity.
+  const next = listing.kind === 'group' && parseUtc(posts[0]?.starts_at) >= Date.now() ? posts.shift() : null;
   const publish = canPublishAs(await publisherAccess(env, village.id, email), id);
   const ownsPage = await isListingOwner(env, email, id);
   return htmlPage(`${listing.title} · ${village.name}`, `
@@ -289,9 +292,10 @@ async function renderListingPage(env, village, id, email) {
       <p><a href="mailto:${contactAddress(env)}?subject=${encodeURIComponent('Listing correction: ' + village.slug + ' #' + id)}">Report incorrect information by email</a></p>
     </article>
     <section class="card">
+      ${next ? `<h2>Next group event</h2>${activityCards([next], village)}` : ''}
       <h2>Updates &amp; events</h2>
       ${publish ? `<p><a href="/post?listing_id=${id}">Post an update</a> · <a href="/events/manage?listing_id=${id}#add-event">Add or manage events</a></p>` : ''}
-      ${activityCards(posts, village) || '<p>No updates or upcoming events yet.</p>'}
+      ${activityCards(posts, village) || (next ? '' : '<p>No updates or upcoming events yet.</p>')}
       <p><a href="/events?listing_id=${id}">View events hosted by ${escapeHtml(listing.title)}</a></p>
     </section>`,
     { headMeta: '<link rel="stylesheet" href="/village.css">' });
