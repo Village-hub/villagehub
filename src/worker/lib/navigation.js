@@ -3,17 +3,28 @@ import { previewLinks, uatHost } from './uat.js';
 import { isVillageSlug } from './validate.js';
 import { slugFromHostname, villageHref, villageDomain } from './village.js';
 
+export function hubHome(url, env) {
+  if (url.hostname.endsWith('.localhost')) return `${url.protocol}//localhost${url.port ? ':' + url.port : ''}/`;
+  return env.previewSlug || slugFromHostname(url.hostname, env) ? `https://${villageDomain(env)}/` : '/';
+}
+
+export function pageTrail(links, current) {
+  return `<nav class="page-trail" aria-label="Breadcrumb"><ol>
+    ${links.map(([href, label]) => `<li><a href="${escapeHtml(href)}">${escapeHtml(label)}</a><span aria-hidden="true">›</span></li>`).join('')}
+    <li aria-current="page">${escapeHtml(current)}</li>
+  </ol></nav>`;
+}
+
 function primaryNavigation(url, env) {
   const hostSlug = env.previewSlug || slugFromHostname(url.hostname, env);
   const listingSlug = url.pathname === '/manage' && url.searchParams.get('listings');
   const slug = listingSlug && isVillageSlug(listingSlug) ? listingSlug : hostSlug;
-  const local = url.hostname.endsWith('.localhost');
-  const home = local ? `${url.protocol}//localhost${url.port ? ':' + url.port : ''}/`
-    : hostSlug ? `https://${villageDomain(env)}/` : '/';
+  const home = hubHome(url, env);
   const village = slug ? villageHref(slug, url, env) + '/' : home + '#villages';
   return `<nav aria-label="Main">
-    <a href="${escapeHtml(home)}">Village Hub home</a> ·
+    <a href="${escapeHtml(home)}">Village Hub home</a>
     <a href="${escapeHtml(village)}">${slug ? 'View village' : 'Find a village'}</a>
+    ${url.pathname === '/manage' && !url.search ? '<span aria-current="page">Manage</span>' : '<a href="/manage">Manage</a>'}
   </nav>`;
 }
 

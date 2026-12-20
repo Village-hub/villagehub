@@ -19,6 +19,8 @@ import { isVillageOwner } from '../lib/roles.js';
 import { publicPostById } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
+import { hubHome, pageTrail } from '../lib/navigation.js';
+import { isListingOwner } from '../lib/roles.js';
 import { joinControl, saveControl } from './residents.js';
 import { isHttpUrl, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { discoveryWindow, formatUkDate, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
@@ -69,7 +71,7 @@ export async function handleVillageHost(request, env) {
   }
   const listing = path.match(/^\/listings\/([1-9]\d*)$/);
   if (listing && Number.isSafeInteger(+listing[1])) {
-    return renderListingPage(env, village, +listing[1], email);
+    return renderListingPage(env, village, +listing[1], email, url);
   }
   if (path === '/events') return handleEventsRoute(request, env, village, url);
   const icsMatch = path.match(/^\/events\/(\d+)\/ics\.ics$/);
@@ -324,15 +326,20 @@ function activityCards(items, village) {
     </article>`).join('');
 }
 
-async function renderListingPage(env, village, id, email) {
+async function renderListingPage(env, village, id, email, url) {
   const listing = await publicListing(env, village.id, id);
   if (!listing) return missingPage('Listing');
   const posts = await publicPosts(env, village.id, 20, id);
   const publish = canPublishAs(await publisherAccess(env, village.id, email), id);
+  const ownsPage = await isListingOwner(env, email, id);
   return htmlPage(`${listing.title} · ${village.name}`, `
-    <p><a href="/#directory">← ${escapeHtml(village.name)} directory</a></p>
+    ${pageTrail([[hubHome(url, env), 'Village Hub'], ['/', village.name], ['/#directory', 'Directory']], listing.title)}
+    ${ownsPage ? `<nav class="manage-nav" aria-label="Page owner">
+      <a class="page-action" href="/manage?listings=${encodeURIComponent(village.slug)}&amp;edit=${id}">Manage page</a>
+      <a href="/manage#owned-pages">My businesses and groups</a>
+    </nav>` : ''}
     <article class="card public-listing">
-      ${await listingCover(env, village, id, email)}
+      ${await listingCover(env, village, id, email, { ownsPage })}
       ${listingSummary(listing, village)}
       ${await saveControl(env, email, 'listing', id)}
       ${claimLink(listing)}

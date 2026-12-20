@@ -1,10 +1,10 @@
-# Listing covers · v0.13 beta
+# Listing covers · v0.14 development
 
 Use only synthetic photos on UAT. Anyone with UAT access can sign in as a test address. The standalone [cover preview](https://village-hub.askewholdings.workers.dev/cover-preview/) keeps files in the browser. To try it locally run `node scripts/image-prototype/preview.mjs`. The editor modules ship in both environments. The standalone preview page is only deployed on UAT.
 
 ## Test on a listing
 
-Sign in as a listing owner or co-owner. Open a published business or group and expand **Add cover photo**. Choose JPEG, PNG or WebP up to 8 MB. Drag, use arrow keys or zoom. Describe the image, confirm permission and publish. Check it signed out, replace it and remove it. Village Owners can remove inappropriate covers in their own villages. Site Owners can do so across villages. Use **Moderate cover photo** on the listing page. Archiving or suspending hides the cover. Ownership changes retain it with the listing.
+Sign in as a listing owner or co-owner. Under **My businesses and groups**, choose **Manage page** then **Cover photo** for a published page. Choose JPEG, PNG or WebP up to 8 MB. Drag, use arrow keys or zoom. Describe the image, confirm permission and publish. Check it signed out, replace it and remove it. Village Owners can remove inappropriate covers in their own villages. Site Owners can do so across villages. Use **Moderate cover photo** on the listing page. Archiving or suspending hides the cover. Ownership changes retain the cover with the listing.
 
 The standalone preview targets 1280 × 720. listing submissions use up to 640 × 360 to reduce decoder CPU. Both try progressively lower WebP qualities to fit 250 KB. A large source image can still exhaust phone memory before the 24 megapixel browser check. The Worker bounds streamed input and accepts a single bare VP8 frame, rejecting metadata, animation and unexpected dimensions before independent WASM decode. It stores the validated WebP directly. This does not sanitise arbitrary hidden data inside compressed pixels.
 

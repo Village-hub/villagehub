@@ -375,10 +375,10 @@ let editorCookie;
   const refusedAdd = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'add', email: PLAIN_EMAIL });
   check('demoted user cannot manage ownership after transfer', refusedAdd.status === 302 && refusedAdd.location.includes('Only an owner of that listing'));
   const edDash = await (await fetch(`${BASE}/manage`, { headers: { cookie: editorCookie } })).text();
-  check('new primary owner sees the "Your listings" card with succession forms', edDash.includes('Your listings') && edDash.includes('Transfer ownership to them'));
+  check('new primary owner sees their pages with succession forms', edDash.includes('My businesses and groups') && edDash.includes('Transfer ownership to them'));
   // …and the demoted user's dashboard shows no such card (it renders only for listing owners).
   const plainDash = await (await fetch(`${BASE}/manage`, { headers: { cookie: plainCookie } })).text();
-  check('demoted user sees no "Your listings" card', !plainDash.includes('Your listings'));
+  check('demoted user sees no owned pages', !plainDash.includes('My businesses and groups'));
 
   // Cleanup so later sections/runs start clean: remove the succession listing (cascades owners).
   execSync(`npx wrangler d1 execute village-hub-db --local --command "DELETE FROM listings WHERE id = ${listingId}"`, { stdio: 'ignore' });
