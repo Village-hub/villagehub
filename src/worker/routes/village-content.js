@@ -1,9 +1,9 @@
 /**
  * Village feed, RSS, listing submissions, group pages, and feed posting routes.
  */
-import { profileFields, parseProfile } from '../lib/profile.js';
+import { categoryField, profileFields, parseProfile } from '../lib/profile.js';
 import { notifyReviewers } from '../lib/review-mail.js';
-import { getFirst, run, publishedNamesakes, suggestListing, publicPosts, publishPost, authorPosts, changeAuthorPost } from '../lib/db.js';
+import { getFirst, run, listingCategories, publishedNamesakes, suggestListing, publicPosts, publishPost, authorPosts, changeAuthorPost } from '../lib/db.js';
 import { upsertUser } from '../lib/auth.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { isHttpUrl } from '../lib/validate.js';
@@ -78,7 +78,7 @@ export async function handleFeedRss(env, village, url) {
 }
 
 export async function handleListingSubmission(request, env, village, url) {
-  if (request.method !== 'POST') return renderSubmitForm(village, url);
+  if (request.method !== 'POST') return renderSubmitForm(village, url, await listingCategories(env, village.id));
 
   // PR-2 abuse hardening (PREPROD_PLAN Decision 4): per-IP hourly cap on anonymous /submit floods —
   // 'auto' villages publish instantly, so an unthrottled form is a free directory-spam vector. Only
@@ -103,30 +103,35 @@ export async function handleListingSubmission(request, env, village, url) {
   // one organisation apply to appear in several villages.
   const formData = await request.formData().catch(() => null);
   if (!formData) return invalidForm();
+  const categories = await listingCategories(env, village.id);
+  const categoryId = formData.get('category_id') ? Number(formData.get('category_id')) : null;
+  if (categoryId !== null && !categories.some(c => c.id === categoryId)) {
+    return renderSubmitForm(village, url, categories, formData, 'Choose a category from this village.');
+  }
   const title = String(formData.get('title') || '').trim().slice(0, 200);
   const description = String(formData.get('description') || '').trim().slice(0, 2000);
   const urlField = String(formData.get('url') || '').trim();
-  if (urlField.length > 500) return renderSubmitForm(village, url, formData, 'Website links must be 500 characters or fewer.');
+  if (urlField.length > 500) return renderSubmitForm(village, url, categories, formData, 'Website links must be 500 characters or fewer.');
 
-  if (!title) return renderSubmitForm(village, url, formData, 'Please enter a title.');
+  if (!title) return renderSubmitForm(village, url, categories, formData, 'Please enter a title.');
   // Fleet review 2026-12-11 (High): only absolute http(s) links are accepted — escapeHtml stops
   // attribute breakout but not javascript:/data: schemes inside <a href>. The scheme gate lives in
   // lib/validate.js; the village-page render re-checks stored rows as defence in depth.
-  if (urlField && !isHttpUrl(urlField)) return renderSubmitForm(village, url, formData, 'Website link must start with http:// or https://.');
+  if (urlField && !isHttpUrl(urlField)) return renderSubmitForm(village, url, categories, formData, 'Website link must start with http:// or https://.');
 
   const kind = formData.get('kind') || 'business';
-  if (!['business', 'group'].includes(kind)) return renderSubmitForm(village, url, formData, 'Choose a business or group.');
+  if (!['business', 'group'].includes(kind)) return renderSubmitForm(village, url, categories, formData, 'Choose a business or group.');
   const profile = parseProfile(formData);
-  if (profile.error) return renderSubmitForm(village, url, formData, profile.error);
+  if (profile.error) return renderSubmitForm(village, url, categories, formData, profile.error);
   const matches = await publishedNamesakes(env, village.id, title);
   if (matches.length && formData.get('distinct') !== 'yes') {
-    return renderSubmitForm(village, url, formData, '', matches);
+    return renderSubmitForm(village, url, categories, formData, '', matches);
   }
   const instant = village.moderation_level === 'auto';
   const email = await getSessionEmail(request, env);
   const ownerId = email && formData.get('unclaimed') !== 'yes' ? await upsertUser(env, email) : null;
   const listingId = await suggestListing(env, village.id, {
-    title, description, url: urlField, status: instant ? 'published' : 'pending', kind, ownerId, profile: profile.json,
+    title, description, url: urlField, status: instant ? 'published' : 'pending', kind, categoryId, ownerId, profile: profile.json,
   });
   // Migration 0006 invariant: the primary pointer always has a matching listing_owners row.
   if (ownerId && Number.isInteger(listingId)) {
@@ -143,7 +148,7 @@ export async function handleListingSubmission(request, env, village, url) {
   return htmlPage('Suggestion received', body);
 }
 
-function renderSubmitForm(village, url, formData, error, matches = []) {
+function renderSubmitForm(village, url, categories, formData, error, matches = []) {
   if (!formData) formData = new URLSearchParams({
     title: (url.searchParams.get('title') || '').slice(0, 200),
     kind: url.searchParams.get('kind') || 'business',
@@ -158,6 +163,7 @@ function renderSubmitForm(village, url, formData, error, matches = []) {
           ${l.available ? ` · <a href="/manage?claim=${l.id}">Claim this listing</a>` : ' · Already claimed'}</p>`).join('')}</div>` : ''}
       <form class="suggestion" method="post" action="/submit">
         <label for="kind">Type</label><select id="kind" name="kind"><option value="business">Business</option><option value="group"${formData?.get('kind') === 'group' ? ' selected' : ''}>Club or group</option></select>
+        ${categoryField(categories, formData.get('category_id'))}
         <label for="title">Title *</label>
         <input id="title" name="title" type="text" required maxlength="200" autocomplete="off" value="${value('title')}" placeholder="e.g. Village Walkers Group">
         <label for="description">Description</label>

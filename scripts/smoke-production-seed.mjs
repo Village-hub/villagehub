@@ -13,7 +13,7 @@ db.exec(seed);
 db.exec(seed);
 const count = table => db.prepare('SELECT COUNT(*) AS n FROM ' + table).get().n;
 assert.equal(count('villages'), 1);
-assert.equal(count('categories'), 4);
+assert.equal(count('categories'), 5);
 const moderation = db.prepare("SELECT moderation_level FROM villages WHERE slug = 'tideswell'");
 assert.equal(moderation.get().moderation_level, 'approve_all');
 for (const table of ['users', 'village_members', 'posts', 'events', 'listings', 'group_pages']) {
@@ -80,7 +80,25 @@ db.exec("UPDATE categories SET name = 'Local clubs' WHERE slug = 'clubs'");
 db.exec(seed);
 assert.equal(moderation.get().moderation_level, 'approve_featured_only');
 assert.equal(db.prepare("SELECT name FROM categories WHERE slug = 'clubs'").get().name, 'Local clubs');
-assert.equal(count('categories'), 4);
+assert.equal(count('categories'), 5);
 assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+
+// Upgrade a village with a legacy category, including a village that already has Shops.
+const upgrade = new DatabaseSync(':memory:');
+for (const file of readdirSync('migrations').filter(f => f.endsWith('.sql') && f < '0022').sort()) {
+  upgrade.exec(readFileSync('migrations/' + file, 'utf8'));
+}
+upgrade.exec(`
+  INSERT INTO villages (slug,name) VALUES ('hill','Hill'), ('lake','Lake');
+  INSERT INTO categories (village_id,name,slug) VALUES
+    (1,'Shops & services','shops-services'),(2,'Shops & services','shops-services'),(2,'Shops','shops');
+  INSERT INTO listings (village_id,category_id,title) VALUES (1,1,'Bakery'), (2,2,'Grocer');
+`);
+upgrade.exec(readFileSync('migrations/0022_shops_and_services.sql','utf8'));
+assert.equal(upgrade.prepare("SELECT count(*) n FROM categories WHERE slug='services'").get().n, 2);
+assert.deepEqual(upgrade.prepare(`SELECT category_id FROM listings l JOIN categories c
+  ON c.id=l.category_id AND c.village_id=l.village_id WHERE c.slug='shops' ORDER BY l.id`).all().map(r => r.category_id), [1,3]);
+assert.deepEqual(upgrade.prepare('PRAGMA foreign_key_check').all(), []);
+upgrade.close();
 db.close();
 console.log('Production baseline passes fresh install and rerun checks.');

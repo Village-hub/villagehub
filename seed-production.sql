@@ -7,4 +7,5 @@ INSERT OR IGNORE INTO categories (village_id, name, slug, sort_order) VALUES
   ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Clubs',                'clubs',               1),
   ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Pubs & restaurants',   'pubs-restaurants',     2),
   ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Community groups',     'community-groups',     3),
-  ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Shops & services',     'shops-services',       4);
+  ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Shops',                'shops',                4),
+  ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Services',             'services',             5);

@@ -96,6 +96,15 @@ export function parseProfile(form) {
   return { json: JSON.stringify({ availability, hours, links, instagram, phone, facebook, address, postcode, exceptions }) };
 }
 
+export function categoryField(categories, selected) {
+  return `<label for="category">Category</label>
+    <select id="category" name="category_id" aria-describedby="category-help">
+      <option value="">Other</option>
+      ${categories.map(c => `<option value="${c.id}"${c.id === Number(selected) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
+    </select>
+    <p class="muted" id="category-help">Choose Shops for a place people visit to buy goods. Choose Services for trades, repairs or craft work. You can list hours or choose “No fixed hours”.</p>`;
+}
+
 export function profileFields(json, form) {
   const { availability, hours = {}, links = [], instagram, phone, facebook, address, postcode, exceptions = [] } =
     json ? JSON.parse(json) : { hours: {}, links: [] };

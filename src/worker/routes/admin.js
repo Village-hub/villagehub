@@ -14,7 +14,7 @@
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
 import { registryAction } from './registry.js';
 import { listingAction } from './listings.js';
-import { decideListing, residentErasure } from '../lib/db.js';
+import { createApprovedVillage, decideListing, residentErasure } from '../lib/db.js';
 import { residentAction } from './residents.js';
 import { notifyListingDecision, notifyClosedClaims } from '../lib/review-mail.js';
 import { parseVillageContent } from '../lib/village-content.js';
@@ -86,11 +86,7 @@ export async function handleAdminAction(request, env) {
     if (existing) return fail(`A village with the slug "${slug}" already exists.`);
 
     const name = String(reqRow.requested_name || '').trim() || titleCase(slug.replace(/-/g, ' '));
-    await run(
-      env,
-      `INSERT INTO villages (slug, name, moderation_level) VALUES (?, ?, 'approve_all')`,
-      [slug, name],
-    );
+    await createApprovedVillage(env, slug, name);
     const village = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
     await grantVillageRole(env, reqRow.contact_email, village.id, 'owner');
     await run(
