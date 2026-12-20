@@ -4,6 +4,14 @@
 
 Use one focused PR per task. Link the PR and record test evidence when ticking an item. Use disposable data for reproductions.
 
+## Inclusive design backlog
+
+[Full UI and UX review, task list and beta test plan](UX-BACKLOG.md) · 20 December 2026. Schedule individual tasks during beta. Priorities indicate user impact, without committing a release.
+
+- [ ] **First** — make text and controls easy to see, help people recover from mistakes and get them back to their task after sign-in (UX01–05).
+- [ ] **Next** — test a familiar village feed, directory, listing pages, events and saved items with older and less confident users (UX06–12).
+- [ ] **Then** — simplify publishing and moderation, apply the review criteria below and trial optional features (UX13–18).
+
 ## v0.15.0 — Resident reviews and contributions
 
 ### Reviews on business, club and community group pages
