@@ -195,7 +195,7 @@ export function profileFields(json, form) {
     ${featureFields(features, form)}`;
 }
 
-function scheduleClock(now) {
+export function scheduleClock(now) {
   const parts = ukParts(now);
   const date = [parts.year, parts.month, parts.day].map(n => String(n).padStart(2, '0')).join('-');
   const local = [parts.hour, parts.minute].map(n => String(n).padStart(2, '0')).join(':');
@@ -217,16 +217,13 @@ function scheduleAt({ hours = {}, exceptions = [] }, { date, local, weekday }) {
 }
 
 // Share one London clock across this request's directory, never across requests.
-export function openBusinessAt(now = Date.now()) {
-  const { date, local, weekday } = scheduleClock(now);
-  return listing => {
-    if (listing.kind !== 'business' || !listing.profile_json || listing.profile_json === '{}') return false;
-    const profile = JSON.parse(listing.profile_json);
-    if (profile.availability && profile.availability !== 'regular') return false;
-    // Validated overrides never overlap. A closure also replaces regular hours.
-    const override = profile.exceptions?.find(e => e.from <= date && e.until >= date);
-    return isActive(override || profile.hours?.[weekday], local);
-  };
+export function openBusinessAt({ date, local }, schedule) {
+  if (!schedule) return false;
+  const [availability, today, exceptions] = JSON.parse(schedule);
+  if (availability && availability !== 'regular') return false;
+  // Validated overrides never overlap. A closure also replaces regular hours.
+  const override = exceptions?.find(e => e.from <= date && e.until >= date);
+  return isActive(override || today, local);
 }
 
 function nextMeeting(profile, now) {

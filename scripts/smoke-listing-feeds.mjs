@@ -305,6 +305,16 @@ assert.match(firstPage, /Showing 1–24 of 25/);
 assert.match(firstPage, /directoryPage=2&amp;q=Test\+page&amp;kind=business#directory/);
 assert.doesNotMatch(firstPage, /Test page 124/);
 assert.match(await visit('/?q=Test+page&kind=business&directoryPage=2'), /Test page 124/);
+const allDay = { hours: Object.fromEntries(Array.from({length:7}, (_, i) => [i, {start:'00:00', end:'24:00'}])) };
+const setHours = db.prepare('UPDATE listings SET profile_json=?,description=? WHERE title=?');
+setHours.run(JSON.stringify(allDay), 'a'.repeat(150) + 'Needle', 'Test page 124');
+setHours.run(JSON.stringify({...allDay, exceptions:[{from:'2000-01-01', until:'2099-12-31'}]}), '', 'Test page 123');
+const openPages = await visit('/?open=1&q=Test+page');
+assert.match(openPages, /Test page 124/);
+assert.doesNotMatch(openPages, /Test page 123/);
+assert.match(await visit('/?open=1&q=needle'), /Test page 124/);
+assert.doesNotMatch(await visit('/?open=1'), /Needle/);
+
 for (const [task, destination] of [
   ['listing-2', '/listings/2#bookmark'], ['event-1', '/events/1#bookmark'],
   ['review-2', '/listings/2#reviews'], ['join', '/#residency'], ['post', '/post'],
