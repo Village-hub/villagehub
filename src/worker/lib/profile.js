@@ -134,7 +134,10 @@ export function profileFields(json, form) {
     <p class="muted">Use UK time. Add at least one time or choose “By arrangement”. Leave unlisted days blank.</p>
     ${days.map((day, i) => {
       const h = hours[i] || {};
-      return `<fieldset><legend>${day}</legend><div class="slots">
+      return `<fieldset><legend>${day}</legend>
+        ${i ? `<button type="button" hidden data-copy-hours="${i}">Copy ${days[i - 1]}’s hours</button>
+          <span role="status"></span>` : ''}
+        <div class="slots">
         <label>Availability<select name="mode_${i}">
           <option value="">Set times</option>
           <option value="closed"${h.mode === 'closed' ? ' selected' : ''}>Closed</option>
