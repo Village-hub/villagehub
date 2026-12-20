@@ -20,6 +20,8 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 - [ ] Verify visible filters, result counts and retention of **Businesses open now** across feed pages on UAT. Measure Worker CPU with a busy directory after reusing London date formatters and one clock per search.
 
+- [ ] On UAT, open an event from the phone agenda or desktop calendar. Check that Back to calendar restores the month, organiser and date filter. Try an empty month and add one event to a personal calendar.
+
 ### Reviews on business, club and community group pages
 
 - [x] Let signed-in residents of the listing’s village leave a star rating and a short written review. Use a labelled one-to-five-star choice that works with a keyboard and screen reader. Check membership and listing visibility on the server.
