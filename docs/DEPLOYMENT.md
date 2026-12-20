@@ -46,7 +46,7 @@ The checked-in `wrangler.jsonc` and default npm commands always target local dev
 
 ## Optional GitHub contribution counts
 
-Apply 0023 and 0024 before deploying the v0.15 Worker. Village statistics and display names require no external service. GitHub linking stays off without both optional secrets and is unavailable in display-link mode.
+Apply through 0025 before deploying the v0.15 Worker with account-based review names. Village statistics and display names require no external service. GitHub linking stays off without both optional secrets and is unavailable in display-link mode.
 
 If enabled, use a dedicated GitHub OAuth app per environment with the HTTPS apex callback `/manage?github_callback=1`. Set `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` using the target's secret procedure. Never reuse production credentials for testing. The [GitHub web flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) uses a single-use, session-bound state and PKCE. Only public access is accepted. No token is persisted. Test consent, cancellation, refresh, unlink and provider-side revocation with a test identity before enabling real accounts.
 
