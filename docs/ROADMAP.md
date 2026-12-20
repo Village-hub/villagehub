@@ -4,6 +4,14 @@
 
 Use one focused PR per task. Link the PR and record test evidence when ticking an item. Use disposable data for reproductions.
 
+## Inclusive design backlog
+
+[Full UI and UX review, task list and beta test plan](UX-BACKLOG.md) · 20 December 2026. Schedule individual tasks during beta. Priorities indicate user impact, without committing a release.
+
+- [ ] **First** — make text and controls easy to see, help people recover from mistakes and get them back to their task after sign-in (UX01–05).
+- [ ] **Next** — test a familiar village feed, directory, listing pages, events and saved items with older and less confident users (UX06–12).
+- [ ] **Then** — simplify publishing and moderation, apply the review criteria below and trial optional features (UX13–18).
+
 ## v0.15.0 — Resident reviews and contributions
 
 ### Village directory
@@ -105,6 +113,14 @@ Includes [listing covers](IMAGES.md) with owner uploads and Village Owner or Sit
 - [ ] Check wide monitors, smaller laptops, tablets, phones and 200% zoom. Use long names, many listings and an empty feed. Compare cards visible per row with v0.12.0. Keep the calendar easy to reach on mobile, collapse to one column when needed and avoid horizontal scrolling.
 
 Resident email notifications remain a later opt-in proposal. QR codes remain in the backlog.
+
+## Workers performance and page speed
+
+[Performance review, measurements and acceptance tests](PERFORMANCE.md) · 20 December 2026
+
+- [ ] Verify Free plan CPU headroom on Cloudflare. Prioritise London date formatting, directory filtering, busy calendars and cover decoding (P01–P05).
+- [ ] Reduce the 28px logo transfer, preserve filters during feed navigation and bound dashboard growth (P06–P08).
+- [ ] Measure D1 reads and latency, then repeat browser and correctness checks on each affected route (P09–P10).
 
 ## Codebase maintainability
 
