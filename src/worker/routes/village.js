@@ -19,7 +19,6 @@ import { getFirst, getAll, publicListing, publicPosts, publicPostById, residentS
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
 import { hubHome, pageTrail } from '../lib/navigation.js';
-import { isListingOwner } from '../lib/roles.js';
 import { joinControl, saveControl } from './residents.js';
 import { isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { slugFromHostname, villageDomain } from '../lib/village.js';
@@ -296,11 +295,12 @@ async function renderListingPage(env, village, id, email, url) {
   // Listing timelines put the next scheduled event first, ahead of past activity.
   const next = listing.kind === 'group' && parseUtc(posts[0]?.starts_at) >= Date.now() ? posts.shift() : null;
   const publish = canPublishAs(await publisherAccess(env, village.id, email), id);
-  const ownsPage = await isListingOwner(env, email, id);
+  const { ownsPage } = reviews;
   return htmlPage(`${listing.title} · ${village.name}`, `
     ${pageTrail([[village.hubHome, 'Village Hub'], ['/', village.name], ['/#directory', 'Directory']], listing.title)}
     ${ownsPage ? `<nav class="manage-nav" aria-label="Page owner">
       <a class="page-action" href="/manage?listings=${encodeURIComponent(village.slug)}&amp;edit=${id}">Manage page</a>
+      <a href="#reviews">Moderate reviews</a>
       <a href="/manage#owned-pages">My businesses and groups</a>
     </nav>` : ''}
     <article class="card public-listing">

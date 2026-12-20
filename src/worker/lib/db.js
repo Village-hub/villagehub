@@ -66,7 +66,7 @@ export function setDisplayName(env, email, name) {
 
 // Navigation only. Moderation endpoints independently check roles before granting access.
 const reviewNavigation = `EXISTS(SELECT 1 FROM users u WHERE u.email=? AND (u.is_site_owner=1
-  OR EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role IN ('owner','editor'))))`;
+  OR EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role='owner')))`;
 
 export function residentStatus(env, villageId, email) {
   return getFirst(env, `SELECT COUNT(*) AS total, ${reviewNavigation} AS moderator,
@@ -717,11 +717,14 @@ const reviewAuthor = 'SELECT id FROM users WHERE email = ?';
 const reviewMember = `SELECT r.user_id FROM village_residents r JOIN users u ON u.id = r.user_id
   WHERE u.email = ? AND r.village_id = ?`;
 
+const publicByline = `CASE WHEN r.use_email=1 THEN (SELECT email FROM users WHERE id=r.user_id)
+  ELSE r.display_name END AS display_name`;
+
 export function reviewPage(env, listingId, offset) {
   return getAll(env, `WITH totals AS (
     SELECT count(*) AS total, avg(rating) AS average FROM listing_reviews WHERE listing_id = ? AND hidden = 0
   ), recent AS (
-    SELECT id, display_name, rating, body, updated_at, revision FROM listing_reviews
+    SELECT id, ${publicByline}, rating, body, updated_at, revision FROM listing_reviews r
     WHERE listing_id = ? AND hidden = 0 ORDER BY updated_at DESC, id DESC LIMIT 5 OFFSET ?
   ) SELECT * FROM totals LEFT JOIN recent ON 1 ORDER BY updated_at DESC, id DESC`, [listingId, listingId, offset]);
 }
@@ -729,17 +732,19 @@ export function reviewPage(env, listingId, offset) {
 export function reviewViewer(env, email, villageId, listingId) {
   if (!email) return null;
   return getFirst(env, `SELECT ${reviewNavigation} AS moderator, u.id IN (${reviewMember}) AS joined, r.id, r.revision, r.hidden,
-    COALESCE(r.display_name,u.display_name) AS display_name, r.body, r.rating FROM users u LEFT JOIN listing_reviews r
-    ON r.user_id = u.id AND r.listing_id = ? WHERE u.email = ?`, [email, villageId, email, villageId, listingId, email]);
+    EXISTS(SELECT 1 FROM listing_owners o WHERE o.user_id=u.id AND o.listing_id=?) AS owns,
+    u.display_name AS account_name, r.display_name, r.use_email, r.body, r.rating FROM users u LEFT JOIN listing_reviews r
+    ON r.user_id = u.id AND r.listing_id = ? WHERE u.email = ?`, [email, villageId, email, villageId, listingId, listingId, email]);
 }
 
 export function writeReview(env, villageId, listingId, email, { id, revision, name, rating, body }) {
-  const values = [name, rating, body, listingId, villageId, email, villageId];
-  if (!id) return run(env, `INSERT INTO listing_reviews(display_name,rating,body,listing_id,user_id)
-    SELECT ?,?,?,l.id,u.user_id FROM (${reviewTarget}) l CROSS JOIN (${reviewMember}) u
+  const member = reviewMember + ' AND u.display_name IS ?';
+  const values = [name || 'Resident', Number(!name), rating, body, listingId, villageId, email, villageId, name];
+  if (!id) return run(env, `INSERT INTO listing_reviews(display_name,use_email,rating,body,listing_id,user_id)
+    SELECT ?,?,?,?,l.id,u.user_id FROM (${reviewTarget}) l CROSS JOIN (${member}) u
     WHERE 1 ON CONFLICT(listing_id,user_id) DO NOTHING`, values);
-  return run(env, `UPDATE listing_reviews SET display_name=?, rating=?, body=?, updated_at=CURRENT_TIMESTAMP,
-    revision=revision+1, edit_count=edit_count+1 WHERE listing_id IN (${reviewTarget}) AND user_id IN (${reviewMember})
+  return run(env, `UPDATE listing_reviews SET display_name=?, use_email=?, rating=?, body=?, updated_at=CURRENT_TIMESTAMP,
+    revision=revision+1, edit_count=edit_count+1 WHERE listing_id IN (${reviewTarget}) AND user_id IN (${member})
     AND id=? AND revision=? AND hidden=0`, [...values, id, revision]);
 }
 
@@ -750,22 +755,28 @@ export function removeReview(env, villageId, listingId, email, id, revision) {
 
 export function reportReview(env, villageId, listingId, email, id, revision) {
   return run(env, `UPDATE listing_reviews SET reported=1 WHERE listing_id IN (${reviewTarget})
-    AND user_id <> (${reviewAuthor}) AND id=? AND revision=? AND hidden=0`, [listingId, villageId, email, id, revision]);
+    AND user_id <> (${reviewAuthor}) AND id=? AND revision=? AND hidden=0
+    AND EXISTS(SELECT 1 FROM listing_owners WHERE listing_id=? AND user_id=(${reviewAuthor}))`,
+    [listingId, villageId, email, id, revision, listingId, email]);
 }
 
-export function reviewQueue(env, villageId, hidden, after) {
-  return getAll(env, `SELECT r.id,r.revision,r.listing_id,l.title,r.display_name,r.body,r.rating,r.updated_at
+export function reviewQueue(env, villageId, hidden, after, email) {
+  return getAll(env, `SELECT r.id,r.revision,r.listing_id,l.title,${publicByline},r.body,r.rating,r.updated_at
     FROM listing_reviews r JOIN listings l ON l.id=r.listing_id
     WHERE l.village_id=? AND l.status='published' AND l.archived_at IS NULL
       AND (r.reported=1 OR r.hidden=1) AND r.hidden=? AND r.id>?
-    ORDER BY r.id LIMIT 21`, [villageId, hidden, after]);
+      AND NOT EXISTS(SELECT 1 FROM listing_owners o WHERE o.listing_id=l.id AND o.user_id=(${reviewAuthor}))
+    ORDER BY r.id LIMIT 21`, [villageId, hidden, after, email]);
 }
 
 export async function moderateReview(env, village, listingId, id, revision, action, audit) {
   // Record only the exact revision changed, in the same transaction as the decision.
-  const guard = `listing_id IN (${reviewTarget}) AND id=? AND revision=? AND hidden=?` +
+  const guard = `listing_id IN (${reviewTarget}) AND id=? AND revision=? AND hidden=?
+    AND ${reviewNavigation}
+    AND NOT EXISTS(SELECT 1 FROM listing_owners WHERE listing_id=? AND user_id=(${reviewAuthor}))` +
     (action === 'dismiss' ? ' AND reported=1' : '');
-  const params = [listingId, village.id, id, revision, Number(action === 'restore')];
+  const params = [listingId, village.id, id, revision, Number(action === 'restore'),
+    audit.params[0], village.id, listingId, audit.params[0]];
   const [, changed] = await batch(env, [
     { sql: `INSERT INTO governance_events(actor_email,action,target_type,target_id,village_slug,detail)
         SELECT ?,?,?,?,?,? FROM listing_reviews WHERE ${guard}`, params: [...audit.params, ...params] },
