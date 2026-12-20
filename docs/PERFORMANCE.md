@@ -1,10 +1,54 @@
 # Workers performance and page speed backlog
 
-[Release checklist](ROADMAP.md) · UAT source `386e01f` · 20 December 2026
+[Release checklist](ROADMAP.md) · [UAT deployment 1429dc1](https://github.com/Village-hub/villagehub/actions/runs/50690554092) · 20 December 2026
 
-**Free plan headroom is unverified.** [Cloudflare’s Workers limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) specify 10 ms of CPU time per HTTP request. Time waiting for database or network responses is excluded. Local elapsed times below include local SQLite and runtime overhead. They identify where work grows. They cannot establish a Cloudflare pass or failure.
+**The large-village test missed the CPU target.** [Cloudflare’s Workers limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) specify 10 ms of CPU time per HTTP request. Occasional overruns can succeed. Time waiting for database or network responses is excluded.
 
-## What was measured
+## UAT scale test · 0.15.0
+
+Cloudflare Worker version `0e67e467-1c7a-4a9f-a612-cf2a4999ccc7`, schema 0025. Tagged requests on the isolated workers.dev preview were matched to live Worker traces. Requests ran sequentially about 1.2 seconds apart. Values are CPU milliseconds, including first hits, with nearest-rank percentiles. The first hit may reach an existing isolate. These sample sizes make p99 equal to the peak.
+
+The temporary village had 500 published businesses, all open, two visible reviews each, 100 events in the current month and 50 initial posts. Each directory page displays at most 24 businesses. The last page showed 481–500. All 111 requests had the expected result. Thirteen reached or exceeded 10 ms. No trace reported `exceededCpu`.
+
+| Journey | Requests | p50 | p95 | Peak | ≥10 ms |
+|---|---:|---:|---:|---:|---:|
+| Public village home | 20 | 6 | 9 | 19 | 1 |
+| Public Open now | 20 | 7 | 10 | 10 | 3 |
+| Public calendar | 20 | 7 | 11 | 15 | 4 |
+| Public search with no match | 20 | 6 | 8 | 11 | 1 |
+| Village Owner home | 5 | 7 | 17 | 17 | 1 |
+| Village Owner last Open now page | 5 | 9 | 13 | 13 | 2 |
+| RSS | 5 | 3 | 6 | 6 | 0 |
+| Calendar download | 5 | 3 | 6 | 6 | 0 |
+
+The other 11 requests tested a Village Owner journey. Requesting a link, confirming and signing in used 8, 3 and 4 ms. Sign-in returned to the intended listing. Opening it took 14 ms, saving took 4 ms, reopening took 7 ms and removing the favourite took 2 ms. Publishing took 6 ms. Hiding a review, checking the queue and restoring it used 5, 4 and 7 ms.
+
+### Smaller calendar comparison
+
+With five monthly events, 50 posts and two reviews per listing, the following figures show p50 / peak CPU in ms. Each cell represents ten requests, so p95 and p99 both equal the peak.
+
+| Listings | Public home | Open now | Calendar | No-match search |
+|---:|---:|---:|---:|---:|
+| 5 | 2 / 7 | 2 / 4 | 3 / 6 | 2 / 7 |
+| 100 | 4 / 16 | 6 / 8 | 5 / 11 | 4 / 6 |
+| 500 | 3 / 10 | 3 / 5 | 2 / 4 | 2 / 4 |
+
+Three of these 120 requests reached 10 ms or more, all on first hits. The runs varied even with the same event count. Use the larger-calendar result to prioritise work and repeat the measurements before assigning a causal share to each component.
+
+### Cover uploads
+
+A separate temporary listing-owner test captured 13 invocations. Requesting a link and signing in used 10 and 5 ms. An invalid file was rejected with HTTP 400 at 16 ms. Two solid-colour 640 × 360 WebPs took 18 and 14 ms. Noisy 640 × 360 WebPs of 130,498 and 175,074 bytes took 22 and 40 ms. One noisy 320 × 180 WebP took 9 ms. Five successful uploads and five deletions returned 204. Deletions used 2–3 ms. These are synthetic inputs and a single small upload cannot establish safe dimensions.
+
+Across all three exercises, 22 of 244 traced requests reached or exceeded 10 ms. All returned expected HTTP statuses. No CPU termination was observed. Temporary villages, accounts, listings and covers were removed. Governance audit entries were retained.
+
+### Follow-up before wider rollout
+
+- [ ] Bound the directory query before returning rows to the Worker, including sparse Open now results, last-page clamping and literal Unicode search. [#146](https://github.com/Village-hub/villagehub/pull/146) narrowed the fields returned. The Worker still receives all published rows.
+- [ ] Bound the events rendered on the homepage and paginate busy agendas. Recheck first requests, signed-in pages and the standalone listing.
+- [ ] Profile upload authorisation and decoding separately. Keep full server validation, permission and metadata checks. Retest with ordinary photos and noisy images before choosing a smaller client size.
+- [ ] Repeat on the candidate build before release. This exercise measured paced requests on UAT. Production hostname routing, guaranteed cold starts, concurrency, browser paint times and individual D1 timings remain unverified.
+
+## Earlier local measurements · 386e01f
 
 Node 24.15 on Windows, Worker fetch handler and in-memory SQLite using migrations through 0022 and the production seed rehearsal adapter. No live data. Each case used five warm-ups and 30 sequential requests, timing request creation through reading the response body. All sampled requests returned 200. Statements count adapter prepares, not D1 rows read. Sizes are uncompressed response bytes. Percentiles are indicative, especially in the tail.
 

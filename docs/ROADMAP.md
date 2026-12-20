@@ -16,6 +16,8 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ### Easier everyday tasks
 
+[PR #145](https://github.com/Village-hub/villagehub/pull/145) · Implemented larger text and controls, clearer back links, passwordless sign-in guidance, task-specific sign-in returns and linked form errors. Local Edge checks covered eight pages at 320–1366px, keyboard focus and forced colours. UAT confirmed the listing save return, expired-link recovery, visible village search label and retained listing and village-request entries. Complete the following user checks before sign-off.
+
 - [ ] Check larger text, 44px controls, keyboard focus and visible search labels on a phone and at 200% zoom. Try the links back to the directory and calendar.
 - [ ] Test sign-in from a review, saved item and event. Check the wrong-address and expired-link paths and confirm that joining returns to the review without granting management access.
 - [ ] Check that listing and village request errors link back to the problem and preserve the information entered. Repeat without JavaScript.
@@ -26,7 +28,8 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 - [ ] Check the 44px sheep logo on desktop and mobile and the matching browser icons. Verify private Saved items from My villages, Manage and a saved listing or event, including removal and suspended villages.
 
-- [ ] Verify visible filters, result counts and retention of **Businesses open now** across feed pages on UAT. Measure Worker CPU with a busy directory after reusing London date formatters and one clock per search.
+- [ ] Verify visible filters, result counts and retention of **Businesses open now** across feed pages on UAT.
+- [x] Measure the directory, calendar and cover uploads on UAT after [PR #146](https://github.com/Village-hub/villagehub/pull/146). The [large-village CPU test](PERFORMANCE.md#uat-scale-test--0150) found requests over 10 ms. Keep performance sign-off open until the fixes are retested.
 
 - [ ] On UAT, open an event from the phone agenda or desktop calendar. Check that Back to calendar restores the month, organiser and date filter. Try an empty month and add one event to a personal calendar.
 
