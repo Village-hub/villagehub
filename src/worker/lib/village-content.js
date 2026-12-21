@@ -3,12 +3,33 @@ import { escapeHtml as esc } from './html.js';
 
 import { ukParts } from './dates.js';
 
+function announcementHtml(text) {
+  const links = /(?<![\w@./-])(?:https?:\/\/|www\.)[^\s<>"'“”‘’]+/gi;
+  let html = '';
+  let cursor = 0;
+  for (const match of text.matchAll(links)) {
+    // Leave sentence punctuation outside the link, but keep parentheses in paths.
+    let label = match[0].replace(/[.,;:!?\]}]+$/, '');
+    while (label.endsWith(')') && label.split(')').length > label.split('(').length) {
+      label = label.slice(0, -1);
+    }
+    const href = /^www\./i.test(label) ? 'https://' + label : label;
+    if (!isHttpUrl(href)) continue;
+    const url = new URL(href);
+    if (url.username || url.password || /^www\.[^.]*$/i.test(url.hostname)) continue;
+    html += esc(text.slice(cursor, match.index));
+    html += `<a href="${esc(href)}">${esc(label)}</a>`;
+    cursor = match.index + label.length;
+  }
+  return html + esc(text.slice(cursor));
+}
+
 export function villageNotice({ announcement, expires }, now = Date.now()) {
   if (!announcement) return '';
   const { year, month, day } = ukParts(now);
   const date = [year, month, day].map(n => String(n).padStart(2, '0')).join('-');
   if (expires && expires < date) return '';
-  return `<aside class="card bulletin"><h2>Village announcement</h2><p>${esc(announcement)}</p>
+  return `<aside class="card bulletin"><h2>Village announcement</h2><p>${announcementHtml(announcement)}</p>
     ${expires ? `<small>Until ${esc(expires)} inclusive</small>` : ''}</aside>`;
 }
 

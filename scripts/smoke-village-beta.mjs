@@ -83,6 +83,15 @@ const form = new URLSearchParams({ announcement: '<test>', expires: '2026-06-01'
 const { content } = parseVillageContent(form);
 assert.match(villageNotice(content, Date.parse('2026-06-01T22:59Z')), /&lt;test&gt;/);
 assert.equal(villageNotice(content, Date.parse('2026-06-01T23:00Z')), '');
+const notice = villageNotice({
+  announcement: 'Go here: www.google.com, (https://example.org/Food_(festival)).\nSee http://example.org/?a=1&b=2!'
+});
+assert.ok(notice.includes('Go here: <a href="https://www.google.com">www.google.com</a>, '));
+assert.ok(notice.includes('(<a href="https://example.org/Food_(festival)">https://example.org/Food_(festival)</a>).\n'));
+assert.ok(notice.includes('<a href="http://example.org/?a=1&amp;b=2">http://example.org/?a=1&amp;b=2</a>!'));
+const plain = villageNotice({ announcement: '<script>alert(1)</script> javascript:alert(1) me@www.example.org https://bad@other.org https://%' });
+assert.doesNotMatch(plain, /<script|<a /);
+assert.match(plain, /&lt;script&gt;/);
 form.set('expires', '2026-02-30');
 assert.ok(parseVillageContent(form).error);
 console.log('Village announcement, open now and weekly schedule checks passed.');
