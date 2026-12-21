@@ -8,7 +8,21 @@
  */
 
 const UK_TZ = 'Europe/London';
-// Initialise one London formatter only on routes that need it.
+// Limit this shortcut to the years checked against Europe/London in CI.
+// At 01:00 UTC on the last Sunday of March/October the UK offset changes.
+// Historical dates and later years always use the runtime timezone database.
+const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function recentLondonOffset(date) {
+  const year = date.getUTCFullYear();
+  if (!(year >= 2025 && year <= 2028)) return null;
+  const month = date.getUTCMonth();
+  if (month < 2 || month > 9) return 0;
+  if (month > 2 && month < 9) return 3600000;
+  const last = Date.UTC(year, month, 31, 1);
+  const transition = last - new Date(last).getUTCDay() * 86400000;
+  return (date.getTime() >= transition) === (month === 2) ? 3600000 : 0;
+}
+
 let london;
 function londonParts(date) {
   london ??= new Intl.DateTimeFormat('en-GB', {
@@ -48,6 +62,14 @@ export function toIcsStampUtc(epochMs) {
 export function ukParts(epochMs) {
   const d = new Date(epochMs);
   if (Number.isNaN(d.getTime())) return null;
+  const offset = recentLondonOffset(d);
+  if (offset !== null) {
+    if (offset) d.setTime(d.getTime() + offset);
+    return {
+      year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(),
+      hour: d.getUTCHours(), minute: d.getUTCMinutes(), weekday: weekdays[d.getUTCDay()],
+    };
+  }
   const parts = londonParts(d);
   return {
     year: +parts.year,
@@ -72,7 +94,10 @@ export function ukParts(epochMs) {
 
 /** Europe/London UTC offset in ms at a given instant (0 in GMT, 3600000 in BST). */
 function ukOffsetMs(epochMs) {
-  const parts = londonParts(new Date(epochMs));
+  const date = new Date(epochMs);
+  const offset = recentLondonOffset(date);
+  if (offset !== null) return offset;
+  const parts = londonParts(date);
   // en-GB can render midnight as '24' with hour12:false — same guard as ukParts().
   const wallAsUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, (+parts.hour) % 24, +parts.minute, +parts.second);
   return wallAsUtc - Math.floor(epochMs / 1000) * 1000;
