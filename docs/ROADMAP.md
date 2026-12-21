@@ -30,7 +30,7 @@ Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one add
 
 ### Finding a village and signing in
 
-[PR #157](https://github.com/Village-hub/villagehub/pull/157) · The final change for v0.15.0. Apply migration 0026 before the Worker. Local evidence is the full smoke run on Node 24, including `node scripts/smoke-location.mjs`. [PR #156](https://github.com/Village-hub/villagehub/pull/156) replaced long dashes with plain hyphens in site code, tests and seed data.
+[PR #157](https://github.com/Village-hub/villagehub/pull/157) · The final code change for v0.15.0. [PR #158](https://github.com/Village-hub/villagehub/pull/158) is the final PR and shares agent guidance between Codex and Claude Code. Apply migration 0026 before the Worker. Local evidence is the full smoke run on Node 24, including `node scripts/smoke-location.mjs`. [PR #156](https://github.com/Village-hub/villagehub/pull/156) replaced long dashes with plain hyphens in site code, tests and seed data.
 
 - [x] Search the directory by village name or postcode district. List nearer villages first while browsing when the host reports a rough location, without storing it.
 - [x] Offer Find My Village to signed-in accounts that belong to no village. Choosing a village joins it and makes it home through resident membership.
