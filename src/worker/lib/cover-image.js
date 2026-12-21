@@ -2,17 +2,31 @@ export async function readImage(request) {
   if (request.headers.get('content-type') !== 'image/webp' || !request.body ||
       Number(request.headers.get('content-length')) > 250000) return null;
   const length = Number(request.headers.get('content-length'));
-  const buffer = new Uint8Array(Number.isInteger(length) && length > 0 ? length : 250000);
+  const limit = Number.isInteger(length) && length > 0 ? length : 250000;
   const reader = request.body.getReader();
-  let size = 0;
+  let buffer, size = 0;
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) return size === buffer.length ? buffer : buffer.slice(0, size);
-    if (size + value.length > buffer.length) {
+    if (done) {
+      if (!buffer || (length > 0 && length !== size)) return null;
+      return buffer.length === size ? buffer : buffer.slice(0, size);
+    }
+    if (size + value.length > limit) {
       await reader.cancel();
       return null;
     }
-    buffer.set(value, size);
+    // Most browser uploads arrive as one chunk. Keep its storage, but keep
+    // reading to EOF so lying or missing length headers cannot hide extra data.
+    if (!buffer) {
+      buffer = value;
+    } else {
+      if (buffer.length < size + value.length) {
+        const joined = new Uint8Array(limit);
+        joined.set(buffer);
+        buffer = joined;
+      }
+      buffer.set(value, size);
+    }
     size += value.length;
   }
 }

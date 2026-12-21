@@ -1,4 +1,4 @@
-import { getSessionEmail } from '../lib/auth.js';
+import { coverUploadClaims, getSessionEmail } from '../lib/auth.js';
 import { coverRecord, beginCover, changeCover } from '../lib/db.js';
 import { isSiteOwner, isVillageOwner } from '../lib/roles.js';
 import { GOVERNANCE_ACTIONS, recordGovernanceEvent } from '../lib/governance.js';
@@ -21,7 +21,6 @@ export async function handleCover(request, env, slug, id) {
     ? slugFromHostname(url.hostname, env) === slug
     : url.hostname === uatHost;
   if (!matchingHost || !env.COVERS || !env.decodeCover || !Number.isSafeInteger(id)) return unavailable();
-  const email = request.method === 'GET' ? null : await getSessionEmail(request, env);
   if (request.method === 'GET') {
     const previous = (await coverRecord(env, id, slug))?.cover_key;
     if (!previous || url.searchParams.get('v') !== previous) return unavailable();
@@ -34,6 +33,8 @@ export async function handleCover(request, env, slug, id) {
   if (!['POST', 'DELETE'].includes(request.method)) return problem(405, 'Unsupported method.');
   if (request.headers.get('origin') !== url.origin) return problem(403, 'Use the listing page.');
   const remove = request.method === 'DELETE';
+  const claims = remove ? null : await coverUploadClaims(request, env);
+  const email = remove ? await getSessionEmail(request, env) : claims?.email;
   const forbidden = () => problem(403, 'You cannot change this cover.');
   if (!email) return forbidden();
   const conflict = () => problem(409, 'The listing changed. Reload and try again.');
@@ -55,8 +56,9 @@ export async function handleCover(request, env, slug, id) {
     if (!alt || alt.length > 200 || /[\x00-\x1f]/.test(alt) || request.headers.get('x-cover-rights') !== 'yes') {
       return problem(400, 'Describe the picture and confirm permission to publish.');
     }
-    const attempt = await beginCover(env, id, slug, email, previous);
+    const attempt = await beginCover(env, id, slug, claims, previous);
     if (attempt === 'blocked') {
+      if (await getSessionEmail(request, env) !== email) return forbidden();
       const listing = await coverRecord(env, id, slug, email);
       if (!listing) return unavailable();
       if (!listing.owns) return forbidden();
@@ -69,7 +71,7 @@ export async function handleCover(request, env, slug, id) {
     key = await saveCover(env, bytes);
     if (!key) return problem(503, 'Photo storage is temporarily unavailable.');
   }
-  if (!await changeCover(env, id, slug, email, previous, key, alt)) {
+  if (!await changeCover(env, id, slug, email, previous, key, alt, claims)) {
     await discardCover(env, key);
     return conflict();
   }

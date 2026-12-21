@@ -58,16 +58,12 @@ export async function handleVillageHost(request, env) {
   const slug = env.previewSlug || slugFromHostname(url.hostname, env);
   if (!slug) return null; // not a village subdomain → let other routes/assets handle it
 
+  if (request.method === 'GET' && url.pathname === '/' && !url.search && !request.headers.has('cookie')) {
+    return renderVillagePage(null, env, url, null, slug);
+  }
   const village = await getFirst(env, `SELECT * FROM villages WHERE slug = ?`, [slug]);
-  if (!village) {
-    return missingVillage(url, slug, env);
-  }
-
-  if (village.status === 'suspended') {
-    return new Response(layout({ title: 'Village unavailable',
-      body: '<h1>Village temporarily unavailable</h1><p>This village is taking a break. Please check back later.</p>' }),
-      { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
-  }
+  const unavailable = villageProblem(village, url, slug, env);
+  if (unavailable) return unavailable;
 
   const email = await getSessionEmail(request, env);
 
@@ -122,7 +118,19 @@ export async function handleVillageHost(request, env) {
 
 /* ---------- village home page ---------- */
 
-async function renderVillagePage(village, env, url, email) {
+function villageProblem(village, url, slug, env) {
+  if (!village) {
+    return missingVillage(url, slug, env);
+  }
+
+  if (village.status === 'suspended') {
+    return new Response(layout({ title: 'Village unavailable',
+      body: '<h1>Village temporarily unavailable</h1><p>This village is taking a break. Please check back later.</p>' }),
+      { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+  }
+}
+
+async function renderVillagePage(knownVillage, env, url, email, slug) {
   const onlyOpen = url.searchParams.get('open') === '1';
   const now = Date.now();
   const dates = calendarSelection(url.searchParams.get('month'), now);
@@ -134,8 +142,12 @@ async function renderVillagePage(village, env, url, email) {
   const size = 24;
   const directory = { clock, kind, category: url.searchParams.get('category'), query: query.toLowerCase(),
     size, page: /^[1-9]\d{0,5}$/.test(rawPage) ? Number(rawPage) : 1 };
-  const { listings, categories, pins, counts, events, later, groups, posts, resident } =
-    await villageHomeData(env, village.id, email, directory, dates, selection);
+  const { village, listings, categories, pins, counts, events, later, groups, posts, resident } =
+    await villageHomeData(env, knownVillage, email, directory, dates, selection, slug);
+  if (!knownVillage) {
+    const unavailable = villageProblem(village, url, slug, env);
+    if (unavailable) return unavailable;
+  }
   const calendar = villageCalendar(dates, counts, events, later);
   const canPost = Boolean(resident.can_post);
   const feed = villageFeed(village, url, canPost, selection, posts);
