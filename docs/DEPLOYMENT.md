@@ -5,6 +5,8 @@ Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision 
 
 ## v0.15.0 release checks
 
+Signed off on UAT on 21 December 2026. Production runs v0.14.0 on schema 0022, so this release applies 0023 to 0026. All four only add tables, columns, indexes and triggers.
+
 Check the migration ledger, then apply through `0026_village_location.sql` before deploying the candidate. 0026 adds three columns to `villages` and is additive. For rollback, restore the previous Worker and leave the columns in place.
 
 After applying 0026, a Site Owner or Village Owner sets each village's postcode districts and centre point in Manage. Until then, postcode search finds nothing for that village and it keeps its alphabetical place in the list. Nearer-first ordering relies on the rough location Cloudflare reports and needs no setup.
