@@ -12,11 +12,13 @@ export function coverBudget(env) {
   return getFirst(env, 'SELECT bytes, writes, reads, enabled FROM cover_budget WHERE id = 1');
 }
 
+const reserveWrite = `UPDATE cover_budget SET writes = writes + 1, bytes = bytes + ?
+  WHERE id = 1 AND enabled = 1 AND writes < 500000 AND bytes <= 5000000000 - ?`;
+
 export async function reserveCover(env, bytes = 0) {
   if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 250000) return false;
   const result = bytes
-    ? await run(env, `UPDATE cover_budget SET writes = writes + 1, bytes = bytes + ?
-        WHERE id = 1 AND enabled = 1 AND writes < 500000 AND bytes <= 5000000000 - ?`, [bytes, bytes])
+    ? await run(env, reserveWrite, [bytes, bytes])
     : await run(env, `UPDATE cover_budget SET reads = reads + 1
         WHERE id = 1 AND enabled = 1 AND reads < 5000000`);
   return result.meta.changes === 1;
@@ -34,36 +36,64 @@ export function coverRecord(env, id, slug, email = null) {
 
 // Check version, ownership and cooldown in the same D1 transaction as both
 // counters. Reuse a single timestamp so all three guards see the same window.
-export async function beginCover(env, id, slug, email, previous, now = Date.now()) {
+const liveOwner = `EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON o.user_id = u.id
+  WHERE o.listing_id = listings.id AND u.id = ? AND u.email = ?)`;
+
+export async function beginCover(env, id, slug, { uid, email }, previous, bytes, now = Date.now()) {
+  if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 250000) return 'storage';
   const iso = new Date(now).toISOString();
   const second = Math.floor(now / 1000);
   const hourly = ['cover:' + slug, iso.slice(0, 13)];
-  const allowed = `${liveCover} AND ${coverOwner} AND cover_key IS ?
+  const allowed = `${liveCover} AND ${liveOwner} AND cover_key IS ?
     AND (cover_attempt IS NULL OR cover_attempt <= ?)`;
-  const params = [id, slug, email, previous, second-10];
+  const params = [id, slug, uid, email, previous, second-10];
   const upsert = ' ON CONFLICT(bucket,window_key) DO UPDATE SET count=count+1 RETURNING count';
-  const [local, daily, attempt] = await batch(env, [
+  const [local, daily, budget, attempt] = await batch(env, [
     { sql: `INSERT INTO rate_limits(bucket,window_key,count)
         SELECT ?,?,1 FROM listings WHERE ${allowed}` + upsert, params: [...hourly, ...params] },
     { sql: `INSERT INTO rate_limits(bucket,window_key,count)
         SELECT 'cover-global',?,1 FROM listings WHERE ${allowed}
         AND (SELECT count FROM rate_limits WHERE bucket=? AND window_key=?) <= 60` + upsert,
       params: [iso.slice(0, 10), ...params, ...hourly] },
+    // Check the same owner/version/cooldown and both post-increment limits
+    // before spending a reservation. Invalid frame headers pass zero bytes.
+    { sql: reserveWrite + `
+        AND ? > 0 AND EXISTS (SELECT 1 FROM listings WHERE ${allowed})
+        AND (SELECT count FROM rate_limits WHERE bucket=? AND window_key=?) <= 60
+        AND (SELECT count FROM rate_limits WHERE bucket='cover-global' AND window_key=?) <= 150
+        RETURNING id`, params: [bytes, bytes, bytes, ...params, ...hourly, iso.slice(0, 10)] },
     { sql: `UPDATE listings SET cover_attempt=? WHERE ${allowed} RETURNING id`, params: [second, ...params] },
   ]);
   if (!attempt.results.length) return 'blocked';
-  return local.results[0]?.count <= 60 && daily.results[0]?.count <= 150 ? 'allowed' : 'limited';
+  if (!(local.results[0]?.count <= 60 && daily.results[0]?.count <= 150)) return 'limited';
+  return bytes && !budget.results.length ? 'storage' : 'allowed';
 }
 
 
-export async function changeCover(env, id, slug, email, previous, key, alt) {
-  const result = await run(env, `UPDATE listings SET cover_key = ?, cover_alt = ?
-    WHERE ${liveCover} AND cover_key IS ? AND (${coverOwner}
-      OR (? IS NULL AND EXISTS (SELECT 1 FROM users u WHERE u.email = ?
-        AND (u.is_site_owner = 1 OR EXISTS (SELECT 1 FROM village_members vm
-          WHERE vm.user_id = u.id AND vm.village_id = listings.village_id AND vm.role = 'owner')))))`,
-    [key, alt, id, slug, previous, email, key, email]);
-  return result.meta.changes === 1;
+export async function publishCover(env, id, slug, { uid, email }, previous, key, alt) {
+  const saved = await run(env, `UPDATE listings SET cover_key=?, cover_alt=?
+    WHERE ${liveCover} AND cover_key IS ? AND ${liveOwner}`,
+    [key, alt, id, slug, previous, uid, email]);
+  return saved.meta.changes === 1;
+}
+
+// Authorise and log the exact version being removed in a single transaction.
+// No audit entry for stale keys, missing accounts or unauthorised requests.
+export async function removeCover(env, id, slug, { uid, email }, previous, action) {
+  if (!previous) return false;
+  const allowed = `${liveCover} AND cover_key=? AND EXISTS (
+    SELECT 1 FROM users u WHERE u.id=? AND u.email=? AND (u.is_site_owner=1
+      OR EXISTS (SELECT 1 FROM village_members vm WHERE vm.user_id=u.id
+        AND vm.village_id=listings.village_id AND vm.role='owner')
+      OR EXISTS (SELECT 1 FROM listing_owners o WHERE o.user_id=u.id AND o.listing_id=listings.id)))`;
+  const params = [id, slug, previous, uid, email];
+  const [, removed] = await batch(env, [
+    { sql: `INSERT INTO governance_events(actor_email,action,target_type,target_id,village_slug,detail)
+        SELECT ?,?,'listing',?,?,''
+        FROM listings WHERE ${allowed}`, params: [email, action, String(id), slug, ...params] },
+    { sql: `UPDATE listings SET cover_key=NULL,cover_alt=NULL WHERE ${allowed} RETURNING id`, params },
+  ]);
+  return removed.results.length === 1;
 }
 
 export function residentErasure(userId) {
@@ -90,7 +120,7 @@ function residentStatusQuery(villageId, email) {
   if (!email) return {
     sql: 'SELECT COUNT(*) AS total FROM village_residents WHERE village_id=?', params: [villageId],
   };
-  return { sql: `SELECT COUNT(*) AS total, ${reviewNavigation} AS moderator,
+  return { sql: `SELECT COUNT(*) AS total,
     EXISTS(SELECT 1 FROM users u WHERE u.email=? AND (
       EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role='owner')
       OR EXISTS(SELECT 1 FROM listing_owners o JOIN listings l ON l.id=o.listing_id
@@ -99,7 +129,7 @@ function residentStatusQuery(villageId, email) {
     (SELECT display_name FROM users WHERE email=?) AS display_name,
     COUNT(CASE WHEN user_id = (SELECT id FROM users WHERE email = ?) THEN 1 END) AS joined
     FROM village_residents WHERE village_id = ?`,
-    params: [email || null, villageId, email || null, villageId, villageId, email || null, email || null, villageId] };
+    params: [email, villageId, villageId, email, email, villageId] };
 }
 
 export function joinedVillages(env, email) {
@@ -719,8 +749,42 @@ const eventSource = `, l.title AS organiser FROM events e
 const eventQuery = 'SELECT e.*' + eventSource;
 const eventSummary = 'SELECT e.id, e.title, e.starts_at, e.location' + eventSource;
 
+// The unfiltered anonymous landing page can resolve the village and all its
+// sections in one D1 statement. Only fixed, internal query parameters marked
+// with this symbol become a reference to the shared row. All input stays bound.
+const homeId = Symbol('outer village');
+const sectionFields = [
+  'id title featured category_name kind owner_user_id description total review_count average',
+  'category', 'id title', 'day count', 'id title starts_at location organiser',
+  'slug title', 'id body featured created_at listing_id starts_at location publisher',
+  'total', 'id title starts_at location organiser',
+];
+
+function homeSnapshot(queries) {
+  const params = [];
+  const sections = queries.map(({ sql, params: values }, i) => {
+    let index = 0;
+    const source = sql.replace(/\?/g, () => {
+      const value = values[index++];
+      if (value === homeId) return '(SELECT id FROM hub)';
+      params.push(value);
+      return '?';
+    });
+    const fields = sectionFields[i].split(' ').map(name => "'" + name + "'," + name);
+    // A scalar subquery can lose its JSON subtype across SQLite versions.
+    // Mark each array explicitly so the outer json_array never quotes it.
+    return 'json((SELECT json_group_array(json_object(' + fields.join(',') + ')) FROM (' + source + ')))';
+  });
+  return { sql: `WITH hub AS MATERIALIZED (SELECT * FROM villages WHERE slug=?)
+    SELECT hub.id, hub.slug, hub.name, hub.status, hub.content_json,
+      hub.facebook_url, hub.instagram_url,
+      CASE WHEN hub.status='active' THEN json_array(${sections.join(',')}) END AS sections
+      FROM hub`, params };
+}
+
 // One read transaction for the home page. No cached visibility or membership decisions.
-export async function villageHomeData(env, villageId, email, directory, calendar, feed) {
+export async function villageHomeData(env, village, email, directory, calendar, feed, slug) {
+  const villageId = village?.id ?? homeId;
   const { from, until, current, month, boundaries } = calendar;
   const unicodeIds = await unicodeMatches(env, villageId, directory.query);
   const queries = [
@@ -738,9 +802,19 @@ export async function villageHomeData(env, villageId, email, directory, calendar
     sql: eventSummary + " AND e.starts_at >= datetime('now') ORDER BY e.starts_at,e.id LIMIT 4",
     params: [villageId],
   });
-  const [listings, categories, pins, counts, events, groups, posts, [resident], upcoming = []] =
-    (await batch(env, queries)).map(result => result.results);
-  return { listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident, later: upcoming.filter(e => e.starts_at >= until) };
+  let rows;
+  if (villageId === homeId) {
+    const snapshot = homeSnapshot(queries);
+    const result = await getFirst(env, snapshot.sql, [slug, ...snapshot.params]);
+    if (!result?.sections) return { village: result };
+    const { sections, ...info } = result;
+    village = info;
+    rows = JSON.parse(sections);
+  } else {
+    rows = (await batch(env, queries)).map(result => result.results);
+  }
+  const [listings, categories, pins, counts, events, groups, posts, [resident], upcoming = []] = rows;
+  return { village, listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident, later: upcoming.filter(e => e.starts_at >= until) };
 }
 
 export function publicEvent(env, villageId, id) {

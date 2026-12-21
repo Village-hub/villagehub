@@ -124,8 +124,8 @@ function timingSafeEqual(a, b) {
   return diff === 0;
 }
 
-/** Verify a session cookie value. Returns the email, or null if invalid/expired/tampered/identity-deleted. */
-export async function verifySession(env, value) {
+// Signature and expiry only. Every caller must check the live user ID in D1.
+async function signedIdentity(env, value) {
   try {
     if (!value) return null;
     const dot = value.lastIndexOf('.');
@@ -138,16 +138,27 @@ export async function verifySession(env, value) {
     const data = JSON.parse(decoder.decode(b64UrlToBytes(payload)));
     if (typeof data?.email !== 'string' || typeof data?.exp !== 'number') return null;
     if (data.exp * 1000 <= Date.now()) return null;
-    // Fleet review 2026-12-11 (High): require the identity row to still exist — account deletion
-    // must invalidate sessions immediately. users.id is AUTOINCREMENT so ids are never reused and a
-    // deleted account's cookie fails here forever: no tombstone table, no session epoch, no migration.
-    // Costs one indexed point-read per signed-in request; fail-closed if D1 errors (getSessionEmail
-    // catches → anonymous). Cookies issued before this deploy lack uid → one re-auth after rollout.
     const uid = Number(data?.uid);
-    if (!Number.isInteger(uid) || uid <= 0) return null;
-    const user = await getFirst(env, `SELECT id FROM users WHERE id = ?`, [uid]);
-    if (!user) return null;
-    return data.email;
+    if (!Number.isSafeInteger(uid) || uid <= 0) return null;
+    return { uid, email: data.email };
+  } catch {
+    return null;
+  }
+}
+
+// Cover admission, publication and removal verify the ID and email in the
+// ownership query. Never treat these claims alone as a session.
+export function coverClaims(request, env) {
+  return signedIdentity(env, parseCookies(request.headers.get('cookie') || '')[SESSION_COOKIE]);
+}
+
+export async function verifySession(env, value) {
+  const identity = await signedIdentity(env, value);
+  if (!identity) return null;
+  try {
+    // AUTOINCREMENT prevents re-registration from reviving deleted sessions.
+    const user = await getFirst(env, `SELECT id FROM users WHERE id = ?`, [identity.uid]);
+    return user ? identity.email : null;
   } catch {
     return null;
   }

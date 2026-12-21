@@ -177,7 +177,7 @@ export async function handleManage(request, env) {
   // the dashboard (a failed guard bounces back here with an err banner via failDelete()).
   if (url.searchParams.get('confirm-delete') === '1') return renderConfirmDelete(email, notice);
 
-  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, profile, recentPosts, groupPages, myListings, queues, claims, await residentPanel(env, email, url), url.searchParams.has('account'));
+  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, profile, recentPosts, groupPages, myListings, queues, claims, await residentPanel(env, email, url), url.searchParams.has('account'), url);
 }
 
 async function organisationFinder(env, url) {
@@ -244,7 +244,7 @@ function renderLogin(url, env = {}, inbox = '') {
   return htmlPage('Sign in', body);
 }
 
-function renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, profile, recentPosts, groupPages, myListings, queues, claims, residentCard, accountOpen) {
+function renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, profile, recentPosts, groupPages, myListings, queues, claims, residentCard, accountOpen, url) {
   const domain = villageDomain(env); // 'villagehub.uk' by default; overridable via VILLAGE_DOMAIN
   const villageLinks = memberships.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
@@ -260,6 +260,7 @@ function renderDashboard(email, memberships, env, admin, notice, owned, pendingL
     <p>Select a village to edit listings, review suggestions and handle ownership requests. New listings you add here are public and unclaimed.</p>
     ${queues.map(v => `<div class="listing-row"><a href="/manage?listings=${encodeURIComponent(v.slug)}">${escapeHtml(v.name)}</a> · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'}
       <p>${v.published} published · ${v.upcoming} upcoming events · <a href="/manage?listings=${encodeURIComponent(v.slug)}&amp;history=1">Recent activity</a></p>
+      <p><a href="${escapeHtml(villageHref(v.slug, url, env))}/reviews">Moderate reviews<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
       <p><a class="quick-add" href="/manage?listings=${encodeURIComponent(v.slug)}&amp;edit=new">Add an unclaimed business or group<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
     </div>`).join('')}
   </section>` : '';
@@ -286,7 +287,7 @@ function renderDashboard(email, memberships, env, admin, notice, owned, pendingL
     <div class="manage-sections">
       ${listingCards}
       ${residentCard}
-      ${listingAdmin ? `<details id="village-admin"><summary>Manage listings and pins · ${queues.reduce((n, v) => n + v.pending + v.requests, 0)} awaiting review</summary>${listingAdmin}</details>` : ''}
+      ${listingAdmin ? `<details id="village-admin"><summary>Manage listings, pins and reviews · ${queues.reduce((n, v) => n + v.pending + v.requests, 0)} pending listings and claims</summary>${listingAdmin}</details>` : ''}
       ${ownerCards}
       ${adminCard ? `<details id="site-admin"><summary>Site administration</summary>${adminCard}</details>` : ''}
       ${pendingClaims ? `<details id="my-claims"><summary>Claims awaiting review (${claims.length})</summary>${pendingClaims}</details>` : ''}
@@ -357,6 +358,7 @@ function renderMyListingsCard(listings, env) {
         </div>
         ${l.status === 'published' && !l.archived_at ? `<nav class="manage-nav" aria-label="Manage ${escapeHtml(l.title)}">
           <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;share=${l.id}">Manage other villages</a>
+          <a href="${home}/listings/${l.id}#reviews">View and flag reviews</a>
           <a href="${home}/post?listing_id=${l.id}">Post an update</a>
           <a href="${home}/post?manage=1&amp;listing_id=${l.id}">My posts</a>
           <a href="${home}/events/manage?listing_id=${l.id}#add-event">Add event</a>

@@ -58,16 +58,12 @@ export async function handleVillageHost(request, env) {
   const slug = env.previewSlug || slugFromHostname(url.hostname, env);
   if (!slug) return null; // not a village subdomain → let other routes/assets handle it
 
+  if (request.method === 'GET' && url.pathname === '/' && !url.search && !request.headers.has('cookie')) {
+    return renderVillagePage(null, env, url, null, slug);
+  }
   const village = await getFirst(env, `SELECT * FROM villages WHERE slug = ?`, [slug]);
-  if (!village) {
-    return missingVillage(url, slug, env);
-  }
-
-  if (village.status === 'suspended') {
-    return new Response(layout({ title: 'Village unavailable',
-      body: '<h1>Village temporarily unavailable</h1><p>This village is taking a break. Please check back later.</p>' }),
-      { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
-  }
+  const unavailable = villageProblem(village, url, slug, env);
+  if (unavailable) return unavailable;
 
   const email = await getSessionEmail(request, env);
 
@@ -122,7 +118,19 @@ export async function handleVillageHost(request, env) {
 
 /* ---------- village home page ---------- */
 
-async function renderVillagePage(village, env, url, email) {
+function villageProblem(village, url, slug, env) {
+  if (!village) {
+    return missingVillage(url, slug, env);
+  }
+
+  if (village.status === 'suspended') {
+    return new Response(layout({ title: 'Village unavailable',
+      body: '<h1>Village temporarily unavailable</h1><p>This village is taking a break. Please check back later.</p>' }),
+      { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+  }
+}
+
+async function renderVillagePage(knownVillage, env, url, email, slug) {
   const onlyOpen = url.searchParams.get('open') === '1';
   const now = Date.now();
   const dates = calendarSelection(url.searchParams.get('month'), now);
@@ -134,8 +142,12 @@ async function renderVillagePage(village, env, url, email) {
   const size = 24;
   const directory = { clock, kind, category: url.searchParams.get('category'), query: query.toLowerCase(),
     size, page: /^[1-9]\d{0,5}$/.test(rawPage) ? Number(rawPage) : 1 };
-  const { listings, categories, pins, counts, events, later, groups, posts, resident } =
-    await villageHomeData(env, village.id, email, directory, dates, selection);
+  const { village, listings, categories, pins, counts, events, later, groups, posts, resident } =
+    await villageHomeData(env, knownVillage, email, directory, dates, selection, slug);
+  if (!knownVillage) {
+    const unavailable = villageProblem(village, url, slug, env);
+    if (unavailable) return unavailable;
+  }
   const calendar = villageCalendar(dates, counts, events, later);
   const canPost = Boolean(resident.can_post);
   const feed = villageFeed(village, url, canPost, selection, posts);
@@ -307,12 +319,13 @@ async function renderListingPage(env, village, id, email, url) {
     <a class="back-link" href="/#directory">← Back to ${escapeHtml(village.name)} directory</a>
     ${ownsPage ? `<nav class="manage-nav" aria-label="Page owner">
       <a class="page-action" href="/manage?listings=${encodeURIComponent(village.slug)}&amp;edit=${id}">Manage page</a>
-      <a href="#reviews">Moderate reviews</a>
       <a href="/manage#owned-pages">My businesses and groups</a>
     </nav>` : ''}
     <article class="card public-listing">
       <div class="place-heading">
-        <span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${escapeHtml(village.name)}</span>
+        <div class="place-intro"><span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${escapeHtml(village.name)}</span>
+          ${shareLink('/listings/' + id, 'Listing')}
+        </div>
         <h1>${escapeHtml(listing.title)}</h1>
         ${reviews.summary}
         ${profile.overview ? `<div class="place-meta">${profile.overview}</div>` : ''}
@@ -320,7 +333,6 @@ async function renderListingPage(env, village, id, email, url) {
           ${profile.actions}
           ${await saveControl(env, email, 'listing', id, Boolean(viewer?.saved))}
         </div>
-        ${shareLink('/listings/' + id, 'Listing')}
       </div>
       ${await listingCover(env, village, id, email, { ownsPage, listing, moderator: Boolean(viewer?.moderator) })}
     </article>

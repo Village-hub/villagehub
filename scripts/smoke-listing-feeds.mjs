@@ -21,7 +21,7 @@ db.exec(`
     VALUES (1, 'Chess', 'group', 'published', 1), (1, 'Cafe', 'business', 'published', 2);
   INSERT INTO listing_owners (listing_id, user_id) VALUES (1,1),(2,2);
 `);
-let homeBatches = 0;
+let homeBatches = 0, reads = 0;
 const env = { SESSION_SECRET: 'fixture-only', DB: {
   batch(statements) {
     homeBatches++;
@@ -30,7 +30,7 @@ const env = { SESSION_SECRET: 'fixture-only', DB: {
   prepare(sql) {
     const stmt = db.prepare(sql);
     return { bind: (...args) => ({
-      first: () => stmt.get(...args), all: () => ({ results: stmt.all(...args) }),
+      first: () => { reads++; return stmt.get(...args); }, all: () => ({ results: stmt.all(...args) }),
       run: () => ({ meta: stmt.run(...args) }),
     }) };
   },
@@ -39,10 +39,19 @@ const preview = 'https://village-hub.askewholdings.workers.dev';
 const previewEnv = { ...env, DISPLAY_MAGIC_LINKS: '1' };
 const fetchPreview = (path, options) => worker.fetch(new Request(preview + path, options), previewEnv);
 assert.match(await (await fetchPreview('/')).text(), /href="\/hill"/);
+reads = 0;
 const previewHome = await fetchPreview('/hill');
-assert.equal(homeBatches, 1);
+assert.equal(homeBatches, 0);
+assert.equal(reads, 1);
 assert.equal(previewHome.headers.get('X-Robots-Tag'), 'noindex, nofollow');
 const previewBody = await previewHome.text();
+const fallbackHome = await fetchPreview('/hill', { headers: { cookie: 'unrelated=1' } });
+assert.equal(await fallbackHome.text(), previewBody);
+assert.equal((await fetchPreview('/missing-village')).status, 404);
+db.exec("UPDATE villages SET status='suspended' WHERE slug='hill'");
+assert.equal((await fetchPreview('/hill')).status, 403);
+db.exec("UPDATE villages SET status='active' WHERE slug='hill'");
+assert.equal(homeBatches, 1);
 assert.match(previewBody, /href="\/hill\/listings\/1"/);
 assert.match(previewBody, /href="\/hill\/events"/);
 assert.match(previewBody, /href="\/village.css"/);
@@ -290,6 +299,12 @@ assert.match(await visit('/?q=Repairs'), /4\.0 out of 5 · 1 review/);
 db.exec('DELETE FROM listing_reviews WHERE rating=4');
 assert.match(await visit('/?q=Repairs'), /No reviews yet/);
 assert.match(mixed, /class="byline"[\s\S]*class="event-preview"/);
+assert.doesNotMatch(mixed, />View event<|>Copy link</);
+for (const [, card] of mixed.matchAll(/<article class="activity">([\s\S]*?)<\/article>/g)) {
+  assert.equal(card.match(/data-share/g)?.length, 1);
+  assert.ok(card.indexOf('data-share') < card.indexOf('</header>'));
+}
+assert.match(detail, /class="place-intro"[\s\S]*data-share href="\/listings\/\d+"[\s\S]*<h1>/);
 assert.doesNotMatch(mixed, /Write a post/);
 assert.match(await visit('/',null,200,true), /Write a post/);
 const longPost = db.prepare('INSERT INTO posts(village_id,body,featured) VALUES(1,?,1)')

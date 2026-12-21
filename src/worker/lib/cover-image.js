@@ -2,24 +2,38 @@ export async function readImage(request) {
   if (request.headers.get('content-type') !== 'image/webp' || !request.body ||
       Number(request.headers.get('content-length')) > 250000) return null;
   const length = Number(request.headers.get('content-length'));
-  const buffer = new Uint8Array(Number.isInteger(length) && length > 0 ? length : 250000);
+  const limit = Number.isInteger(length) && length > 0 ? length : 250000;
   const reader = request.body.getReader();
-  let size = 0;
+  let buffer, size = 0;
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) return size === buffer.length ? buffer : buffer.slice(0, size);
-    if (size + value.length > buffer.length) {
+    if (done) {
+      if (!buffer || (length > 0 && length !== size)) return null;
+      return buffer.length === size ? buffer : buffer.slice(0, size);
+    }
+    if (size + value.length > limit) {
       await reader.cancel();
       return null;
     }
-    buffer.set(value, size);
+    // Most browser uploads arrive as one chunk. Keep its storage, but keep
+    // reading to EOF so lying or missing length headers cannot hide extra data.
+    if (!buffer) {
+      buffer = value;
+    } else {
+      if (buffer.length < size + value.length) {
+        const joined = new Uint8Array(limit);
+        joined.set(buffer);
+        buffer = joined;
+      }
+      buffer.set(value, size);
+    }
     size += value.length;
   }
 }
 
 // Accept only a bare lossy WebP key frame. Reject EXIF, XMP, alpha, animation,
 // extra chunks, scaling flags and oversized dimensions before allocating pixels.
-export async function validCover(bytes, decode) {
+export function coverFrame(bytes) {
   if (!bytes || bytes.length < 30 || bytes.length > 250000) return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const length = view.getUint32(16, true);
@@ -30,6 +44,13 @@ export async function validCover(bytes, decode) {
       20 + length + (length % 2) !== bytes.length || (length % 2 && bytes.at(-1) !== 0) ||
       (bytes[20] & 1) || bytes[23] !== 157 || bytes[24] !== 1 || bytes[25] !== 42 ||
       !width || width > 640 || height > 360 || width * 9 !== height * 16) return false;
+  return { width, height };
+}
+
+export async function validCover(bytes, decode) {
+  const frame = coverFrame(bytes);
+  if (!frame) return false;
+  const { width, height } = frame;
   try {
     const input = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
       ? bytes.buffer : new Uint8Array(bytes).buffer;

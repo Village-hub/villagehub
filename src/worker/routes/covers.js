@@ -1,9 +1,9 @@
-import { getSessionEmail } from '../lib/auth.js';
-import { coverRecord, beginCover, changeCover } from '../lib/db.js';
+import { coverClaims, getSessionEmail } from '../lib/auth.js';
+import { coverRecord, beginCover, publishCover, removeCover } from '../lib/db.js';
 import { isSiteOwner, isVillageOwner } from '../lib/roles.js';
-import { GOVERNANCE_ACTIONS, recordGovernanceEvent } from '../lib/governance.js';
-import { readImage, validCover } from '../lib/cover-image.js';
-import { saveCover, readCover, discardCover } from '../lib/storage.js';
+import { GOVERNANCE_ACTIONS } from '../lib/governance.js';
+import { coverFrame, readImage, validCover } from '../lib/cover-image.js';
+import { saveReservedCover, readCover, discardCover } from '../lib/storage.js';
 import { escapeHtml } from '../lib/html.js';
 import { uatHost } from '../lib/uat.js';
 import { slugFromHostname } from '../lib/village.js';
@@ -21,7 +21,6 @@ export async function handleCover(request, env, slug, id) {
     ? slugFromHostname(url.hostname, env) === slug
     : url.hostname === uatHost;
   if (!matchingHost || !env.COVERS || !env.decodeCover || !Number.isSafeInteger(id)) return unavailable();
-  const email = request.method === 'GET' ? null : await getSessionEmail(request, env);
   if (request.method === 'GET') {
     const previous = (await coverRecord(env, id, slug))?.cover_key;
     if (!previous || url.searchParams.get('v') !== previous) return unavailable();
@@ -34,48 +33,53 @@ export async function handleCover(request, env, slug, id) {
   if (!['POST', 'DELETE'].includes(request.method)) return problem(405, 'Unsupported method.');
   if (request.headers.get('origin') !== url.origin) return problem(403, 'Use the listing page.');
   const remove = request.method === 'DELETE';
+  const claims = await coverClaims(request, env);
+  const email = claims?.email;
   const forbidden = () => problem(403, 'You cannot change this cover.');
   if (!email) return forbidden();
   const conflict = () => problem(409, 'The listing changed. Reload and try again.');
   const version = request.headers.get('x-cover-version');
   if (!version) return conflict();
   const previous = version === 'none' ? null : version;
-  let key = null, alt = null;
+  let alt;
   if (remove) {
+    if (await removeCover(env, id, slug, claims, previous, GOVERNANCE_ACTIONS.coverRemoved)) {
+      await discardCover(env, previous);
+      return new Response(null, { status: 204 });
+    }
+    if (await getSessionEmail(request, env) !== email) return forbidden();
     const listing = await coverRecord(env, id, slug, email);
     if (!listing) return unavailable();
     if (!listing.owns && !await canRemoveCover(env, email, listing.village_id)) return forbidden();
     if (!listing.cover_key) return unavailable();
+    return conflict();
+  }
+  try {
+    alt = decodeURIComponent(request.headers.get('x-cover-alt') || '').trim();
+  } catch { return problem(400, 'Invalid description.'); }
+  if (!alt || alt.length > 200 || /[\x00-\x1f]/.test(alt) || request.headers.get('x-cover-rights') !== 'yes') {
+    return problem(400, 'Describe the picture and confirm permission to publish.');
+  }
+  const bytes = await readImage(request);
+  const attempt = await beginCover(env, id, slug, claims, previous, coverFrame(bytes) ? bytes.length : 0);
+  if (attempt === 'storage') return problem(503, 'Photo storage is temporarily unavailable.');
+  if (attempt === 'blocked') {
+    if (await getSessionEmail(request, env) !== email) return forbidden();
+    const listing = await coverRecord(env, id, slug, email);
+    if (!listing) return unavailable();
+    if (!listing.owns) return forbidden();
     if (listing.cover_key !== previous) return conflict();
+    return problem(429, 'Wait ten seconds before trying again.');
   }
-  if (!remove) {
-    try {
-      alt = decodeURIComponent(request.headers.get('x-cover-alt') || '').trim();
-    } catch { return problem(400, 'Invalid description.'); }
-    if (!alt || alt.length > 200 || /[\x00-\x1f]/.test(alt) || request.headers.get('x-cover-rights') !== 'yes') {
-      return problem(400, 'Describe the picture and confirm permission to publish.');
-    }
-    const attempt = await beginCover(env, id, slug, email, previous);
-    if (attempt === 'blocked') {
-      const listing = await coverRecord(env, id, slug, email);
-      if (!listing) return unavailable();
-      if (!listing.owns) return forbidden();
-      if (listing.cover_key !== previous) return conflict();
-      return problem(429, 'Wait ten seconds before trying again.');
-    }
-    if (attempt !== 'allowed') return problem(429, 'Upload limit reached. Please try later.');
-    const bytes = await readImage(request);
-    if (!await validCover(bytes, env.decodeCover)) return problem(400, 'Choose the photo again to resize it to 640 × 360 and 250 KB or less.');
-    key = await saveCover(env, bytes);
-    if (!key) return problem(503, 'Photo storage is temporarily unavailable.');
-  }
-  if (!await changeCover(env, id, slug, email, previous, key, alt)) {
+  if (attempt !== 'allowed') return problem(429, 'Upload limit reached. Please try later.');
+  if (!await validCover(bytes, env.decodeCover)) return problem(400, 'Choose the photo again to resize it to 640 × 360 and 250 KB or less.');
+  const key = await saveReservedCover(env, bytes);
+  if (!key) return problem(503, 'Photo storage is temporarily unavailable.');
+  if (!await publishCover(env, id, slug, claims, previous, key, alt)) {
     await discardCover(env, key);
     return conflict();
   }
   await discardCover(env, previous);
-  if (remove) await recordGovernanceEvent(env, email, GOVERNANCE_ACTIONS.coverRemoved,
-    { targetType: 'listing', targetId: id, villageSlug: slug });
   return new Response(null, { status: 204 });
 }
 
