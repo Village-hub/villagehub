@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import worker from '../src/worker/index.js';
+import { createSession } from '../src/worker/lib/auth.js';
+
+const db = new DatabaseSync(':memory:');
+for (const file of readdirSync('migrations').filter(f => f.endsWith('.sql')).sort()) {
+  if (file.startsWith('0024')) db.exec(`
+    INSERT INTO users (email,role_intent) VALUES ('a@example.org','resident'),('b@example.org','');
+    INSERT INTO villages (slug,name) VALUES ('hill','Hill'),('vale','Vale');
+    INSERT INTO village_members (user_id,village_id,role) VALUES (2,1,'owner');
+    INSERT INTO listings (village_id,title,status) VALUES (1,'Cafe','published'),(1,'Hidden','pending');
+    INSERT INTO events (village_id,title,starts_at) VALUES (2,'Picnic','2099-01-02 10:00:00');
+    INSERT INTO posts (village_id,body,listing_id) VALUES (1,'Cafe news',1),(1,'Secret',2),(2,'Vale update',NULL);
+  `);
+  db.exec(readFileSync('migrations/' + file, 'utf8'));
+}
+const env = { SESSION_SECRET: 'contributions-test', DISPLAY_MAGIC_LINKS: '1', DB: {
+  prepare(sql) {
+    const statement = db.prepare(sql);
+    return { bind: (...args) => ({
+      first: () => statement.get(...args), all: () => ({ results: statement.all(...args) }),
+      run: () => ({ meta: statement.run(...args) }),
+      read: statement.columns().length > 0,
+    }) };
+  },
+  batch: statements => statements.map(stmt => stmt.read ? stmt.all() : stmt.run()),
+} };
+const origin = 'https://village-hub.askewholdings.workers.dev';
+const cookie = async (name, id) => 'vh_session=' + (await createSession(env, name + '@example.org', id)).value;
+const a = await cookie('a', 1);
+const b = await cookie('b', 2);
+const request = (path, user, body) => worker.fetch(new Request(origin + path, {
+  method: body ? 'POST' : 'GET', headers: { cookie: user, origin }, body,
+}), env);
+async function get(path, user = a) {
+  const res = await request(path, user);
+  assert.equal(res.status, 200, path);
+  return res.text();
+}
+const path = '/manage?contributions=1';
+const send = (route, values, who=a) => request(route, who, new URLSearchParams(values));
+const stats = async (total, user=a) => {
+  const response = await request(path, user);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  const body = await response.text();
+  assert.ok(body.includes('<h2>' + total + ' contribution' + (total === 1 ? '' : 's') + ' in total'), 'expected total ' + total);
+  return body;
+};
+assert.match(await get(path, ''), /<h1>Sign in/);
+await stats(0);
+const namePath = '/api/manage/account/display-name';
+await send(namePath, { display_name: 'Pat & Jo', user_id: '2' });
+await send(namePath, { display_name: 'a@example.org' });
+await send(namePath, { display_name: 'x'.repeat(41) });
+await send(namePath, { display_name: 'Anonymous' }, '');
+assert.match(await get('/manage'), /Signed in as <strong>Pat &amp; Jo/);
+assert.match(await get('/hill'), /Signed in as <strong>Pat &amp; Jo/);
+assert.doesNotMatch(await get('/manage', b), /Pat &amp; Jo/);
+assert.doesNotMatch(await get('/hill',''), /Pat &amp; Jo/);
+db.exec("INSERT INTO village_residents(user_id,village_id) VALUES(1,1)");
+assert.match(await get('/hill/listings/1'), /appear publicly as <strong>Pat &amp; Jo/);
+const review = { action: 'save', name: 'Pat', rating: '4', body: 'Friendly' };
+const reviewPath = '/hill/listings/1/reviews';
+await send(reviewPath,review);
+await send(reviewPath,review);
+await send(reviewPath,{ ...review, id:1, revision:1 });
+await stats(1);
+const edit = { ...review, id:1, revision:1, rating:5 };
+await send(reviewPath,edit);
+await send(reviewPath,edit);
+assert.match(await stats(2), /Review updates<\/dt><dd>1/);
+await send(reviewPath,{ action:'hide', id:1, revision:2 },b);
+await stats(0);
+await send(reviewPath,{ action:'restore', id:1, revision:3 },b);
+await stats(2);
+await send(namePath, { display_name: '' });
+assert.doesNotMatch(await get('/manage'), /Pat &amp; Jo/);
+assert.match(await get('/hill/listings/1'), /<h3>Pat &amp; Jo<\/h3>/);
+await send(reviewPath,{ action:'remove', id:1, revision:4 });
+await stats(0);
+db.exec("UPDATE villages SET moderation_level='approve_all'");
+const cafe = { title:'Tea & Toast', kind:'business', availability:'flexible', unclaimed:'yes' };
+assert.equal((await send('/hill/submit',cafe)).status,200);
+await send('/hill/submit',cafe);
+await send('/hill/submit',{ title:'Walking club',kind:'group' });
+await send('/hill/submit',{ title:'Anon', kind:'group' },'');
+const pending = await stats(2);
+assert.match(pending,/Awaiting approval \(2\)/);
+assert.match(pending,/Tea &amp; Toast/);
+assert.match(pending,/Clubs and community groups suggested<\/dt><dd>1/);
+assert.doesNotMatch(pending,/Anon/);
+assert.equal(db.prepare("SELECT owner_user_id FROM listings WHERE title='Tea & Toast'").get().owner_user_id,null);
+assert.equal(db.prepare("SELECT count(*) n FROM listing_owners WHERE user_id=1").get().n,1);
+db.exec("UPDATE listings SET owner_user_id=2,status='published' WHERE title='Tea & Toast'; INSERT INTO listing_owners(listing_id,user_id) VALUES(3,2)");
+await stats(0,b);
+assert.match(await stats(2), /Awaiting approval \(1\)/);
+db.exec("UPDATE listings SET status='rejected' WHERE title='Walking club'");
+await stats(1);
+db.exec("UPDATE villages SET status='suspended' WHERE id=1");
+await stats(0);
+db.exec("UPDATE villages SET status='active'; UPDATE listings SET archived_at=CURRENT_TIMESTAMP WHERE id=3");
+await stats(0);
+
+// Public GitHub activity only. The fixture intercepts every outbound request.
+const base = 'https://villagehub.uk';
+const live = { ...env, DEPLOYMENT_ENV:'production', BREVO_API_KEY:'fixture', MAIL_FROM:'test@example.org',
+  SITE_OWNER_EMAILS:'owner@example.org', GITHUB_OAUTH_CLIENT_ID:'demo', GITHUB_OAUTH_CLIENT_SECRET:'fixture' };
+delete live.DISPLAY_MAGIC_LINKS;
+const github = (url, user=a, action) => worker.fetch(new Request(base+url, {
+  method:action ? 'POST':'GET', headers:{ origin:base, cookie:user }, body:action ? new URLSearchParams({ action }) : undefined,
+}),live);
+const start = async () => {
+  db.exec("UPDATE contribution_github SET started_at=NULL");
+  const html = await (await github(path,a,'link')).text();
+  const link = html.match(/https:\/\/github.com\/login\/oauth\/authorize[^"]+/);
+  assert.ok(link);
+  const params = new URL(link[0].replaceAll('&amp;', '&')).searchParams;
+  assert.equal(params.get('code_challenge_method'),'S256');
+  assert.equal(params.get('scope'),'');
+  return '/manage?github_callback=1&code=example&state='+params.get('state');
+};
+const originalFetch = globalThis.fetch;
+let incomplete=false, calls=0;
+globalThis.fetch = async (address, options) => {
+  calls++;
+  const url = new URL(address);
+  if (url.host==='github.com' && url.pathname==='/login/oauth/access_token') {
+    assert.equal(options.body.get('code_verifier').length,43);
+    return Response.json({ access_token:'temporary', scope:'' });
+  }
+  assert.equal(url.host,'api.github.com');
+  if (url.pathname==='/user') return Response.json({ id:900, login:'demo-user' });
+  const q=url.searchParams.get('q');
+  assert.match(q,/^repo:Village-hub\/villagehub /);
+  return Response.json({ total_count:q.includes('is:issue')?2:q.includes('reviewed-by:')?3:1, incomplete_results:incomplete });
+};
+try {
+  const link=await start();
+  assert.match((await github(link,b)).headers.get('Location'),/failed/);
+  assert.equal(calls,0);
+  assert.match((await github(link)).headers.get('Location'),/saved/);
+  assert.match((await github(link)).headers.get('Location'),/failed/);
+  assert.equal(calls,5);
+  assert.match(await stats(6), /demo-user/);
+  assert.doesNotMatch(await stats(0,b),/demo-user/);
+  assert.match((await github(await start())).headers.get('Location'),/saved/);
+  await stats(6);
+  incomplete=true;
+  assert.match((await github(await start())).headers.get('Location'),/failed/);
+  await stats(6);
+  const outstanding=await start();
+  await github(path,a,'unlink');
+  assert.match((await github(outstanding)).headers.get('Location'),/failed/);
+  await stats(0);
+  incomplete=false;
+  await github(await start());
+  await stats(6);
+} finally { globalThis.fetch=originalFetch; }
+db.exec('PRAGMA foreign_keys=OFF');
+await send('/api/manage/account/delete',{ confirm_email:'a@example.org' });
+assert.equal(db.prepare('SELECT count(*) n FROM contribution_github').get().n,0);
+assert.equal(db.prepare('SELECT count(*) n FROM listings WHERE suggested_by IS NOT NULL OR suggestion_key IS NOT NULL').get().n,0);
+console.log('Private statistics, profile, suggestion credit, review updates, GitHub snapshots and erasure passed.');

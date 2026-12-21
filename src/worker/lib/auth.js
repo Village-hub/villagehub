@@ -1,7 +1,7 @@
 /**
  * Magic-link tokens + stateless HMAC session cookies (Phase 3).
  *
- * Uses only Web Crypto (crypto.subtle / crypto.getRandomValues) — no CF-specific
+ * Uses only Web Crypto (crypto.subtle / crypto.getRandomValues) - no CF-specific
  * APIs, so this module works unchanged on any host providing global Web Crypto
  * (Node >= 18 has it). See EXIT_PLAN.md rules 2 & 4.
  */
@@ -22,7 +22,7 @@ function toHex(bytes) {
   return hex;
 }
 
-function bytesToB64Url(bytes) {
+export function bytesToB64Url(bytes) {
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -42,41 +42,12 @@ export async function sha256Hex(text) {
   return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text))));
 }
 
-/** Generate a fresh 256-bit random token, store its hash in D1, return the raw token. */
-export async function createMagicLinkToken(env, email) {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  const token = bytesToB64Url(bytes);
-  await run(
-    env,
-    `INSERT INTO magic_links (email, token_hash, expires_at) VALUES (?, ?, datetime('now', ?))`,
-    [email, await sha256Hex(token), `+${MAGIC_LINK_TTL_MINUTES} minutes`],
-  );
-  return token;
+export function newMagicLinkToken() {
+  return bytesToB64Url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
 /**
- * Opportunistic hygiene (PREPROD_PLAN PR-3a): drop dead magic-link rows — used tokens and
- * expired ones — so the table can't grow unbounded under real traffic. Bounded via the
- * portable `id IN (SELECT … LIMIT n)` form (plain `DELETE … LIMIT` is not standard SQLite).
- * Piggybacked on the request-link path, which rate limiting already caps at ~200/day
- * site-wide, so no throttle machinery is needed. Accepted minor behaviour: purging used rows
- * could let a fast consumer re-request within the 60s per-email cooldown in a rare race —
- * harmless (worst case one extra unused row for an already-authenticated user).
- */
-export async function purgeExpiredMagicLinks(env) {
-  await run(
-    env,
-    `DELETE FROM magic_links WHERE id IN (
-       SELECT id FROM magic_links
-        WHERE used_at IS NOT NULL OR expires_at < datetime('now')
-        LIMIT 500
-     )`,
-  );
-}
-
-/**
- * Consume a magic-link token — atomically single-use.
+ * Consume a magic-link token - atomically single-use.
  * Returns the email on success, or null if invalid / expired / already used.
  */
 export async function consumeMagicLinkToken(env, token) {
@@ -125,7 +96,7 @@ async function importHmacKey(secret) {
 function requireSecret(env) {
   if (!env.SESSION_SECRET) {
     throw new Error(
-      'SESSION_SECRET is not set — add it to .dev.vars locally, or run `wrangler secret put SESSION_SECRET` in production',
+      'SESSION_SECRET is not set - add it to .dev.vars locally, or run `wrangler secret put SESSION_SECRET` in production',
     );
   }
   return env.SESSION_SECRET;
@@ -133,7 +104,7 @@ function requireSecret(env) {
 
 /**
  * Sign a session value: base64url(JSON{email,uid,exp}).hexHMAC. Returns {value, maxAgeSeconds}.
- * The uid binds the cookie to its users row (fleet review 2026-12-11 — High): verifySession
+ * The uid binds the cookie to its users row (fleet review 2026-12-11 - High): verifySession
  * rejects any cookie whose identity has been deleted, so account erasure invalidates sessions
  * immediately instead of leaving a stale session.
  */
@@ -153,8 +124,8 @@ function timingSafeEqual(a, b) {
   return diff === 0;
 }
 
-/** Verify a session cookie value. Returns the email, or null if invalid/expired/tampered/identity-deleted. */
-export async function verifySession(env, value) {
+// Signature and expiry only. Every caller must check the live user ID in D1.
+async function signedIdentity(env, value) {
   try {
     if (!value) return null;
     const dot = value.lastIndexOf('.');
@@ -167,16 +138,27 @@ export async function verifySession(env, value) {
     const data = JSON.parse(decoder.decode(b64UrlToBytes(payload)));
     if (typeof data?.email !== 'string' || typeof data?.exp !== 'number') return null;
     if (data.exp * 1000 <= Date.now()) return null;
-    // Fleet review 2026-12-11 (High): require the identity row to still exist — account deletion
-    // must invalidate sessions immediately. users.id is AUTOINCREMENT so ids are never reused and a
-    // deleted account's cookie fails here forever: no tombstone table, no session epoch, no migration.
-    // Costs one indexed point-read per signed-in request; fail-closed if D1 errors (getSessionEmail
-    // catches → anonymous). Cookies issued before this deploy lack uid → one re-auth after rollout.
     const uid = Number(data?.uid);
-    if (!Number.isInteger(uid) || uid <= 0) return null;
-    const user = await getFirst(env, `SELECT id FROM users WHERE id = ?`, [uid]);
-    if (!user) return null;
-    return data.email;
+    if (!Number.isSafeInteger(uid) || uid <= 0) return null;
+    return { uid, email: data.email };
+  } catch {
+    return null;
+  }
+}
+
+// Cover admission, publication and removal verify the ID and email in the
+// ownership query. Never treat these claims alone as a session.
+export function coverClaims(request, env) {
+  return signedIdentity(env, parseCookies(request.headers.get('cookie') || '')[SESSION_COOKIE]);
+}
+
+export async function verifySession(env, value) {
+  const identity = await signedIdentity(env, value);
+  if (!identity) return null;
+  try {
+    // AUTOINCREMENT prevents re-registration from reviving deleted sessions.
+    const user = await getFirst(env, `SELECT id FROM users WHERE id = ?`, [identity.uid]);
+    return user ? identity.email : null;
   } catch {
     return null;
   }
@@ -197,7 +179,7 @@ export function parseCookies(header) {
       try {
         out[name] = decodeURIComponent(part.slice(idx + 1).trim());
       } catch {
-        /* malformed escape — treat this cookie as absent */
+        /* malformed escape - treat this cookie as absent */
       }
     }
   }

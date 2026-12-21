@@ -4,20 +4,88 @@
 
 Use one focused PR per task. Link the PR and record test evidence when ticking an item. Use disposable data for reproductions.
 
+## Inclusive design backlog
+
+[Full UI and UX review, task list and beta test plan](UX-BACKLOG.md) · 20 December 2026. Schedule individual tasks during beta. Priorities indicate user impact, without committing a release.
+
+- [ ] **First** — make text and controls easy to see, help people recover from mistakes and get them back to their task after sign-in (UX01–05).
+- [ ] **Next** — test a familiar village feed, directory, listing pages, events and saved items with older and less confident users (UX06–12).
+- [ ] **Then** — simplify publishing and moderation, apply the review criteria below and trial optional features (UX13–18).
+
+## v0.16.0 - County paths for villages
+
+Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one address at `villagehub.uk/<county>/<village>`, for example `villagehub.uk/derbyshire/tideswell`. Village subdomains are retired. Start after v0.15.0 is signed off. Nothing is built yet.
+
+- [ ] Decide what a county is. Ceremonial counties are suggested for England because residents recognise them and they rarely change. Agree the equivalent for Scotland, Wales and Northern Ireland, and whether the list is fixed.
+- [ ] Decide how two villages with the same name in one county are told apart, such as a parish or nearby town in the name.
+- [ ] Add a county to `villages` and `village_requests` with an additive migration. Make the village name unique within its county. Add a county field to the request form and the similar-name check.
+- [ ] Serve villages from paths on the main host. Reuse the path handling in `lib/uat.js` so UAT and production share one routing mode. Keep county names and reserved words such as `manage` and `api` from clashing.
+- [ ] Update `villageHref` and every absolute link: emails, RSS, ICS, canonical and Open Graph tags and the sitemap. Split the sitemap by county before it nears 50,000 addresses.
+- [ ] Add county pages at `/<county>` and make the main page search plus a county index.
+- [ ] Use a host-only session cookie. Existing sessions need one fresh sign-in.
+- [ ] Redirect `tideswell.villagehub.uk` permanently to its new address, including feeds and calendar links. This is one fixed rule for the transition, with no subdomains for new villages. Remove the wildcard DNS once traffic stops.
+- [ ] Update the smoke suites that address villages by host, and the privacy notice, exit plan and deployment guide.
+
 ## v0.15.0 — Resident reviews and contributions
+
+Signed off on UAT on 21 December 2026 and promoted to `main`. Boxes left open below were not recorded individually at sign-off. Carry any that still matter into the beta checks.
+
+### Finding a village and signing in
+
+[PR #157](https://github.com/Village-hub/villagehub/pull/157) · The final code change for v0.15.0. [PR #158](https://github.com/Village-hub/villagehub/pull/158) is the final PR and shares agent guidance between Codex and Claude Code. Apply migration 0026 before the Worker. Local evidence is the full smoke run on Node 24, including `node scripts/smoke-location.mjs`. [PR #156](https://github.com/Village-hub/villagehub/pull/156) replaced long dashes with plain hyphens in site code, tests and seed data.
+
+- [x] Search the directory by village name or postcode district. List nearer villages first while browsing when the host reports a rough location, without storing it.
+- [x] Offer Find My Village to signed-in accounts that belong to no village. Choosing a village joins it and makes it home through resident membership.
+- [x] Show a person icon on the main page when signed in, with the display name, Manage and Sign out. Never show the email address there.
+- [x] Send a sign-in with no claim or task to the display name field in Manage until the account has a name. Start the main Manage panels open.
+- [x] Create a signed-in person's requested village straight away and make them its Village Owner. Keep Site Owner review when a similar village exists, the requester is not signed in, or the account already created a village that day.
+- [ ] On UAT, set Tideswell's postcode district and centre point as a Site Owner. Search by a full postcode, by `SK17` and by name. Check a postcode with no village shows the hint.
+- [ ] On UAT, sign in with a new address. Check it lands on the display name field, the account menu shows the name after saving, and the menu closes on a click elsewhere and on Escape. Repeat without JavaScript.
+- [ ] On UAT, use Find My Village to choose, change and remove a home village. Check My villages agrees and no management role is granted.
+- [ ] On UAT, request a new village while signed in and check it opens at once with its starter categories and one owner. Request a lookalike name and a second village the same day, and check both wait in Site administration. Request one signed out and check it waits too.
+- [ ] Check the Manage panels start open, a closed panel stays closed in that tab and a link to a panel still opens it.
+
+### Easier everyday tasks
+
+[PR #145](https://github.com/Village-hub/villagehub/pull/145) · Implemented larger text and controls, clearer back links, passwordless sign-in guidance, task-specific sign-in returns and linked form errors. Local Edge checks covered eight pages at 320–1366px, keyboard focus and forced colours. UAT confirmed the listing save return, expired-link recovery, visible village search label and retained listing and village-request entries. Complete the following user checks before sign-off.
+
+- [ ] Check larger text, 44px controls, keyboard focus and visible search labels on a phone and at 200% zoom. Try the links back to the directory and calendar.
+- [ ] Test sign-in from a review, saved item and event. Check the wrong-address and expired-link paths and confirm that joining returns to the review without granting management access.
+- [ ] Check that listing and village request errors link back to the problem and preserve the information entered. Repeat without JavaScript.
+
+### Village directory
+
+- [ ] Verify directory star ratings against published reviews, including hidden and removed ratings. Check paging beyond 24 results, listing contact and save actions, and the village news feed with long posts, sharing and event venues.
+
+- [ ] Check the 44px sheep logo on desktop and mobile and the matching browser icons. Verify private Saved items from My villages, Manage and a saved listing or event, including removal and suspended villages.
+
+- [ ] Verify visible filters, result counts and retention of **Businesses open now** across feed pages on UAT.
+- [x] Measure the directory, calendar and cover uploads on UAT after [PR #146](https://github.com/Village-hub/villagehub/pull/146). The [large-village CPU test](PERFORMANCE.md#uat-scale-test--0150) found requests over 10 ms.
+- [x] Move directory pagination to D1, bound calendar work, batch listing reads and reduce cover decode size (#148 and #149). [Retested on UAT](PERFORMANCE.md#uat-retest--2503f52).
+- [x] Batch sign-in checks, restore 640 × 360 covers and reduce homepage startup work (#150–152). [UAT results](PERFORMANCE.md#uat-retest--cb8e64c).
+- [x] Investigate first requests separately from cover uploads (#153–154). [Results and remaining spikes](PERFORMANCE.md#uat-retest--9e2b2b5). Performance testing is paused for small-scale beta.
+- [x] Move review navigation into Manage and place one Share control at the top of feed cards and listing pages (#155). Keep flagging separate from moderation.
+- [x] Review village routing before wider rollout. Reviewed against a target of 100,000 villages. County paths replace subdomains in [v0.16.0](#v0160---county-paths-for-villages).
+
+- [ ] On UAT, open an event from the phone agenda or desktop calendar. Check that Back to calendar restores the month, organiser and date filter. Try an empty month and add one event to a personal calendar.
 
 ### Reviews on business, club and community group pages
 
-- [ ] Let signed-in residents of the listing’s village leave a star rating and a short written review. Use a labelled one-to-five-star choice that works with a keyboard and screen reader. Check membership and listing visibility on the server.
-- [ ] Show the average rating and review count near the page title. Show “No reviews yet” until the first review. At the bottom, show the five latest published reviews, newest first, with display name, stars, date and text. Keep email addresses private.
-- [ ] Let residents update or remove their own review. An edit replaces the previous rating in the average. Support reporting and moderation. Exclude removed or hidden reviews from the score, count and feed. Test the sixth review, edits, removals and suspended villages.
+- [x] Let signed-in residents of the listing’s village leave a star rating and a short written review. Use a labelled one-to-five-star choice that works with a keyboard and screen reader. Check membership and listing visibility on the server.
+- [x] Show the average rating and review count near the page title. Show “No reviews yet” until the first review. At the bottom, show the five latest published reviews, newest first, with author, stars, date and text. Page owners can flag reviews for independent Village Owner or Site Owner decisions.
+- [x] Let residents update or remove their own review. An edit replaces the previous rating in the average. Support reporting and moderation. Exclude removed or hidden reviews from the score, count and feed. Test the sixth review, edits, removals and suspended villages.
+
+[PR #138](https://github.com/Village-hub/villagehub/pull/138) · Apply migrations 0023 and 0024 before the Worker. Local evidence includes `node scripts/smoke-reviews.mjs`, keyboard submission without JavaScript at 320–1366px, upgraded local D1 export and SQLite restore. Verify signed-in reporting and the village moderation queue on UAT before release.
 
 ### My contributions
 
-- [ ] Give each user a personal breakdown and total. Count reviews written, updates to existing reviews, businesses suggested, clubs or community groups suggested, and contributions to the Village Hub GitHub repository separately. Keep the design open to more contribution types.
-- [ ] Count each saved change once. Repeated submissions, unchanged saves and sync retries should not inflate totals. A review update counts as an update without adding a second review. Show the status of pending suggestions and agree how rejected or removed content affects totals.
-- [ ] Offer voluntary GitHub account linking with verified ownership and an unlink option. Define eligible activity such as merged pull requests, issues and code reviews. Avoid double counting commits within a pull request. Never match accounts by public email. Check API limits and the £0/month target before enabling sync.
-- [ ] Keep contribution history private by default. Agree what users can share and how account deletion affects attribution before publishing any counts.
+- [x] Show the signed-in user a private total for reviews, review edits, business suggestions, group suggestions and optional GitHub activity. Pending and published suggestions count once. Exclude rejected, removed and hidden content and suspended villages. Show pending suggestions by name and village.
+- [x] Keep suggestion credit independent of ownership. Include new linked-village submissions, exclude refreshes and anonymous submissions. Count edits to visible reviews separately. Never backfill from ownership or moderation revisions. Remove private attribution on account deletion.
+- [x] Use the My account display name for new and edited reviews. Require explicit consent for a public email fallback. Choosing a name replaces previously displayed emails. Apply 0025 before deploying this change.
+- [x] Add voluntary GitHub verification, refresh and unlink. Replace the private snapshot of public merged pull requests, authored issues and distinct other people's pull requests reviewed. Never match by email or count commits separately.
+- [ ] Verify [optional GitHub setup](DEPLOYMENT.md#optional-github-contribution-counts) with a test account before enabling it. Keep statistics private. Any future public sharing needs a separate decision.
+
+[PR #138](https://github.com/Village-hub/villagehub/pull/138) · Migration 0024. Local evidence includes `node scripts/smoke-contributions.mjs`, simulated GitHub responses, a fresh and upgraded local D1 database, export and restore, and no-script Edge checks at 320–1366px.
 
 ## v0.14.0 — Easier business and group management
 
@@ -94,6 +162,14 @@ Includes [listing covers](IMAGES.md) with owner uploads and Village Owner or Sit
 - [ ] Check wide monitors, smaller laptops, tablets, phones and 200% zoom. Use long names, many listings and an empty feed. Compare cards visible per row with v0.12.0. Keep the calendar easy to reach on mobile, collapse to one column when needed and avoid horizontal scrolling.
 
 Resident email notifications remain a later opt-in proposal. QR codes remain in the backlog.
+
+## Workers performance and page speed
+
+[Performance review, measurements and acceptance tests](PERFORMANCE.md) · 20 December 2026
+
+- [ ] Verify Free plan CPU headroom on Cloudflare. Prioritise London date formatting, directory filtering, busy calendars and cover decoding (P01–P05).
+- [ ] Reduce the 28px logo transfer, preserve filters during feed navigation and bound dashboard growth (P06–P08).
+- [ ] Measure D1 reads and latency, then repeat browser and correctness checks on each affected route (P09–P10).
 
 ## Codebase maintainability
 

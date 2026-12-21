@@ -1,5 +1,5 @@
 /**
- * Date/time helpers — pure functions, no CF-specific APIs (EXIT_PLAN.md rule 2).
+ * Date/time helpers - pure functions, no CF-specific APIs (EXIT_PLAN.md rule 2).
  *
  * Storage convention (Decision Log 2026-12-08): events are stored UTC as
  * 'YYYY-MM-DD HH:MM:SS' (SQLite datetime() format) and displayed in the
@@ -8,6 +8,33 @@
  */
 
 const UK_TZ = 'Europe/London';
+// Limit this shortcut to the years checked against Europe/London in CI.
+// At 01:00 UTC on the last Sunday of March/October the UK offset changes.
+// Historical dates and later years always use the runtime timezone database.
+const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function recentLondonOffset(date) {
+  const year = date.getUTCFullYear();
+  if (!(year >= 2025 && year <= 2028)) return null;
+  const month = date.getUTCMonth();
+  if (month < 2 || month > 9) return 0;
+  if (month > 2 && month < 9) return 3600000;
+  const last = Date.UTC(year, month, 31, 1);
+  const transition = last - new Date(last).getUTCDay() * 86400000;
+  return (date.getTime() >= transition) === (month === 2) ? 3600000 : 0;
+}
+
+let london;
+function londonParts(date) {
+  london ??= new Intl.DateTimeFormat('en-GB', {
+    timeZone: UK_TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', weekday: 'short', hour12: false,
+  });
+  const parts = {};
+  for (const p of london.formatToParts(date)) {
+    if (p.type !== 'literal') parts[p.type] = p.value;
+  }
+  return parts;
+}
 
 /** Parse a stored UTC string ('YYYY-MM-DD HH:MM:SS') to epoch ms; NaN if invalid. */
 export function parseUtc(utc) {
@@ -35,13 +62,15 @@ export function toIcsStampUtc(epochMs) {
 export function ukParts(epochMs) {
   const d = new Date(epochMs);
   if (Number.isNaN(d.getTime())) return null;
-  const fmt = new Intl.DateTimeFormat('en-GB', {
-    timeZone: UK_TZ,
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', weekday: 'short',
-  });
-  const parts = {};
-  for (const p of fmt.formatToParts(d)) parts[p.type] = p.value;
+  const offset = recentLondonOffset(d);
+  if (offset !== null) {
+    if (offset) d.setTime(d.getTime() + offset);
+    return {
+      year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(),
+      hour: d.getUTCHours(), minute: d.getUTCMinutes(), weekday: weekdays[d.getUTCDay()],
+    };
+  }
+  const parts = londonParts(d);
   return {
     year: +parts.year,
     month: +parts.month,          // 1-12
@@ -58,22 +87,18 @@ export function ukParts(epochMs) {
  * ('YYYY-MM-DD HH:MM:SS'). These two pure helpers bridge the gap using the
  * Intl-offset technique: format an instant in Europe/London, read its wall
  * parts back, and derive the zone offset from the difference. No fixed +01:00
- * assumption — GMT/BST is handled correctly, including the March/October
+ * assumption - GMT/BST is handled correctly, including the March/October
  * transition instants (ambiguous/non-existent local times resolve
  * deterministically; village-scale precision is minutes).
  */
 
 /** Europe/London UTC offset in ms at a given instant (0 in GMT, 3600000 in BST). */
 function ukOffsetMs(epochMs) {
-  const dtf = new Intl.DateTimeFormat('en-GB', {
-    timeZone: UK_TZ, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-  });
-  const parts = {};
-  for (const p of dtf.formatToParts(new Date(epochMs))) {
-    if (p.type !== 'literal') parts[p.type] = p.value;
-  }
-  // en-GB can render midnight as '24' with hour12:false — same guard as ukParts().
+  const date = new Date(epochMs);
+  const offset = recentLondonOffset(date);
+  if (offset !== null) return offset;
+  const parts = londonParts(date);
+  // en-GB can render midnight as '24' with hour12:false - same guard as ukParts().
   const wallAsUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, (+parts.hour) % 24, +parts.minute, +parts.second);
   return wallAsUtc - Math.floor(epochMs / 1000) * 1000;
 }
@@ -118,7 +143,7 @@ export function utcToUkNaive(utc) {
   return `${pad(p.year, 4)}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
 
-/** 'YYYY-MM' key (UK-local) for an epoch ms — used by the events calendar. */
+/** 'YYYY-MM' key (UK-local) for an epoch ms - used by the events calendar. */
 export function ukMonthKey(epochMs) {
   const p = ukParts(epochMs);
   return p ? `${p.year}-${String(p.month).padStart(2, '0')}` : '';
@@ -164,43 +189,44 @@ export function monthGrid(year, month) {
   return weeks;
 }
 
-const DATE_FMT = new Intl.DateTimeFormat('en-GB', {
-  timeZone: UK_TZ, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
-});
-const TIME_FMT = new Intl.DateTimeFormat('en-GB', {
-  timeZone: UK_TZ, hour: 'numeric', minute: '2-digit', hour12: false,
-});
+const months = ['January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** Human display strings for event times, always in UK local time. */
+function displayDate(parts) {
+  const month = parts.month === 9 ? 'Sept' : months[parts.month - 1].slice(0, 3);
+  return parts.weekday + ', ' + parts.day + ' ' + month + ' ' + parts.year;
+}
+
+function displayTime(parts) {
+  return parts.hour + ':' + String(parts.minute).padStart(2, '0');
+}
+
 export function formatUkDate(utc) {
-  const ms = parseUtc(utc);
-  return Number.isNaN(ms) ? '' : DATE_FMT.format(new Date(ms));
+  const parts = ukParts(parseUtc(utc));
+  return parts ? displayDate(parts) : '';
 }
 export function formatUkTime(utc) {
-  const ms = parseUtc(utc);
-  return Number.isNaN(ms) ? '' : TIME_FMT.format(new Date(ms));
+  const parts = ukParts(parseUtc(utc));
+  return parts ? displayTime(parts) : '';
 }
-/** 'Sat 14 Feb 2026, 19:30' — date + time in one string. */
 export function formatUkDateTime(utc) {
-  const d = formatUkDate(utc);
-  const t = formatUkTime(utc);
-  return d && t ? `${d}, ${t}` : d || t;
+  const parts = ukParts(parseUtc(utc));
+  return parts ? displayDate(parts) + ', ' + displayTime(parts) : '';
 }
 
-/** Current 'YYYY-MM' (UK-local) — default month for the calendar. */
+/** Current 'YYYY-MM' (UK-local) - default month for the calendar. */
 export function currentUkMonthKey() {
   return ukMonthKey(Date.now());
 }
 
-const MONTH_LABEL_FMT = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 /**
- * Human label for a 'YYYY-MM' key ('2026-12' → 'December 2026') — used by the events
+ * Human label for a 'YYYY-MM' key ('2026-12' → 'December 2026') - used by the events
  * calendar's prev/next nav buttons so they never show raw keys to visitors.
  */
 export function monthKeyLabel(key) {
   const p = parseMonthKey(key);
-  return p ? MONTH_LABEL_FMT.format(new Date(Date.UTC(p.year, p.month - 1, 1))) : String(key ?? '');
+  return p ? months[p.month - 1] + ' ' + p.year : String(key ?? '');
 }
 
 // Advance UK calendar days before converting boundaries, including 23/25-hour days.
@@ -218,4 +244,25 @@ export function discoveryWindow(range, now = Date.now()) {
   }
   if (range === 'upcoming') return [toUtcString(now), midnight(31)];
   return null;
+}
+
+// Only cache deterministic time-zone conversions, never event or account data.
+const monthBoundaries = new Map();
+export function londonMidnights(month) {
+  if (monthBoundaries.has(month)) return monthBoundaries.get(month);
+  const { year, month: number } = parseMonthKey(month);
+  const start = ukLocalToUtc(month + '-01T00:00');
+  const end = ukLocalToUtc(shiftMonthKey(month, 1) + '-01T00:00');
+  const days = daysInMonth(year, number);
+  const first = parseUtc(start);
+  const constantOffset = parseUtc(end) - first === days * 86400000;
+  const values = [start];
+  for (let day = 2; day <= days; day++) {
+    values.push(constantOffset ? toUtcString(first + (day-1)*86400000)
+      : ukLocalToUtc(month + '-' + String(day).padStart(2, '0') + 'T00:00'));
+  }
+  values.push(end);
+  if (monthBoundaries.size >= 6) monthBoundaries.delete(monthBoundaries.keys().next().value);
+  monthBoundaries.set(month, values);
+  return values;
 }

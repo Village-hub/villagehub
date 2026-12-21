@@ -8,7 +8,7 @@
  *   node scripts/smoke-onboarding.mjs      (or: npm run smoke:onboarding)
  *
  * The script ensures SITE_OWNER_EMAILS is present in .dev.vars itself. If the running
- * wrangler dev did not hot-reload that change, it says so and exits — restart once, re-run.
+ * wrangler dev did not hot-reload that change, it says so and exits - restart once, re-run.
  * Deterministic across runs: scripts/reset-smoke-onboarding.sql wipes smoke-pattern state first.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -97,7 +97,7 @@ function d1(sql) {
 try {
   d1(`SELECT role_intent FROM users LIMIT 1`);
 } catch {
-  console.error('users.role_intent missing — run `npm run db:migrate:local` first (migration 0005_onboarding.sql).');
+  console.error('users.role_intent missing - run `npm run db:migrate:local` first (migration 0005_onboarding.sql).');
   process.exit(1);
 }
 
@@ -127,7 +127,7 @@ async function signIn(email) {
     body: JSON.stringify({ email }),
   });
   const token = await freshTokens(before);
-  if (!token) throw new Error(`no magic link captured for ${email} — is ${LOG} being written?`);
+  if (!token) throw new Error(`no magic link captured for ${email} - is ${LOG} being written?`);
   // Issue #13 hardening: GET verify renders a confirmation interstitial; the token is
   // consumed by POSTing it back (form-encoded), exactly as the interstitial form does.
   const res = await fetch(`${BASE}/api/auth/verify`, {
@@ -231,10 +231,14 @@ if (!ownerCookie) process.exit(1);
 const plainCookie = await signIn(PLAIN_EMAIL);
 check('plain signer gets a session', Boolean(plainCookie));
 {
-  const spoof = await postForm('/api/village-requests', plainCookie, { name: 'Plain Village', slug: 'smoke-onboard-b', email: 'spoofed@evil.example' });
-  check('signed-in submission redirects to the sent banner', spoof.status === 302 && spoof.location.startsWith('/request-village?sent'));
+  // The name looks like the seeded village, so this signed-in request waits for review.
+  const spoof = await postForm('/api/village-requests', plainCookie, { name: 'Smoke Onboard Seeds', slug: 'smoke-onboard-b', email: 'spoofed@evil.example' });
+  check('signed-in request for a similar name goes to the queue and names the match', spoof.status === 302 && spoof.location.startsWith('/request-village?sent') && decodeURIComponent(spoof.location).includes('like=Smoke Onboard Seed'));
   const rows = d1(`SELECT * FROM village_requests WHERE requested_slug = 'smoke-onboard-b'`);
-  check('session email overrides a spoofed contact field', rows.length === 1 && rows[0].contact_email === PLAIN_EMAIL);
+  check('session email overrides a spoofed contact field', rows.length === 1 && rows[0].contact_email === PLAIN_EMAIL && rows[0].status === 'pending');
+  check('no village is created for a similar name', d1(`SELECT id FROM villages WHERE slug = 'smoke-onboard-b'`).length === 0);
+  const banner = await (await fetch(`${BASE}${spoof.location}`, { headers: { cookie: plainCookie } })).text();
+  check('the banner explains that a similar village exists', banner.includes('similar name (Smoke Onboard Seed)'));
 }
 
 // --- 5. Site Owner rejects the public request → cooldown blocks instant retry -----
@@ -273,18 +277,27 @@ check('plain signer gets a session', Boolean(plainCookie));
   const starterCookie = await signIn(STARTER_EMAIL);
   check('starter signs in', Boolean(starterCookie));
   const r = await postForm('/api/manage/onboarding', starterCookie, { intent: 'start_village', name: 'Smoke Onboardshire', slug: 'smoke-onboardshire' });
-  check('start-village intent saves with an ok banner', r.status === 302 && r.location.startsWith('/manage?ok='));
-  const req = d1(`SELECT * FROM village_requests WHERE contact_email = '${STARTER_EMAIL}' AND status = 'pending'`);
-  check('onboarding card created a pending request (contact = session email)', req.length === 1 && req[0].requested_slug === 'smoke-onboardshire');
+  check('start-village intent saves with an ok banner', r.status === 302 && r.location.startsWith('/manage?ok=') && decodeURIComponent(r.location).includes('Smoke Onboardshire is now live'));
+  const req = d1(`SELECT * FROM village_requests WHERE contact_email = '${STARTER_EMAIL}'`);
+  check('the request is recorded as approved automatically', req.length === 1 && req[0].requested_slug === 'smoke-onboardshire' && req[0].status === 'approved' && req[0].reviewed_by === 'automatic');
   check('role_intent recorded as start_village', d1(`SELECT role_intent FROM users WHERE email = '${STARTER_EMAIL}'`)[0]?.role_intent === 'start_village');
-  const ownerDash = await (await fetch(`${BASE}/manage`, { headers: { cookie: ownerCookie } })).text();
-  check('Site Owner queue lists the new request', ownerDash.includes(`/api/manage/village-requests/${req[0]?.id}/approve`));
-  const ap = await postForm(`/api/manage/village-requests/${req[0]?.id}/approve`, ownerCookie, {});
-  check('approval redirects back to /manage with an ok banner', ap.status === 302 && ap.location.startsWith('/manage?ok='));
   const village = d1(`SELECT id, name FROM villages WHERE slug = 'smoke-onboardshire'`);
-  check('approval created the village (name from requested_name)', village.length === 1 && village[0].name === 'Smoke Onboardshire');
+  check('the village was created without review (name from the request)', village.length === 1 && village[0].name === 'Smoke Onboardshire');
   const membership = d1(`SELECT vm.role FROM village_members vm JOIN users u ON u.id = vm.user_id WHERE vm.village_id = ${village[0]?.id ?? 0} AND u.email = '${STARTER_EMAIL}'`);
   check('requester became Village Owner of their new village', membership.length === 1 && membership[0].role === 'owner');
+  check('automatic creation is in the audit trail', d1(`SELECT id FROM governance_events WHERE action = 'village_auto_created' AND actor_email = '${STARTER_EMAIL}' AND village_slug = 'smoke-onboardshire'`).length >= 1);
+
+  // A second village from the same account within a day waits for a Site Owner.
+  d1(`UPDATE village_requests SET created_at = datetime('now', '-5 minutes') WHERE contact_email = '${STARTER_EMAIL}'`);
+  const second = await postForm('/api/village-requests', starterCookie, { name: 'Smoke Quietford', slug: 'smoke-quietford' });
+  check('a second village the same day goes to the queue', second.status === 302 && second.location === '/request-village?sent=1');
+  const queued = d1(`SELECT id FROM village_requests WHERE requested_slug = 'smoke-quietford' AND status = 'pending'`);
+  check('the second request is pending and no village exists yet', queued.length === 1 && d1(`SELECT id FROM villages WHERE slug = 'smoke-quietford'`).length === 0);
+  const ownerDash = await (await fetch(`${BASE}/manage`, { headers: { cookie: ownerCookie } })).text();
+  check('Site Owner queue lists the new request', ownerDash.includes(`/api/manage/village-requests/${queued[0]?.id}/approve`));
+  const ap = await postForm(`/api/manage/village-requests/${queued[0]?.id}/approve`, ownerCookie, {});
+  check('approval redirects back to /manage with an ok banner', ap.status === 302 && ap.location.startsWith('/manage?ok='));
+  check('approval created the queued village', d1(`SELECT id FROM villages WHERE slug = 'smoke-quietford' AND name = 'Smoke Quietford'`).length === 1);
 }
 
 // --- 8. regressions: method guard, landing CTA, village-not-found CTA -------------

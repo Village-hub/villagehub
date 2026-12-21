@@ -1,6 +1,6 @@
 # Village Hub
 
-**Beta** · v0.12.0 is live. The [v0.13.0 plan](docs/ROADMAP.md#v0130--resident-membership-and-village-layout) covers resident membership and a wider village directory. Collect feedback in person using the [beta guide](docs/BETA.md).
+**Beta** · [v0.15.0](docs/ROADMAP.md#v0150--resident-reviews-and-contributions) is the latest release. It adds reviews, contributions, postcode search, Find My Village and automatic village creation. [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) is next and will move villages from subdomains to county paths. Collect feedback in person using the [beta guide](docs/BETA.md).
 
 Village Hub is an open-source community directory. Anyone can browse [the villages](https://villagehub.uk/), read local news and events, and find businesses and groups. [Tideswell](https://tideswell.villagehub.uk/) is the first village.
 

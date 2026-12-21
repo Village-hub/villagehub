@@ -4,10 +4,12 @@
 
 Site Owners have platform responsibilities. Village membership and listing ownership are separate grants. Choosing a preference on the dashboard never grants permissions.
 
+For resident reviews, listing owners and co-owners can flag reviews of their own pages. Reports leave the review and score visible. Only Village Owners for that village and Site Owners can decide reports, hide or restore reviews. They cannot decide reviews on pages they own. Editors have no review moderation rights. Authors can still remove their own reviews.
+
 | Role | Scope | How granted | Can do |
 |---|---|---|---|
 | **Site Owner** | Global (platform) | Bootstrap: `SITE_OWNER_EMAILS` env allowlist checked at sign-in; afterwards existing Site Owners add more via the admin block on `/manage` | Approve/reject new-village requests (`village_requests`) — approval creates the village and makes the requester its Village Owner; manage Site Owners; publishing requires a village or listing role |
-| **Village Owner** | Per village | Site Owner approval of a request or explicit grant by a Site Owner or existing Village Owner | Publish village announcements and events or select a published listing as organiser. Add co-owners/editors for their village; approve/reject listing applications (`listings.status`) respecting the village's `moderation_level`; set moderation level (settings page) |
+| **Village Owner** | Per village | Automatic when a signed-in account requests a village with no similar name, Site Owner approval of any other request, or explicit grant by a Site Owner or existing Village Owner | Publish village announcements and events or select a published listing as organiser. Add co-owners/editors for their village; approve/reject listing applications (`listings.status`) respecting the village's `moderation_level`; set moderation level (settings page) |
 | **Village Editor** | Per village | An existing owner of that village granting it from `/manage` — v1 only to emails that already have a `users` row | Moderate existing posts (pin, unpin, delete), create and edit group pages. Governance (role grants, listing review/claims, settings) stays owner-only |
 | **Site User** | Global | First verified sign-in | Submit suggestions and request ownership. Read feeds and calendars. No publishing rights by default. |
 | **Business/group owner** | Per listing | Signed-in suggestion, verified claim or explicit grant | Manage that listing and its co-owners. Owners and co-owners can post updates and manage events for their own published, active listings. This grants no village role. |
@@ -18,7 +20,7 @@ Village membership lives in `village_members`. Listing co-owners live in `listin
 
 | Action | Requested by | Approved by | Storage |
 |---|---|---|---|
-| New village / subdomain | Anyone (public form — Phase 6) | **Site Owner** (admin block on `/manage` — Phase 5) | `village_requests` (table exists; first consumer is the admin queue) |
+| New village / subdomain | Anyone (public form — Phase 6) | Automatic for a signed-in requester when no similar village exists. Otherwise **Site Owner** (admin block on `/manage` — Phase 5) | `village_requests` (table exists; first consumer is the admin queue) |
 | Business/group suggestion | Visitor or signed-in user via `/submit` | Automatic publication or Village Owner / Site Owner review according to village settings | `listings.status` |
 | New Village Owner for village X | Existing owner of X | Self-service grant — v1 only to emails that already have a `users` row (invitee must have signed in once) | `village_members.role = 'owner'` |
 | New Village Editor for village X | Existing owner of X | Self-service grant — same v1 rule; content moderation only, governance stays owner-only | `village_members.role = 'editor'` |

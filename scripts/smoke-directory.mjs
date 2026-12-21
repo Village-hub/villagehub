@@ -2,7 +2,7 @@
 /**
  * Phase 6 apex landing/directory smoke test (src/worker/routes/directory.js).
  *
- * Everything asserted here is public — no magic links, so unlike the other suites
+ * Everything asserted here is public - no magic links, so unlike the other suites
  * this one never reads dev-server.log:
  *
  *   npm run db:migrate:local          # migrations through 0006 must be applied first
@@ -73,7 +73,7 @@ function d1(sql) {
 try {
   d1(`SELECT slug FROM villages LIMIT 1`);
 } catch {
-  console.error('villages table missing — run `npm run db:migrate:local` first (migration 0001_initial.sql).');
+  console.error('villages table missing - run `npm run db:migrate:local` first (migration 0001_initial.sql).');
   process.exit(1);
 }
 
@@ -89,7 +89,7 @@ if (!smokedirId || !smoketownId) process.exit(1);
 // Probe listings: two published + one pending in smokedir, one published in smoketown.
 // Exercises the card count text and its singular/plural branch; pending rows must not count.
 // The reset SQL only wipes smokedir/tideswell listings, so delete our own probe titles
-// first — repeated runs must stay deterministic for both villages.
+// first - repeated runs must stay deterministic for both villages.
 const LISTING_COLS = `(village_id, category_id, title, description, url, status, featured, kind, owner_user_id)`;
 execSync(`npx wrangler d1 execute village-hub-db --local --command "DELETE FROM listings WHERE title IN ('Dir probe A', 'Dir probe B', 'Dir probe pending', 'Dir probe town')"`, { stdio: 'ignore' });
 execSync(`npx wrangler d1 execute village-hub-db --local --command "INSERT INTO listings ${LISTING_COLS} VALUES (${smokedirId}, NULL, 'Dir probe A', '', '', 'published', 0, 'business', NULL), (${smokedirId}, NULL, 'Dir probe B', '', '', 'published', 0, 'business', NULL), (${smokedirId}, NULL, 'Dir probe pending', '', '', 'pending', 0, 'business', NULL)"`, { stdio: 'ignore' });
@@ -105,7 +105,7 @@ function vfetch(pathname, { host = 'smokedir.localhost' } = {}) {
         port: PORT,
         path: pathname,
         method: 'GET',
-        // Node 24 calls custom lookups with all:true — must return an address array.
+        // Node 24 calls custom lookups with all:true - must return an address array.
         lookup: (_hostname, _options, callback) => callback(null, [{ address: '127.0.0.1', family: 4 }]),
       },
       (res) => {
@@ -144,7 +144,7 @@ const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)
   check('smoketown card lists exactly its 1 published listing', countCards(html, 'smoketown') === 1 && countFor(html, 'smoketown') === 1);
   check('village names are rendered escaped', html.includes('>Smoke Directory</a>') && html.includes('>Smoke Town</a>'));
 
-  // /index.html must hit the Worker route now that public/index.html is gone —
+  // /index.html must hit the Worker route now that public/index.html is gone -
   // if the static file were still around, asset-first routing would serve it instead.
   const idx = await fetch(`${BASE}/index.html`);
   check('/index.html serves the same Worker-rendered directory', idx.status === 200 && (await idx.text()).includes('<h1>Every village deserves a hub</h1>'));
@@ -168,7 +168,7 @@ const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)
   const underscore = await getQ('_');
   check('?q=_ is treated literally', !underscore.includes('>Smoke Town</a>'));
 
-  // The echoed term is escaped — a <script> probe must not appear raw in the HTML.
+  // The echoed term is escaped - a <script> probe must not appear raw in the HTML.
   const xss = await getQ('<script>x</script>');
   check('echoed ?q= term is HTML-escaped', !xss.includes('<script>x</script>') && xss.includes('&lt;script&gt;'));
 
@@ -197,11 +197,11 @@ const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)
   execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE villages SET facebook_url = 'https://www.facebook.com/smoketownpage' WHERE slug = 'smoketown'"`, { stdio: 'ignore' });
   const html = await fetch(`${BASE}/`).then((r) => r.text());
   check('configured village links only to its own page', countCards(html, 'smoketown') === 1 && !html.includes('facebook.com/smoketownpage'));
-  // Negative branch: smokedir has none — no empty/placeholder link may render on its card.
+  // Negative branch: smokedir has none - no empty/placeholder link may render on its card.
   const dirCard = (html.match(new RegExp(`href="http://smokedir\\.localhost:${PORT}"[\\s\\S]{0,400}?</article>`)) || [''])[0];
   check('village card shows no Facebook link when unset', !dirCard.includes('facebook.com'));
 
-  // Defence-in-depth: a bad stored value must never navigate — render points re-check with isFacebookUrl().
+  // Defence-in-depth: a bad stored value must never navigate - render points re-check with isFacebookUrl().
   execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE villages SET facebook_url = 'javascript:alert(1)' WHERE slug = 'smoketown'"`, { stdio: 'ignore' });
   const badHtml = await fetch(`${BASE}/`).then((r) => r.text());
   check('non-facebook stored URL is not rendered as a link', !badHtml.includes('javascript:alert'));
@@ -219,7 +219,7 @@ const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)
   const sm = await fetch(`${BASE}/sitemap.xml`);
   const smXml = await sm.text();
   check('GET /sitemap.xml is valid XML listing the apex', sm.status === 200 && (sm.headers.get('content-type') || '').includes('xml') && smXml.includes('<urlset') && smXml.includes(`<loc>${BASE}/</loc>`));
-  // Every village in D1 must appear — sitemap is built from the DB at request time.
+  // Every village in D1 must appear - sitemap is built from the DB at request time.
   const villages = d1(`SELECT slug FROM villages ORDER BY slug ASC`);
   check('sitemap lists every village subdomain', villages.length > 0 && villages.every((v) => smXml.includes(`${v.slug}.localhost`)));
 

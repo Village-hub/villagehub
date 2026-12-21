@@ -3,6 +3,16 @@
 How code travels from idea to production, and the exact commands for each deploy.
 Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
+## v0.15.0 release checks
+
+Signed off on UAT on 21 December 2026. Production runs v0.14.0 on schema 0022, so this release applies 0023 to 0026. All four only add tables, columns, indexes and triggers.
+
+Check the migration ledger, then apply through `0026_village_location.sql` before deploying the candidate. 0026 adds three columns to `villages` and is additive. For rollback, restore the previous Worker and leave the columns in place.
+
+After applying 0026, a Site Owner or Village Owner sets each village's postcode districts and centre point in Manage. Until then, postcode search finds nothing for that village and it keeps its alphabetical place in the list. Nearer-first ordering relies on the rough location Cloudflare reports and needs no setup.
+
+New villages requested by a signed-in account are now created without review unless a similar name exists. Check Site administration for the requests that still wait. Follow the user checks under [Finding a village and signing in](ROADMAP.md#finding-a-village-and-signing-in) before sign-off. `package.json`, the lockfile and `VERSION` already read 0.15.0, so the release tag is `v0.15.0`.
+
 ## v0.12.0 beta checks
 
 Apply 0018 (village pins) then 0019 (pin order) before deploying the candidate. Check the migration ledger first. Both changes are additive. Existing pins start in listing ID order. For rollback, restore the previous Worker and preserve both columns.
@@ -43,6 +53,14 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
 | Magic-link delivery | On-page display mode (`DISPLAY_MAGIC_LINKS` secret) — link rendered after requesting sign-in | Verified Brevo sender |
 
 The checked-in `wrangler.jsonc` and default npm commands always target local development or UAT, including on main. Use `node scripts/production.mjs` for production. It writes a temporary config with separate Worker, account and D1 identifiers, disables workers.dev and preview URLs, and removes the file after Wrangler exits.
+
+## Optional GitHub contribution counts
+
+Apply through 0026 before deploying the v0.15 Worker. 0025 supports account-based review names and 0026 adds village postcode districts and centre points. Village statistics and display names require no external service. GitHub linking stays off without both optional secrets and is unavailable in display-link mode.
+
+If enabled, use a dedicated GitHub OAuth app per environment with the HTTPS apex callback `/manage?github_callback=1`. Set `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` using the target's secret procedure. Never reuse production credentials for testing. The [GitHub web flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) uses a single-use, session-bound state and PKCE. Only public access is accepted. No token is persisted. Test consent, cancellation, refresh, unlink and provider-side revocation with a test identity before enabling real accounts.
+
+Each manual refresh uses token exchange, an identity check and three [search requests](https://docs.github.com/en/rest/search/search). GitHub documents 30 authenticated searches per minute. Starts are limited to one per linked account per minute. No background polling or paid service. Failed or incomplete searches keep the previous snapshot. Unlink removes the local record. Users can revoke the OAuth grant separately in GitHub settings.
 
 ## Magic-link delivery: UAT display mode, production email (Brevo)
 

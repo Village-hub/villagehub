@@ -1,5 +1,5 @@
 /**
- * Database access seam — EXIT_PLAN.md rule 1.
+ * Database access seam - EXIT_PLAN.md rule 1.
  * All D1 queries go through here so swapping to another SQLite host only
  * changes this module (and the binding config), never business logic.
  */
@@ -12,11 +12,13 @@ export function coverBudget(env) {
   return getFirst(env, 'SELECT bytes, writes, reads, enabled FROM cover_budget WHERE id = 1');
 }
 
+const reserveWrite = `UPDATE cover_budget SET writes = writes + 1, bytes = bytes + ?
+  WHERE id = 1 AND enabled = 1 AND writes < 500000 AND bytes <= 5000000000 - ?`;
+
 export async function reserveCover(env, bytes = 0) {
   if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 250000) return false;
   const result = bytes
-    ? await run(env, `UPDATE cover_budget SET writes = writes + 1, bytes = bytes + ?
-        WHERE id = 1 AND enabled = 1 AND writes < 500000 AND bytes <= 5000000000 - ?`, [bytes, bytes])
+    ? await run(env, reserveWrite, [bytes, bytes])
     : await run(env, `UPDATE cover_budget SET reads = reads + 1
         WHERE id = 1 AND enabled = 1 AND reads < 5000000`);
   return result.meta.changes === 1;
@@ -27,36 +29,107 @@ const liveCover = `id = ? AND status = 'published' AND archived_at IS NULL
 const coverOwner = `EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON o.user_id = u.id
   WHERE o.listing_id = listings.id AND u.email = ?)`;
 
-export function coverRecord(env, id, slug) {
-  return getFirst(env, `SELECT village_id, cover_key, cover_alt FROM listings WHERE ${liveCover}`, [id, slug]);
+export function coverRecord(env, id, slug, email = null) {
+  return getFirst(env, `SELECT village_id, cover_key, cover_alt, ${coverOwner} AS owns
+    FROM listings WHERE ${liveCover}`, [email, id, slug]);
 }
 
-export async function beginCover(env, id, slug, email) {
-  const result = await run(env, `UPDATE listings SET cover_attempt = unixepoch()
-    WHERE ${liveCover} AND ${coverOwner} AND (cover_attempt IS NULL OR cover_attempt <= unixepoch() - 10)`,
-    [id, slug, email]);
-  return result.meta.changes === 1;
+// Check version, ownership and cooldown in the same D1 transaction as both
+// counters. Reuse a single timestamp so all three guards see the same window.
+const liveOwner = `EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON o.user_id = u.id
+  WHERE o.listing_id = listings.id AND u.id = ? AND u.email = ?)`;
+
+export async function beginCover(env, id, slug, { uid, email }, previous, bytes, now = Date.now()) {
+  if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 250000) return 'storage';
+  const iso = new Date(now).toISOString();
+  const second = Math.floor(now / 1000);
+  const hourly = ['cover:' + slug, iso.slice(0, 13)];
+  const allowed = `${liveCover} AND ${liveOwner} AND cover_key IS ?
+    AND (cover_attempt IS NULL OR cover_attempt <= ?)`;
+  const params = [id, slug, uid, email, previous, second-10];
+  const upsert = ' ON CONFLICT(bucket,window_key) DO UPDATE SET count=count+1 RETURNING count';
+  const [local, daily, budget, attempt] = await batch(env, [
+    { sql: `INSERT INTO rate_limits(bucket,window_key,count)
+        SELECT ?,?,1 FROM listings WHERE ${allowed}` + upsert, params: [...hourly, ...params] },
+    { sql: `INSERT INTO rate_limits(bucket,window_key,count)
+        SELECT 'cover-global',?,1 FROM listings WHERE ${allowed}
+        AND (SELECT count FROM rate_limits WHERE bucket=? AND window_key=?) <= 60` + upsert,
+      params: [iso.slice(0, 10), ...params, ...hourly] },
+    // Check the same owner/version/cooldown and both post-increment limits
+    // before spending a reservation. Invalid frame headers pass zero bytes.
+    { sql: reserveWrite + `
+        AND ? > 0 AND EXISTS (SELECT 1 FROM listings WHERE ${allowed})
+        AND (SELECT count FROM rate_limits WHERE bucket=? AND window_key=?) <= 60
+        AND (SELECT count FROM rate_limits WHERE bucket='cover-global' AND window_key=?) <= 150
+        RETURNING id`, params: [bytes, bytes, bytes, ...params, ...hourly, iso.slice(0, 10)] },
+    { sql: `UPDATE listings SET cover_attempt=? WHERE ${allowed} RETURNING id`, params: [second, ...params] },
+  ]);
+  if (!attempt.results.length) return 'blocked';
+  if (!(local.results[0]?.count <= 60 && daily.results[0]?.count <= 150)) return 'limited';
+  return bytes && !budget.results.length ? 'storage' : 'allowed';
 }
 
-export async function changeCover(env, id, slug, email, previous, key, alt) {
-  const result = await run(env, `UPDATE listings SET cover_key = ?, cover_alt = ?
-    WHERE ${liveCover} AND cover_key IS ? AND (${coverOwner}
-      OR (? IS NULL AND EXISTS (SELECT 1 FROM users u WHERE u.email = ?
-        AND (u.is_site_owner = 1 OR EXISTS (SELECT 1 FROM village_members vm
-          WHERE vm.user_id = u.id AND vm.village_id = listings.village_id AND vm.role = 'owner')))))`,
-    [key, alt, id, slug, previous, email, key, email]);
-  return result.meta.changes === 1;
+
+export async function publishCover(env, id, slug, { uid, email }, previous, key, alt) {
+  const saved = await run(env, `UPDATE listings SET cover_key=?, cover_alt=?
+    WHERE ${liveCover} AND cover_key IS ? AND ${liveOwner}`,
+    [key, alt, id, slug, previous, uid, email]);
+  return saved.meta.changes === 1;
+}
+
+// Authorise and log the exact version being removed in a single transaction.
+// No audit entry for stale keys, missing accounts or unauthorised requests.
+export async function removeCover(env, id, slug, { uid, email }, previous, action) {
+  if (!previous) return false;
+  const allowed = `${liveCover} AND cover_key=? AND EXISTS (
+    SELECT 1 FROM users u WHERE u.id=? AND u.email=? AND (u.is_site_owner=1
+      OR EXISTS (SELECT 1 FROM village_members vm WHERE vm.user_id=u.id
+        AND vm.village_id=listings.village_id AND vm.role='owner')
+      OR EXISTS (SELECT 1 FROM listing_owners o WHERE o.user_id=u.id AND o.listing_id=listings.id)))`;
+  const params = [id, slug, previous, uid, email];
+  const [, removed] = await batch(env, [
+    { sql: `INSERT INTO governance_events(actor_email,action,target_type,target_id,village_slug,detail)
+        SELECT ?,?,'listing',?,?,''
+        FROM listings WHERE ${allowed}`, params: [email, action, String(id), slug, ...params] },
+    { sql: `UPDATE listings SET cover_key=NULL,cover_alt=NULL WHERE ${allowed} RETURNING id`, params },
+  ]);
+  return removed.results.length === 1;
 }
 
 export function residentErasure(userId) {
-  return ['village_residents', 'favourite_listings', 'saved_events'].map(table =>
-    ({ sql: `DELETE FROM ${table} WHERE user_id = ?`, params: [userId] }));
+  return [
+    { sql: 'UPDATE listings SET suggested_by=NULL, suggested_kind=NULL, suggestion_key=NULL WHERE suggested_by=?', params: [userId] },
+    ...['contribution_github', 'listing_reviews', 'village_residents', 'favourite_listings', 'saved_events'].map(table =>
+      ({ sql: `DELETE FROM ${table} WHERE user_id = ?`, params: [userId] })),
+  ];
 }
 
-export function residentStatus(env, villageId, email) {
-  return getFirst(env, `SELECT COUNT(*) AS total,
+export function accountProfile(env, email) {
+  return getFirst(env, 'SELECT role_intent, display_name FROM users WHERE email=?', [email]);
+}
+
+export function setDisplayName(env, email, name) {
+  return run(env, 'UPDATE users SET display_name=? WHERE email=?', [name || null, email]);
+}
+
+// Navigation only. Moderation endpoints independently check roles before granting access.
+const reviewNavigation = `EXISTS(SELECT 1 FROM users u WHERE u.email=? AND (u.is_site_owner=1
+  OR EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role='owner')))`;
+
+function residentStatusQuery(villageId, email) {
+  if (!email) return {
+    sql: 'SELECT COUNT(*) AS total FROM village_residents WHERE village_id=?', params: [villageId],
+  };
+  return { sql: `SELECT COUNT(*) AS total,
+    EXISTS(SELECT 1 FROM users u WHERE u.email=? AND (
+      EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role='owner')
+      OR EXISTS(SELECT 1 FROM listing_owners o JOIN listings l ON l.id=o.listing_id
+        WHERE o.user_id=u.id AND l.village_id=? AND l.status='published' AND l.archived_at IS NULL)
+    )) AS can_post,
+    (SELECT display_name FROM users WHERE email=?) AS display_name,
     COUNT(CASE WHEN user_id = (SELECT id FROM users WHERE email = ?) THEN 1 END) AS joined
-    FROM village_residents WHERE village_id = ?`, [email || null, villageId]);
+    FROM village_residents WHERE village_id = ?`,
+    params: [email, villageId, villageId, email, email, villageId] };
 }
 
 export function joinedVillages(env, email) {
@@ -141,7 +214,7 @@ export function residentUpdates(env, email, events) {
 
 export function getDb(env) {
   if (!env.DB) {
-    throw new Error('D1 binding "DB" is not configured — check wrangler.jsonc');
+    throw new Error('D1 binding "DB" is not configured - check wrangler.jsonc');
   }
   return env.DB;
 }
@@ -155,8 +228,172 @@ export function saveVillageSettings(env, id, level, facebook, instagram) {
     instagram_url = COALESCE(?, instagram_url) WHERE id = ?`, [level, facebook, instagram, id]);
 }
 
-// Both public surfaces share the same projection. Attribution stays in moderation queries.
+export function saveVillageLocation(env, id, districts, latitude, longitude) {
+  return run(env, 'UPDATE villages SET postcode_districts = ?, latitude = ?, longitude = ? WHERE id = ?',
+    [districts, latitude, longitude, id]);
+}
+
+/** Every village's name and subdomain, suspended ones included, for the similar-name check. */
+export function villageNames(env) {
+  return getAll(env, 'SELECT slug, name FROM villages');
+}
+
+/** True when this account already had a village created automatically in the last day. */
+export async function autoVillageToday(env, email) {
+  const row = await getFirst(env, `SELECT COUNT(*) AS n FROM village_requests
+    WHERE contact_email = ? AND status = 'approved' AND reviewed_by = 'automatic'
+      AND reviewed_at > datetime('now', '-1 day')`, [email]);
+  return (row?.n ?? 0) > 0;
+}
+
+/** The pending request a person has just made, if it is still waiting. */
+export function pendingVillageRequest(env, email, slug) {
+  return getFirst(env, `SELECT * FROM village_requests
+    WHERE status = 'pending' AND contact_email = ? AND requested_slug = ?`, [email, slug]);
+}
+
+/**
+ * Turn a pending request into a live village with its starter categories. Returns the new
+ * village, or null when the subdomain is taken (the unique slug also stops a double submit).
+ */
+export async function openRequestedVillage(env, request, name, reviewer) {
+  const slug = request.requested_slug;
+  if (await getFirst(env, 'SELECT id FROM villages WHERE slug = ?', [slug])) return null;
+  try {
+    await createApprovedVillage(env, slug, name);
+  } catch {
+    return null;
+  }
+  await run(env, `UPDATE village_requests SET status = 'approved', reviewed_by = ?, reviewed_at = datetime('now')
+    WHERE id = ? AND status = 'pending'`, [reviewer, request.id]);
+  return getFirst(env, 'SELECT id, slug, name FROM villages WHERE slug = ?', [slug]);
+}
+
+/**
+ * Active villages with published-listing counts, ordered by name. A search term matches the
+ * name or slug (literal LIKE). A postcode district also matches villages that cover it.
+ */
+export function directoryVillages(env, term = '', district = '') {
+  const like = `%${String(term).replace(/[%_\\]/g, c => '\\' + c)}%`;
+  return getAll(env, `SELECT v.slug, v.name, v.latitude, v.longitude, COUNT(l.id) AS listing_count
+    FROM villages v
+    LEFT JOIN listings l ON l.village_id = v.id AND l.status = 'published' AND l.archived_at IS NULL
+    WHERE v.status = 'active' AND (? = '' OR v.name LIKE ? ESCAPE '\\' OR v.slug LIKE ? ESCAPE '\\'
+      OR (? <> '' AND instr(',' || v.postcode_districts || ',', ',' || ? || ',') > 0))
+    GROUP BY v.id, v.slug, v.name
+    ORDER BY v.name ASC`, [term, like, like, district, district]);
+}
+
+/** The account's home village (a joined village marked as home), or null. Active villages only. */
+export function homeVillage(env, email) {
+  return getFirst(env, `SELECT v.slug, v.name FROM village_residents r
+    JOIN users u ON u.id = r.user_id JOIN villages v ON v.id = r.village_id
+    WHERE u.email = ? AND r.is_home = 1 AND v.status = 'active'`, [email]);
+}
+
+/** True when the account has joined, or holds an owner or editor role in, any active village. */
+export async function hasVillage(env, email) {
+  const row = await getFirst(env, `SELECT 1 AS member FROM users u WHERE u.email = ? AND (
+      EXISTS (SELECT 1 FROM village_residents r JOIN villages v ON v.id = r.village_id
+        WHERE r.user_id = u.id AND v.status = 'active')
+      OR EXISTS (SELECT 1 FROM village_members m JOIN villages v ON v.id = m.village_id
+        WHERE m.user_id = u.id AND v.status = 'active'))`, [email]);
+  return Boolean(row);
+}
+
+/** Join an active village and make it the account's home. Returns true when it is now home. */
+export async function setHomeVillage(env, email, slug) {
+  await changeResidence(env, email, slug, 'join');
+  const result = await changeResidence(env, email, slug, 'home');
+  return Boolean(result?.meta?.changes);
+}
+
+/** Clear the home choice. The account stays joined to the village. */
+export function clearHomeVillage(env, email) {
+  return run(env, `UPDATE village_residents SET is_home = 0
+    WHERE is_home = 1 AND user_id = (SELECT id FROM users WHERE email = ?)`, [email]);
+}
+
+const directorySource = `FROM listings l
+  LEFT JOIN categories c ON c.id=l.category_id AND c.village_id=l.village_id
+  WHERE l.village_id=? AND l.status='published' AND l.archived_at IS NULL`;
+
+export function directoryQueries(villageId, { query, kind, category, clock, page, size }, unicodeIds) {
+  const where = [];
+  const params = [villageId];
+  if (kind) {
+    where.push('l.kind=?');
+    params.push(kind);
+  }
+  if (category) {
+    where.push(`(coalesce(c.name,'Other')=? OR NOT EXISTS (
+      SELECT 1 ${directorySource} AND coalesce(c.name,'Other')=?))`);
+    params.push(category, villageId, category);
+  }
+  if (unicodeIds) {
+    where.push('l.id IN (SELECT value FROM json_each(?))');
+    params.push(JSON.stringify(unicodeIds));
+  } else if (query) {
+    where.push(`(instr(lower(l.title),?) OR instr(lower(l.description),?)
+      OR instr(lower(coalesce(c.name,'Other')),?))`);
+    params.push(query, query, query);
+  }
+  // Exceptions cannot overlap. A closed exception is still a JSON object and
+  // must take precedence over the weekly hours. Use the request's London clock.
+  let slot = '';
+  let active = '';
+  if (clock) {
+    slot = `, coalesce((SELECT value FROM json_each(l.profile_json,'$.exceptions')
+      WHERE ? BETWEEN value->>'from' AND value->>'until' LIMIT 1),
+      json_extract(l.profile_json, ?)) AS hours`;
+    params.unshift(clock.date, `$.hours."${clock.weekday}"`);
+    where.push("l.kind='business' AND coalesce(json_extract(l.profile_json,'$.availability'),'regular')='regular'");
+    active = `WHERE ((hours->>'start') <= ? AND ? < (hours->>'end'))
+      OR ((hours->>'second') <= ? AND ? < (hours->>'finish'))`;
+    params.push(clock.local, clock.local, clock.local, clock.local);
+  }
+  const order = 'sort_order, name, featured DESC, title, id';
+  return [
+    { sql: `WITH candidates AS MATERIALIZED (
+        SELECT l.id,l.title,l.featured,c.sort_order,c.name${slot}
+        ${directorySource} ${where.map(test => ' AND ' + test).join('')}
+      ), matches AS MATERIALIZED (SELECT id,title,featured,sort_order,name FROM candidates ${active}),
+      totals AS (SELECT count(*) AS total FROM matches),
+      page AS (SELECT * FROM matches ORDER BY ${order} LIMIT ?
+        OFFSET min(?, (SELECT max(0,(total-1)/?) * ? FROM totals)))
+      SELECT p.id,p.title,p.featured,p.name AS category_name,l.kind,l.owner_user_id,
+        substr(l.description,1,111) AS description, totals.total,
+        (SELECT count(*) FROM listing_reviews WHERE listing_id=p.id AND hidden=0) AS review_count,
+        (SELECT avg(rating) FROM listing_reviews WHERE listing_id=p.id AND hidden=0) AS average
+      FROM page p JOIN listings l ON l.id=p.id CROSS JOIN totals
+      ORDER BY p.sort_order,p.name,p.featured DESC,p.title,p.id`,
+      params: [...params, size, (page-1)*size, size, size] },
+    { sql: `SELECT coalesce(c.name,'Other') AS category ${directorySource}
+        GROUP BY category ORDER BY min(c.sort_order),c.name`, params: [villageId] },
+    { sql: `SELECT id,title FROM listings WHERE village_id=? AND status='published'
+        AND archived_at IS NULL AND pinned=1 ORDER BY pin_order,id`, params: [villageId] },
+  ];
+}
+
+// SQLite lower() only folds ASCII. Preserve literal Unicode substring matching
+// on the less common accented searches, without sending any profiles or reviews.
+async function unicodeMatches(env, villageId, query) {
+  if (!/[^\x00-\x7f]/.test(query)) return null;
+  const rows = await getAll(env, `SELECT l.id,l.title,l.description,c.name ${directorySource}
+    AND (length(CAST(l.title AS BLOB))!=length(l.title)
+      OR length(CAST(l.description AS BLOB))!=length(l.description)
+      OR length(CAST(c.name AS BLOB))!=length(c.name))`, [villageId]);
+  return rows.filter(l => [l.title,l.description,l.name].some(s => s?.toLowerCase().includes(query))).map(l => l.id);
+}
+
+
+// Public surfaces share the same projection. Private attribution stays in moderation queries.
 export function publicPosts(env, villageId, limit, listingId = null, browse = null) {
+  const { sql, params } = publicPostsQuery(villageId, limit, listingId, browse);
+  return getAll(env, sql, params);
+}
+
+function publicPostsQuery(villageId, limit, listingId = null, browse = null) {
   const filter = browse?.filter || 'all';
   // Group upcoming and recent items in threes so a long series cannot bury
   // updates. A sparse side leaves room for the other to fill the page.
@@ -174,10 +411,10 @@ export function publicPosts(env, villageId, limit, listingId = null, browse = nu
     SELECT * FROM next_events UNION ALL
     SELECT * FROM visible WHERE starts_at IS NULL OR starts_at < datetime('now')
   ) SELECT * FROM timeline ORDER BY CASE WHEN ? IS NULL THEN featured ELSE 0 END DESC,`;
-  return getAll(env, `WITH activity AS (
-    SELECT id, body, featured, created_at, listing_id, NULL AS starts_at FROM posts WHERE village_id = ? AND ? != 'events'
+  return { sql: `WITH activity AS (
+    SELECT id, body, featured, created_at, listing_id, NULL AS starts_at, NULL AS location FROM posts WHERE village_id = ? AND ? != 'events'
     UNION ALL
-    SELECT id, title, 0, created_at, listing_id, starts_at FROM events WHERE village_id = ? AND ? != 'posts'
+    SELECT id, title, 0, created_at, listing_id, starts_at, location FROM events WHERE village_id = ? AND ? != 'posts'
   ), visible AS (
   SELECT a.*, l.title AS publisher FROM activity a
     LEFT JOIN listings l ON l.id = a.listing_id AND l.village_id = ?
@@ -185,9 +422,8 @@ export function publicPosts(env, villageId, limit, listingId = null, browse = nu
       AND (? IS NULL OR a.listing_id = ?)
   ), ${timeline}
     CASE WHEN starts_at >= datetime('now') THEN starts_at END ASC NULLS LAST,
-    coalesce(starts_at, created_at) DESC, id DESC, starts_at IS NULL DESC LIMIT ? OFFSET ?`,
-  [villageId, filter, villageId, filter, villageId, listingId, listingId,
-    ...(browse ? [] : [listingId]), limit, browse?.offset || 0]);
+    coalesce(starts_at, created_at) DESC, id DESC, starts_at IS NULL DESC LIMIT ? OFFSET ?`, params: [villageId, filter, villageId, filter, villageId, listingId, listingId,
+    ...(browse ? [] : [listingId]), limit, browse?.offset || 0] };
 }
 
 export function ownedOrganisers(env, villageId, email) {
@@ -229,9 +465,14 @@ export function deleteEvent(env, villageId, selected, scope, access) {
 }
 
 export function publicListing(env, villageId, id) {
-  return getFirst(env, `SELECT id, title, description, url, kind, profile_json, owner_user_id
+  const { sql, params } = publicListingQuery(villageId, id);
+  return getFirst(env, sql, params);
+}
+
+function publicListingQuery(villageId, id) {
+  return { sql: `SELECT id, title, description, url, kind, profile_json, owner_user_id, village_id, cover_key, cover_alt
     FROM listings WHERE village_id = ? AND id = ?
-      AND status = 'published' AND archived_at IS NULL`, [villageId, id]);
+      AND status = 'published' AND archived_at IS NULL`, params: [villageId, id] };
 }
 
 /** First matching row, or null. */
@@ -245,7 +486,7 @@ export async function getAll(env, sql, params = []) {
   return results;
 }
 
-/** Write query — returns D1 result metadata ({ meta: { changes, last_row_id, ... } }). */
+/** Write query - returns D1 result metadata ({ meta: { changes, last_row_id, ... } }). */
 export async function run(env, sql, params = []) {
   return getDb(env).prepare(sql).bind(...params).run();
 }
@@ -257,7 +498,7 @@ export async function insertAndGetId(env, sql, params = []) {
 }
 
 /**
- * Atomic multi-statement write — D1 runs a batch inside one implicit transaction, so either
+ * Atomic multi-statement write - D1 runs a batch inside one implicit transaction, so either
  * every statement lands or none does. Used by account deletion (v0.2.0), which must NOT rely
  * on FK cascades: `PRAGMA foreign_keys = ON` is never issued anywhere in this codebase
  * (SQLite defaults it off per connection), so cascade behaviour would silently differ between
@@ -345,8 +586,8 @@ export async function shareOrganisation(env, source, destination, email, refresh
       AND village_id=? AND archived_at IS NULL AND status='published' AND EXISTS (
         SELECT 1 FROM listing_owners o JOIN users u ON u.id=o.user_id WHERE o.listing_id=listings.id AND u.email=?)`,
       params: [key, source.id, source.village_id, email] },
-    { sql: `INSERT INTO listings (village_id, title, description, url, kind, profile_json, owner_user_id, status, organisation_key)
-      SELECT v.id, s.title, s.description, s.url, s.kind, s.profile_json, s.actor, ${status}, s.organisation_key
+    { sql: `INSERT INTO listings (village_id, title, description, url, kind, profile_json, owner_user_id, status, organisation_key, suggested_by, suggested_kind)
+      SELECT v.id, s.title, s.description, s.url, s.kind, s.profile_json, s.actor, ${status}, s.organisation_key, s.actor, s.kind
       ${target} WHERE NOT EXISTS (SELECT 1 FROM listings x WHERE x.village_id=v.id AND
         (x.organisation_key=s.organisation_key OR (x.status IN ('published','pending') AND x.archived_at IS NULL
         AND replace(trim(x.title),' ','')=replace(trim(s.title),' ','') COLLATE NOCASE)))`, params },
@@ -577,16 +818,90 @@ export function listingQueues(env, email, siteOwner) {
 }
 
 export function suggestListing(env, villageId, data) {
-  return insertAndGetId(env, `INSERT INTO listings
-    (village_id, title, description, url, status, kind, owner_user_id, profile_json, category_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [villageId, data.title, data.description, data.url, data.status, data.kind, data.ownerId, data.profile, data.categoryId]);
+  return run(env, `INSERT INTO listings
+    (village_id, title, description, url, status, kind, owner_user_id, profile_json, category_id,
+      suggested_by, suggested_kind, suggestion_key)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(suggested_by,village_id,suggestion_key)
+      WHERE suggested_by IS NOT NULL AND archived_at IS NULL AND status IN ('pending','published') DO NOTHING`,
+    [villageId, data.title, data.description, data.url, data.status, data.kind, data.ownerId, data.profile,
+      data.categoryId, data.actor, data.actor ? data.kind : null, data.key]);
 }
 
-const eventQuery = `SELECT e.*, l.title AS organiser FROM events e
+const eventSource = `, l.title AS organiser FROM events e
   LEFT JOIN listings l ON l.id = e.listing_id AND l.village_id = e.village_id
     AND l.archived_at IS NULL AND l.status = 'published'
   WHERE e.village_id = ?`;
+const eventQuery = 'SELECT e.*' + eventSource;
+const eventSummary = 'SELECT e.id, e.title, e.starts_at, e.location' + eventSource;
+
+// The unfiltered anonymous landing page can resolve the village and all its
+// sections in one D1 statement. Only fixed, internal query parameters marked
+// with this symbol become a reference to the shared row. All input stays bound.
+const homeId = Symbol('outer village');
+const sectionFields = [
+  'id title featured category_name kind owner_user_id description total review_count average',
+  'category', 'id title', 'day count', 'id title starts_at location organiser',
+  'slug title', 'id body featured created_at listing_id starts_at location publisher',
+  'total', 'id title starts_at location organiser',
+];
+
+function homeSnapshot(queries) {
+  const params = [];
+  const sections = queries.map(({ sql, params: values }, i) => {
+    let index = 0;
+    const source = sql.replace(/\?/g, () => {
+      const value = values[index++];
+      if (value === homeId) return '(SELECT id FROM hub)';
+      params.push(value);
+      return '?';
+    });
+    const fields = sectionFields[i].split(' ').map(name => "'" + name + "'," + name);
+    // A scalar subquery can lose its JSON subtype across SQLite versions.
+    // Mark each array explicitly so the outer json_array never quotes it.
+    return 'json((SELECT json_group_array(json_object(' + fields.join(',') + ')) FROM (' + source + ')))';
+  });
+  return { sql: `WITH hub AS MATERIALIZED (SELECT * FROM villages WHERE slug=?)
+    SELECT hub.id, hub.slug, hub.name, hub.status, hub.content_json,
+      hub.facebook_url, hub.instagram_url,
+      CASE WHEN hub.status='active' THEN json_array(${sections.join(',')}) END AS sections
+      FROM hub`, params };
+}
+
+// One read transaction for the home page. No cached visibility or membership decisions.
+export async function villageHomeData(env, village, email, directory, calendar, feed, slug) {
+  const villageId = village?.id ?? homeId;
+  const { from, until, current, month, boundaries } = calendar;
+  const unicodeIds = await unicodeMatches(env, villageId, directory.query);
+  const queries = [
+    ...directoryQueries(villageId, directory, unicodeIds),
+    dayCounts(villageId, null, boundaries),
+    { sql: eventSummary + " AND e.starts_at >= ? AND e.starts_at < ? " +
+        "ORDER BY e.starts_at < datetime('now'), e.starts_at, e.id LIMIT 6",
+      params: [villageId, from, until] },
+    { sql: 'SELECT slug, title FROM group_pages WHERE village_id = ? ORDER BY sort_order ASC, title ASC',
+      params: [villageId] },
+    publicPostsQuery(villageId, feed.size + 1, null, feed),
+    residentStatusQuery(villageId, email),
+  ];
+  if (month === current) queries.push({
+    sql: eventSummary + " AND e.starts_at >= datetime('now') ORDER BY e.starts_at,e.id LIMIT 4",
+    params: [villageId],
+  });
+  let rows;
+  if (villageId === homeId) {
+    const snapshot = homeSnapshot(queries);
+    const result = await getFirst(env, snapshot.sql, [slug, ...snapshot.params]);
+    if (!result?.sections) return { village: result };
+    const { sections, ...info } = result;
+    village = info;
+    rows = JSON.parse(sections);
+  } else {
+    rows = (await batch(env, queries)).map(result => result.results);
+  }
+  const [listings, categories, pins, counts, events, groups, posts, [resident], upcoming = []] = rows;
+  return { village, listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident, later: upcoming.filter(e => e.starts_at >= until) };
+}
 
 export function publicEvent(env, villageId, id) {
   return getFirst(env, eventQuery + ' AND e.id = ?', [villageId, id]);
@@ -596,10 +911,34 @@ export function upcoming(env, villageId, limit) {
   return getAll(env, eventQuery + " AND e.starts_at >= datetime('now') ORDER BY e.starts_at LIMIT ?", [villageId, limit]);
 }
 
-export function calendarEvents(env, villageId, organiser, from, until) {
-  return getAll(env, eventQuery + ` AND (? IS NULL OR l.id = ?)
-    AND e.starts_at >= ? AND e.starts_at < ? ORDER BY e.starts_at`, [villageId, organiser, organiser, from, until]);
+// The range join uses the village/start index, with actual London midnights
+// (including 23- and 25-hour days). Never transfer all event bodies for a grid.
+function dayCounts(villageId, organiser, boundaries) {
+  return { sql: `WITH days AS (
+      SELECT key + 1 AS day, value AS start, lead(value) OVER (ORDER BY key) AS finish
+      FROM json_each(?)
+    ) SELECT day, count(*) AS count FROM days JOIN events e
+      ON e.village_id=? AND e.starts_at >= days.start AND e.starts_at < days.finish
+      WHERE (? IS NULL OR e.listing_id=?) GROUP BY day`,
+    params: [JSON.stringify(boundaries), villageId, organiser, organiser] };
 }
+
+export async function calendarPage(env, villageId, organiser, from, until, boundaries, offset, size) {
+  const queries = [
+    { sql: `SELECT l.id, l.title FROM listings l WHERE l.village_id=?
+        AND l.status='published' AND l.archived_at IS NULL
+        AND (l.id=? OR l.id IN (SELECT listing_id FROM events WHERE village_id=?))
+        ORDER BY l.title COLLATE NOCASE, l.id`, params: [villageId, organiser, villageId] },
+    { sql: 'SELECT e.id,e.title,e.starts_at,e.ends_at,e.location' + eventSource +
+        ` AND (? IS NULL OR l.id=?) AND e.starts_at>=? AND e.starts_at<?
+          ORDER BY e.starts_at,e.id LIMIT ? OFFSET ?`,
+      params: [villageId, organiser, organiser, from, until, size+1, offset] },
+  ];
+  if (boundaries) queries.push(dayCounts(villageId, organiser, boundaries));
+  const [choices, items, counts = []] = (await batch(env, queries)).map(r => r.results);
+  return { choices, items: items.slice(0, size), more: items.length > size, counts };
+}
+
 
 export function eventOrganisers(env, villageId) {
   return getAll(env, `SELECT id, title FROM listings WHERE village_id = ?
@@ -633,6 +972,7 @@ export function registryVillage(env, slug) {
 
 export function registryRows(env) {
   return getAll(env, `SELECT v.id, v.name, v.slug, v.status, v.moderation_level, v.created_at,
+    v.postcode_districts, v.latitude, v.longitude,
     (SELECT count(*) FROM village_members WHERE village_id = v.id) AS members,
     (SELECT count(*) FROM listings WHERE village_id = v.id) AS listings,
     (SELECT count(*) FROM posts WHERE village_id = v.id) AS posts,
@@ -687,4 +1027,191 @@ export function publicPostById(env, villageId, id) {
     FROM posts p LEFT JOIN listings l ON l.id=p.listing_id AND l.village_id=p.village_id
     WHERE p.id=? AND p.village_id=? AND (p.listing_id IS NULL OR
       (l.status='published' AND l.archived_at IS NULL))`, [id, villageId]);
+}
+
+// A review belongs to the listing's village. Recheck eligibility at write time.
+const reviewTarget = `SELECT l.id FROM listings l JOIN villages v ON v.id = l.village_id
+  WHERE l.id = ? AND v.id = ? AND v.status = 'active'
+    AND l.status = 'published' AND l.archived_at IS NULL`;
+const reviewAuthor = 'SELECT id FROM users WHERE email = ?';
+const reviewMember = `SELECT r.user_id FROM village_residents r JOIN users u ON u.id = r.user_id
+  WHERE u.email = ? AND r.village_id = ?`;
+
+const publicByline = `CASE WHEN r.use_email=1 THEN (SELECT email FROM users WHERE id=r.user_id)
+  ELSE r.display_name END AS display_name`;
+
+function reviewPageQuery(listingId, offset) {
+  return { sql: `WITH totals AS (
+    SELECT count(*) AS total, avg(rating) AS average FROM listing_reviews WHERE listing_id = ? AND hidden = 0
+  ), recent AS (
+    SELECT id, ${publicByline}, rating, body, updated_at, revision FROM listing_reviews r
+    WHERE listing_id = ? AND hidden = 0 ORDER BY updated_at DESC, id DESC LIMIT 5 OFFSET ?
+  ) SELECT * FROM totals LEFT JOIN recent ON 1 ORDER BY updated_at DESC, id DESC`, params: [listingId, listingId, offset] };
+}
+
+export function reviewViewer(env, email, villageId, listingId) {
+  const { sql, params } = reviewViewerQuery(email, villageId, listingId);
+  return getFirst(env, sql, params);
+}
+
+function reviewViewerQuery(email, villageId, listingId) {
+  return { sql: `SELECT ${reviewNavigation} AS moderator, u.id IN (${reviewMember}) AS joined, r.id, r.revision, r.hidden,
+    EXISTS(SELECT 1 FROM listing_owners o WHERE o.user_id=u.id AND o.listing_id=?) AS owns,
+    EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role='owner') AS village_owner,
+    EXISTS(SELECT 1 FROM favourite_listings f WHERE f.user_id=u.id AND f.listing_id=?) AS saved,
+    u.display_name AS account_name, r.display_name, r.use_email, r.body, r.rating FROM users u LEFT JOIN listing_reviews r
+    ON r.user_id = u.id AND r.listing_id = ? WHERE u.email = ?`, params: [email, villageId, email, villageId, listingId, villageId, listingId, listingId, email] };
+}
+
+// Fetch just this page's permissions and saved state. Publishing still checks ownership on write.
+export async function listingPageData(env, villageId, id, email, reviewPage) {
+  const queries = [
+    publicListingQuery(villageId, id),
+    publicPostsQuery(villageId, 20, id),
+    reviewPageQuery(id, (reviewPage-1)*5),
+  ];
+  if (email) queries.push(reviewViewerQuery(email, villageId, id));
+  const [[listing], posts, rows, [viewer] = []] = (await batch(env, queries)).map(r => r.results);
+  return { listing, posts, rows, viewer };
+}
+
+export function writeReview(env, villageId, listingId, email, { id, revision, name, rating, body }) {
+  const member = reviewMember + ' AND u.display_name IS ?';
+  const values = [name || 'Resident', Number(!name), rating, body, listingId, villageId, email, villageId, name];
+  if (!id) return run(env, `INSERT INTO listing_reviews(display_name,use_email,rating,body,listing_id,user_id)
+    SELECT ?,?,?,?,l.id,u.user_id FROM (${reviewTarget}) l CROSS JOIN (${member}) u
+    WHERE 1 ON CONFLICT(listing_id,user_id) DO NOTHING`, values);
+  return run(env, `UPDATE listing_reviews SET display_name=?, use_email=?, rating=?, body=?, updated_at=CURRENT_TIMESTAMP,
+    revision=revision+1, edit_count=edit_count+1 WHERE listing_id IN (${reviewTarget}) AND user_id IN (${member})
+    AND id=? AND revision=? AND hidden=0`, [...values, id, revision]);
+}
+
+export function removeReview(env, villageId, listingId, email, id, revision) {
+  return run(env, `DELETE FROM listing_reviews WHERE listing_id IN (${reviewTarget})
+    AND user_id = (${reviewAuthor}) AND id=? AND revision=?`, [listingId, villageId, email, id, revision]);
+}
+
+export function reportReview(env, villageId, listingId, email, id, revision) {
+  return run(env, `UPDATE listing_reviews SET reported=1 WHERE listing_id IN (${reviewTarget})
+    AND user_id <> (${reviewAuthor}) AND id=? AND revision=? AND hidden=0
+    AND EXISTS(SELECT 1 FROM listing_owners WHERE listing_id=? AND user_id=(${reviewAuthor}))`,
+    [listingId, villageId, email, id, revision, listingId, email]);
+}
+
+export function reviewQueue(env, villageId, hidden, after, email) {
+  return getAll(env, `SELECT r.id,r.revision,r.listing_id,l.title,${publicByline},r.body,r.rating,r.updated_at
+    FROM listing_reviews r JOIN listings l ON l.id=r.listing_id
+    WHERE l.village_id=? AND l.status='published' AND l.archived_at IS NULL
+      AND (r.reported=1 OR r.hidden=1) AND r.hidden=? AND r.id>?
+      AND NOT EXISTS(SELECT 1 FROM listing_owners o WHERE o.listing_id=l.id AND o.user_id=(${reviewAuthor}))
+    ORDER BY r.id LIMIT 21`, [villageId, hidden, after, email]);
+}
+
+export async function moderateReview(env, village, listingId, id, revision, action, audit) {
+  // Record only the exact revision changed, in the same transaction as the decision.
+  const guard = `listing_id IN (${reviewTarget}) AND id=? AND revision=? AND hidden=?
+    AND ${reviewNavigation}
+    AND NOT EXISTS(SELECT 1 FROM listing_owners WHERE listing_id=? AND user_id=(${reviewAuthor}))` +
+    (action === 'dismiss' ? ' AND reported=1' : '');
+  const params = [listingId, village.id, id, revision, Number(action === 'restore'),
+    audit.params[0], village.id, listingId, audit.params[0]];
+  const [, changed] = await batch(env, [
+    { sql: `INSERT INTO governance_events(actor_email,action,target_type,target_id,village_slug,detail)
+        SELECT ?,?,?,?,?,? FROM listing_reviews WHERE ${guard}`, params: [...audit.params, ...params] },
+    { sql: `UPDATE listing_reviews SET hidden=?, reported=0, revision=revision+1 WHERE ${guard}`,
+      params: [Number(action === 'hide'), ...params] },
+  ]);
+  return changed;
+}
+
+const contributingListings = `FROM listings l JOIN villages v ON v.id=l.village_id
+  WHERE l.suggested_by=(SELECT id FROM users WHERE email=?) AND v.status='active'
+  AND l.archived_at IS NULL AND l.status IN ('pending','published')`;
+
+export async function contributionStats(env, email, before) {
+  const [counts, pending] = await Promise.all([
+    getFirst(env, `WITH reviews AS (
+      SELECT count(*) AS written, coalesce(sum(r.edit_count),0) AS edits
+      FROM listing_reviews r JOIN listings l ON l.id=r.listing_id JOIN villages v ON v.id=l.village_id
+      WHERE r.user_id=(SELECT id FROM users WHERE email=?) AND r.hidden=0
+        AND v.status='active' AND l.status='published' AND l.archived_at IS NULL
+    ), suggestions AS (
+      SELECT count(CASE WHEN l.suggested_kind='business' THEN 1 END) AS businesses,
+        count(CASE WHEN l.suggested_kind='group' THEN 1 END) AS groups,
+        count(CASE WHEN l.status='pending' THEN 1 END) AS pending ${contributingListings}
+    ) SELECT reviews.*, suggestions.*, g.login, g.merged, g.issues, g.reviewed, g.synced_at
+      FROM reviews CROSS JOIN suggestions LEFT JOIN contribution_github g
+      ON g.user_id=(SELECT id FROM users WHERE email=?)`, [email,email,email]),
+    getAll(env, `SELECT l.id,l.title,v.name ${contributingListings} AND l.status='pending'
+      AND l.id<? ORDER BY l.id DESC LIMIT 11`, [email,before]),
+  ]);
+  return { counts, pending };
+}
+
+export function beginGithubLink(env, email, flow, verifier) {
+  return run(env, `INSERT INTO contribution_github(user_id,flow,verifier,started_at)
+    SELECT id,?,?,CURRENT_TIMESTAMP FROM users WHERE email=?
+    ON CONFLICT(user_id) DO UPDATE SET flow=excluded.flow, verifier=excluded.verifier, started_at=excluded.started_at
+    WHERE contribution_github.started_at IS NULL OR contribution_github.started_at <= datetime('now','-1 minute')`,
+    [flow,verifier,email]);
+}
+
+// One callback per session-bound challenge. An unlink or newer attempt invalidates outstanding writes.
+export function claimGithubLink(env, email, flow, claim) {
+  return getFirst(env, `UPDATE contribution_github SET flow=?
+    WHERE user_id=(SELECT id FROM users WHERE email=?) AND flow=? AND started_at>datetime('now','-10 minutes')
+    RETURNING verifier,github_id`, [claim,email,flow]);
+}
+
+export function saveGithubStats(env, email, claim, user, merged, issues, reviewed) {
+  return run(env, `UPDATE OR IGNORE contribution_github SET github_id=?, login=?, merged=?, issues=?, reviewed=?,
+    synced_at=CURRENT_TIMESTAMP, flow=NULL, verifier=NULL
+    WHERE user_id=(SELECT id FROM users WHERE email=?) AND flow=? AND (github_id IS NULL OR github_id=?)`,
+    [user.id,user.login,merged,issues,reviewed,email,claim,user.id]);
+}
+
+export function unlinkGithub(env, email) {
+  return run(env, 'DELETE FROM contribution_github WHERE user_id=(SELECT id FROM users WHERE email=?)', [email]);
+}
+
+// One transaction keeps simultaneous requests for one mailbox from both
+// passing cooldown. IP denials must not spend the site's email allowance.
+export async function reserveLink(env, email, hash, expiry, ip, hourly, daily, now = Date.now()) {
+  const iso = new Date(now).toISOString();
+  const hour = iso.slice(0, 13), day = iso.slice(0, 10);
+  const bucket = 'link-ip:' + ip;
+  const increment = ' ON CONFLICT(bucket,window_key) DO UPDATE SET count=count+1 RETURNING count';
+  const queries = [];
+  const guards = [];
+  const params = [];
+  if (ip && hourly > 0) {
+    queries.push({ sql: 'INSERT INTO rate_limits(bucket,window_key,count) VALUES (?,?,1)' + increment,
+      params: [bucket, hour] });
+    guards.push('(SELECT count FROM rate_limits WHERE bucket=? AND window_key=?) <= ?');
+    params.push(bucket, hour, hourly);
+  }
+  if (daily > 0) {
+    queries.push({ sql: "INSERT INTO rate_limits(bucket,window_key,count) SELECT 'link-global',?,1 WHERE " +
+      (guards[0] || '1') + increment, params: [day, ...params] });
+    guards.push("(SELECT count FROM rate_limits WHERE bucket='link-global' AND window_key=?) <= ?");
+    params.push(day, daily);
+  }
+  guards.push("NOT EXISTS (SELECT 1 FROM magic_links WHERE email=? AND created_at > datetime('now','-60 seconds'))");
+  queries.push({ sql: 'INSERT INTO magic_links(email,token_hash,expires_at) SELECT ?,?,datetime(\'now\',?) WHERE ' +
+    guards.join(' AND ') + ' RETURNING id', params: [email, hash, expiry, ...params, email] });
+  const rows = await batch(env, queries);
+  if (ip && hourly > 0 && rows.shift().results[0].count > hourly) return 'ip';
+  if (daily > 0 && rows.shift().results[0].count > daily) return 'global';
+  return rows[0].results.length ? 'ok' : 'recent';
+}
+
+// Keep recently consumed rows until the mailbox cooldown ends.
+export function pruneLinkHistory(env) {
+  return batch(env, [
+    { sql: `DELETE FROM magic_links WHERE id IN (SELECT id FROM magic_links
+        WHERE (used_at IS NOT NULL AND created_at <= datetime('now','-60 seconds'))
+          OR expires_at < datetime('now') LIMIT 500)` },
+    { sql: `DELETE FROM rate_limits WHERE rowid IN (SELECT rowid FROM rate_limits
+        WHERE window_key < date('now') LIMIT 500)` },
+  ]);
 }

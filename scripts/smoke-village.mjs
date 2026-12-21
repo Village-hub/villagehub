@@ -10,7 +10,7 @@
  * Uses the *.localhost convention (lib/village.js). Browsers resolve every
  * <slug>.localhost to loopback natively, but Node does not (ENOTFOUND on Windows),
  * so village-host requests go through vfetch() below, which overrides DNS lookup
- * per-request via node:http — no hosts-file edits needed.
+ * per-request via node:http - no hosts-file edits needed.
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +28,7 @@ const PORT = Number(base.port || (base.protocol === 'https:' ? 443 : 80));
 /**
  * fetch-alike for village-subdomain hosts: resolves any hostname to loopback via a
  * custom DNS lookup, so <slug>.localhost works without OS-level resolution.
- * Returns { status, headers, text() } — enough for the checks below.
+ * Returns { status, headers, text() } - enough for the checks below.
  */
 function vfetch(pathname, { host = VILLAGE_HOST, method = 'GET', headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
@@ -39,7 +39,7 @@ function vfetch(pathname, { host = VILLAGE_HOST, method = 'GET', headers = {}, b
         path: pathname,
         method,
         headers,
-        // Node 24 calls custom lookups with all:true — must return an address array.
+        // Node 24 calls custom lookups with all:true - must return an address array.
         lookup: (_hostname, _options, callback) => callback(null, [{ address: '127.0.0.1', family: 4 }]),
       },
       (res) => {
@@ -70,7 +70,7 @@ function check(name, cond) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// D1 access for state checks/seeding (same local DB the dev server uses) — same pattern as smoke-roles.mjs.
+// D1 access for state checks/seeding (same local DB the dev server uses) - same pattern as smoke-roles.mjs.
 function d1(sql) {
   const out = execSync(`npx wrangler d1 execute village-hub-db --local --json --command "${sql}"`, {
     encoding: 'utf8',
@@ -132,23 +132,23 @@ async function freshTokens(sinceLen) {
   check('directory search keeps sign-in visible', (await landing.text()).includes('href="/manage?home=1">Sign in</a>'));
   check('village page links to events + submit', html.includes('/events') && html.includes('/submit'));
   check('public village calendar shows today', html.includes('id="calendar"') && html.includes('aria-current="date"'));
-  check('directory follows the feed column as a sibling', /<\/div>\s*<section id="directory"/.test(html) &&
-    html.indexOf('id="calendar"') < html.indexOf('id="directory"'));
+  check('feed, calendar and full-width directory appear in reading order',
+    /<div class="village-content">[\s\S]*?<\/div>\s*<aside [^>]*id="calendar"[\s\S]*?<\/aside>\s*<section id="directory"/.test(html));
   const december = await (await vfetch('/?month=2026-12')).text();
   check('village calendar navigates across years', december.includes('?month=2027-01#calendar') && december.includes('/events?month=2026-12'));
   check('invalid month falls back to today', (await (await vfetch('/?month=oops')).text()).includes('aria-current="date"'));
   // Regression: a non-standard Content-Type (e.g. application/html) makes browsers
-  // DOWNLOAD the page instead of rendering it — curl/body checks alone won't catch that.
+  // DOWNLOAD the page instead of rendering it - curl/body checks alone won't catch that.
   check('HTML pages served as text/html (browsers render, not download)', (res.headers['content-type'] || '').startsWith('text/html'));
 
   // Decision 6 (migration 0010): villages.facebook_url renders on the village page when set.
-  // Set it directly in D1 here — the settings endpoint that writes it is covered by
+  // Set it directly in D1 here - the settings endpoint that writes it is covered by
   // smoke-listings.mjs; this suite proves the render points (header + footer).
   execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE villages SET facebook_url = 'https://www.facebook.com/tideswellpage' WHERE slug = '${VILLAGE_HOST.split('.')[0]}'"`, { stdio: 'ignore' });
   const fbHtml = await (await vfetch('/')).text();
   check('village page links its Facebook page when set', fbHtml.includes('<a href="https://www.facebook.com/tideswellpage"'));
 
-  // Defence-in-depth: render points re-check stored values — a non-facebook host never navigates.
+  // Defence-in-depth: render points re-check stored values - a non-facebook host never navigates.
   execSync(`npx wrangler d1 execute village-hub-db --local --command "UPDATE villages SET facebook_url = 'javascript:alert(1)' WHERE slug = '${VILLAGE_HOST.split('.')[0]}'"`, { stdio: 'ignore' });
   const badFbHtml = await (await vfetch('/')).text();
   check('non-facebook stored URL is not rendered as a link', !badFbHtml.includes('javascript:alert'));
@@ -257,7 +257,7 @@ check('unreadable submission gives a friendly 400', malformed.status === 400 && 
   const token = await freshTokens(before);
   check('magic link token captured for village sign-in', Boolean(token));
   if (!token) {
-    console.error(`No token captured — is ${LOG} being written?`);
+    console.error(`No token captured - is ${LOG} being written?`);
     process.exit(1);
   }
 
@@ -303,7 +303,7 @@ check('unreadable submission gives a friendly 400', malformed.status === 400 && 
   const calHtml = await cal.text();
   check('calendar page offers a visible .ics subscription link', calHtml.includes('href="/events.ics"'));
 
-  // Privacy route is host-agnostic — works on village subdomains too.
+  // Privacy route is host-agnostic - works on village subdomains too.
   const priv = await vfetch('/privacy');
   check('GET /privacy renders on village subdomains', priv.status === 200 && (await priv.text()).includes('Privacy notice'));
 }

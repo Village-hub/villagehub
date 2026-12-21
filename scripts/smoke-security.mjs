@@ -8,7 +8,7 @@
  *
  * Covers the PR-2 hardening bundle: security headers on Worker-rendered responses, the same-origin
  * check for state-changing POSTs, malformed-cookie hardening (parseCookies URIError), /api/health,
- * and the D1 fixed-window rate limiter — per-IP /submit cap, per-IP magic-link cap, site-wide daily
+ * and the D1 fixed-window rate limiter - per-IP /submit cap, per-IP magic-link cap, site-wide daily
  * magic-link cap.
  *
  * Per-IP buckets are exercised by spoofing X-Forwarded-For: locally wrangler dev sends no client-IP
@@ -16,7 +16,7 @@
  * limiter works. In production Cloudflare always sets CF-Connecting-IP first, so origin-direct XFF
  * spoofing cannot rotate buckets (see src/worker/lib/rate-limit.js).
  *
- * Assumes Decision-4 default thresholds — RATE_LIMIT_* unset in .dev.vars: submit 10/hr/IP, magic-link
+ * Assumes Decision-4 default thresholds - RATE_LIMIT_* unset in .dev.vars: submit 10/hr/IP, magic-link
  * 5/hr/IP + 200/day global. scripts/reset-smoke-security.sql runs before AND after the suite so
  * rate-limit state never leaks into other suites (CI runs them alphabetically; smoke-village comes
  * last and must start with clean counters).
@@ -33,7 +33,7 @@ const RESET_SQL = join(dirname(fileURLToPath(import.meta.url)), 'reset-smoke-sec
 const base = new URL(BASE);
 const PORT = Number(base.port || (base.protocol === 'https:' ? 443 : 80));
 
-/** fetch-alike for village-subdomain hosts — same DNS-override pattern as smoke-village.mjs. */
+/** fetch-alike for village-subdomain hosts - same DNS-override pattern as smoke-village.mjs. */
 function vfetch(pathname, { host = VILLAGE_HOST, method = 'GET', headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
     const req = nodeRequest(
@@ -43,7 +43,7 @@ function vfetch(pathname, { host = VILLAGE_HOST, method = 'GET', headers = {}, b
         path: pathname,
         method,
         headers,
-        // Node 24 calls custom lookups with all:true — must return an address array.
+        // Node 24 calls custom lookups with all:true - must return an address array.
         lookup: (_hostname, _options, callback) => callback(null, [{ address: '127.0.0.1', family: 4 }]),
       },
       (res) => {
@@ -99,7 +99,7 @@ if (!up) {
 }
 console.log(`Server ready at ${BASE}; village host: ${VILLAGE_HOST}`);
 
-runReset(); // deterministic start — a previous crashed run must not skew the exact-boundary checks below
+runReset(); // deterministic start - a previous crashed run must not skew the exact-boundary checks below
 
 try {
   // --- 1. security headers on Worker-rendered responses ------------------------
@@ -131,7 +131,7 @@ try {
     check("Origin: null (sandboxed iframe) → 403", nullOrigin.status === 403);
     const evilVillage = await vfetch('/submit', { method: 'POST', headers: { origin: 'https://evil.example', 'content-type': 'application/x-www-form-urlencoded' }, body: 'title=x' });
     check('cross-origin POST to a village host → 403', evilVillage.status === 403);
-    // Absent Origin = non-browser client (curl / smoke suites) — gate stays open; the handler's own
+    // Absent Origin = non-browser client (curl / smoke suites) - gate stays open; the handler's own
     // validation answers. Empty email fails validation with 400 WITHOUT touching rate-limit counters.
     const noOrigin = await fetch(`${BASE}/api/auth/request-link`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     check('no Origin header passes the gate (handler validates email → 400)', noOrigin.status === 400);
@@ -167,10 +167,10 @@ try {
       if (res.status === 429 && firstBlocked === null) firstBlocked = i + 1; // 1-based call number
     }
     check('flood from one IP is capped at exactly 10 accepted posts', firstBlocked === 11);
-    // Per-IP limits only enforce when the client IP is KNOWN — no XFF → not limited (local dev stays usable).
+    // Per-IP limits only enforce when the client IP is KNOWN - no XFF → not limited (local dev stays usable).
     const anon = await vfetch('/submit', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ mode_0: 'arrange', title: `Smoke security probe ${ts}-anon`, description: '', url: '' }).toString() });
     check('POST without any IP header is not rate-limited (local dev stays usable)', anon.status === 200);
-    // A different spoofed IP gets its own fresh budget — buckets are per-IP, not global.
+    // A different spoofed IP gets its own fresh budget - buckets are per-IP, not global.
     const other = await vfetch('/submit', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-forwarded-for': '10.0.0.8' }, body: new URLSearchParams({ mode_0: 'arrange', title: `Smoke security probe ${ts}-other`, description: '', url: '' }).toString() });
     check('a different IP gets its own fresh budget', other.status === 200);
   }
@@ -196,7 +196,7 @@ try {
     const LIMIT = 200; // Decision-4 default; assumes RATE_LIMIT_LINK_PER_DAY_GLOBAL unset in .dev.vars
     let firstBlocked = null;
     for (let i = 0; i < LIMIT + 51; i++) {
-      // Unique IP per call keeps the per-IP bucket inert — only the global counter grows.
+      // Unique IP per call keeps the per-IP bucket inert - only the global counter grows.
       const res = await fetch(`${BASE}/api/auth/request-link`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.1.${i}.7` }, body: JSON.stringify({ email: `smoke-sec-global-${ts}-${i}@example.org` }) });
       if (res.status === 429 && firstBlocked === null) firstBlocked = i + 1; // 1-based call number
     }

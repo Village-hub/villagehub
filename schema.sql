@@ -50,8 +50,14 @@
 --   group_pages    id, village_id FK CASCADE, slug, title, about, meets, activities, contacts,
 --                    how_to_join, sort_order, UNIQUE (village_id, slug) — structured optional fields
 --   listings.kind  TEXT CHECK ('business'|'group') DEFAULT 'business' — Phase 5 signup-flow branching
+--   villages.postcode_districts TEXT DEFAULT '' (comma-separated outward codes), latitude, longitude REAL NULL -
+--                    postcode search and nearest-first ordering (0026)
 --   listings.pin_order INTEGER DEFAULT 0 — order within the village's pinned links (0019)
 --   village_residents (user_id, village_id, is_home) — voluntary joins, one optional home (0020)
+--   listing_reviews (id, listing_id, user_id, display_name, rating, body, updated_at, revision, reported, hidden) — one per resident and listing (0023)
+--   0024 adds users.display_name, listing_reviews.edit_count, listings.suggested_by/suggested_kind/suggestion_key
+--   and contribution_github (private optional GitHub snapshot and single-use authorisation state).
+--   0025 adds listing_reviews.use_email (opt-in only) and retires email bylines when a display name is set.
 --   cover_budget and listings.cover_key, cover_alt, cover_attempt — UAT pilot reservations and current cover (0021)
 --   favourite_listings (user_id, listing_id), saved_events (user_id, event_id) — private saves (0020)
 --   listings.pinned INTEGER DEFAULT 0 — local village placement above the feed (0018)

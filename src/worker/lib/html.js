@@ -1,4 +1,4 @@
-/** Minimal server-rendered HTML helpers — no framework (project.md principle 4). */
+/** Minimal server-rendered HTML helpers - no framework (project.md principle 4). */
 
 export function redirect(location) {
   return new Response(null, { status: 302, headers: { Location: location } });
@@ -9,6 +9,12 @@ export function escapeHtml(value) {
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]),
   );
+}
+
+export function formProblem(message, field) {
+  return `<div class="banner err form-problem" role="alert" tabindex="-1" autofocus>
+    <strong>Check your details</strong><p>${escapeHtml(message)}</p>
+    <a href="#${escapeHtml(field)}">Go to the field to fix it</a></div>`;
 }
 
 /** Shared page shell for app pages (village subdomains, manage, auth). Self-contained styling; the apex landing renders its own warm-theme document in routes/directory.js + public/styles.css. */
@@ -23,15 +29,17 @@ export function layout({ title, body, extraHead = '', feedHref = '', headMeta = 
 ${headMeta}
 <title>${escapeHtml(title)} · Village Hub</title>
 <link rel="icon" href="/img/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHtml(title)} feed" href="${escapeHtml(feedHref)}">` : ''}
 <style>
   :root { --green: #2d4a22; --cream: #faf6ee; --honey: #e8b04b; --ink: #26301f; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--cream); color: var(--ink); line-height: 1.5; }
+  body { font-size:1.125rem; margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--cream); color: var(--ink); line-height: 1.5; }
   header.site { background: var(--green); color: var(--cream); padding: .75rem 1.25rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
   header.site a { color: var(--honey); text-decoration: none; font-weight: 700; }
   header.site nav, .page-trail ol, .page-trail li { display:flex; align-items:center; flex-wrap:wrap; }
   header.site nav { gap:0 1.25rem; }
+  header.site nav > a:first-child::before { content:""; width:44px; height:44px; flex:none; margin-right:.625rem; border-radius:10px; background:url(/img/logo-mark.png) center/cover; }
   header.site nav a, .page-trail a { display:inline-flex; align-items:center; min-height:44px; }
   header.site nav a:hover { text-decoration:underline; }
   .page-trail ol { list-style:none; padding:0; margin:0 0 1rem; line-height:1.35; }
@@ -54,14 +62,17 @@ ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHt
   .banner.ok { background: #eef6e8; border: 1px solid #cfe0c2; }
   .banner.err { background: #fbeeee; border: 1px solid #eecfcf; }
   label { display: block; font-weight: 600; margin: .75rem 0 .25rem; }
+  #display-name { width: 100%; padding: .65rem; font: inherit; border: 1px solid #887e68; border-radius: 8px; }
+  .contribution-counts div { display:flex; align-items:center; gap:1rem; padding-block:.75rem; border-bottom:1px solid #e3ddcf; }
+  .contribution-counts dd { margin-left:auto; font-size:1.25rem; font-weight:bold; font-variant-numeric:tabular-nums; }
   input[type=email] { width: 100%; padding: .6rem .75rem; border: 1px solid #c9c2b0; border-radius: 8px; font-size: 1rem; background: #fff; }
   button { background: var(--green); color: #fff; border: 0; border-radius: 8px; padding: .6rem 1.25rem; font-size: 1rem; cursor: pointer; margin-top: .75rem; }
   button:hover { background: #3d6130; }
   a { color: var(--green); }
-  .muted { color: #6b7261; font-size: .9rem; }
+  .muted { color: #535b4b; font-size: 1rem; }
 .skip-link { position: absolute; left: -9999px; top: 0; z-index: 100; background: var(--green); color: #fff; padding: .6rem 1.25rem; border-radius: 0 0 8px 0; font-weight: 700; text-decoration: none; }
 .skip-link:focus { left: 0; }
-/* PR-4 a11y: visible keyboard focus everywhere (WCAG 2.4.7). Dual-tone ring — dark green outline + light honey halo — guarantees >=3:1 contrast on both light and dark surfaces. */
+/* PR-4 a11y: visible keyboard focus everywhere (WCAG 2.4.7). Dual-tone ring - dark green outline + light honey halo - guarantees >=3:1 contrast on both light and dark surfaces. */
 :focus-visible { outline: 3px solid #ffd76b; box-shadow: 0 0 0 6px #1f3d2b; }
 header.site a:focus-visible, .skip-link:focus-visible { outline-color: #ffd76b; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -119,11 +130,13 @@ summary { cursor:pointer; }
 .quick-add { padding:.25rem .8rem; border-radius:8px; background:#fbe6bf; }
 #my-account, #village-admin, #site-admin { scroll-margin-top:1rem; }
 .month-nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; margin:1rem 0; }
-.agenda { display:none; }
-@media(max-width: 640px) {
-  .agenda { display:block; }
-  .agenda h2 { font-size:1.15rem; margin:.35rem 0; }
-  .agenda p { margin:.35rem 0 0; }
+#agenda { scroll-margin-top:6rem; }
+.calendar-event { display:block; margin-top:.25rem; padding:.35rem; background:#eef6e8; color:#2d4a22; border-radius:4px; overflow-wrap:anywhere; }
+.event-summary { overflow-wrap:anywhere; }
+.event-summary h3, .event-summary p { margin:.25rem 0; }
+.event-summary a, .month-nav a { display:flex; align-items:center; min-height:44px; }
+.month-nav a { justify-content:center; gap:.3rem; }
+@media(max-width: 760px) {
   .calendar-grid { display:none; }
   .month-nav strong { order:-1; width:100%; text-align:center; }
   .month-nav a { text-align:center; flex:1; }
@@ -154,13 +167,23 @@ fieldset { border: 0; padding: 0; margin: 0; }
 button.reject { background: #8f3a2e; }
 button.reject:hover { background: #7c2f24; }
 ${extraHead}
+button, select, input:not([type=checkbox]):not([type=radio]):not([type=hidden]), summary { min-height:44px; }
+button, select, textarea, input { max-width:100%; }
+button, summary, .back-link, #bookmark { scroll-margin-block:6rem 2rem; }
+.back-link, .form-problem a, a#bookmark { display:inline-flex; align-items:center; min-height:44px; font-weight:650; text-underline-offset:.2em; }
+.back-link { padding:.35rem .9rem; margin:.4rem 0; border:1px solid currentColor; border-radius:.65rem; }
+.form-problem { border-left:5px solid #9d301c; }
+.form-problem a { color:inherit; }
+:target, :focus-visible { scroll-margin-block:6rem 2rem; }
+:is(input,select,textarea,fieldset):target { outline:3px solid #9d301c; outline-offset:3px; }
+@media (forced-colors:active) { :focus-visible { outline:3px solid Highlight; } }
 </style>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site"><!--primary-navigation--><span class="muted" style="color:#d8e2cf">${escapeHtml(title)}</span></header>
 <main id="main">${body}</main>
-<!-- PR-2 CSP hardening: progressive-enhancement helpers live in /app.js (data-confirm dialogs) — no inline handlers anywhere. -->
+<!-- PR-2 CSP hardening: progressive-enhancement helpers live in /app.js (data-confirm dialogs) - no inline handlers anywhere. -->
 <script src="/app.js" defer></script>
 </body>
 </html>`;

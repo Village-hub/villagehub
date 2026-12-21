@@ -8,7 +8,7 @@
  *   node scripts/smoke-roles.mjs      (or: npm run smoke:roles)
  *
  * The script ensures SITE_OWNER_EMAILS is present in .dev.vars itself. If the running
- * wrangler dev did not hot-reload that change, it says so and exits — restart once, re-run.
+ * wrangler dev did not hot-reload that change, it says so and exits - restart once, re-run.
  * Deterministic across runs: scripts/reset-smoke-roles.sql wipes smoke-pattern state first.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -97,7 +97,7 @@ function d1(sql) {
 try {
   d1(`SELECT is_site_owner FROM users LIMIT 1`);
 } catch {
-  console.error('users.is_site_owner missing — run `npm run db:migrate:local` first (migration 0004_roles.sql).');
+  console.error('users.is_site_owner missing - run `npm run db:migrate:local` first (migration 0004_roles.sql).');
   process.exit(1);
 }
 
@@ -127,7 +127,7 @@ async function signIn(email) {
     body: JSON.stringify({ email }),
   });
   const token = await freshTokens(before);
-  if (!token) throw new Error(`no magic link captured for ${email} — is ${LOG} being written?`);
+  if (!token) throw new Error(`no magic link captured for ${email} - is ${LOG} being written?`);
   // Issue #13 hardening: GET verify renders a confirmation interstitial; the token is
   // consumed by POSTing it back (form-encoded), exactly as the interstitial form does.
   const res = await fetch(`${BASE}/api/auth/verify`, {
@@ -222,7 +222,7 @@ check('filled vacancy disappears', !(await (await fetch(`${BASE}/manage`, { head
   check('rejection stamps status + reviewed_by/reviewed_at audit columns', stamped.length === 1 && stamped[0].status === 'rejected' && stamped[0].reviewed_by === OWNER_EMAIL && Boolean(stamped[0].reviewed_at));
   check('no village created for the rejected request', d1(`SELECT id FROM villages WHERE slug = 'rejectshire'`).length === 0);
 
-  // Governance audit trail (migration 0009): rejection recorded too — no village_slug (none exists).
+  // Governance audit trail (migration 0009): rejection recorded too - no village_slug (none exists).
   const evRejected = d1(`SELECT actor_email, target_type, target_id, village_slug FROM governance_events WHERE action = 'village_request_rejected' AND actor_email = '${OWNER_EMAIL}'`);
   check('rejection writes a governance_events row (no village slug)', evRejected.length === 1 && evRejected[0].target_type === 'village_request' && String(evRejected[0].target_id) === String(rows[0]?.id) && evRejected[0].village_slug === '');
 }
@@ -247,7 +247,7 @@ check('filled vacancy disappears', !(await (await fetch(`${BASE}/manage`, { head
   const evRemoved = d1(`SELECT actor_email FROM governance_events WHERE action = 'site_owner_removed' AND detail = '${ADDED_EMAIL}'`);
   check('Site Owner removal writes a governance_events row', evRemoved.length === 1 && evRemoved[0].actor_email === OWNER_EMAIL);
 
-  // The last-owner guard counts ALL flagged users — a real local-dev Site Owner (e.g. the
+  // The last-owner guard counts ALL flagged users - a real local-dev Site Owner (e.g. the
   // developer's own email in SITE_OWNER_EMAILS, flagged by ensureSiteOwner at sign-in) would
   // make OWNER_EMAIL never "the last". Snapshot non-smoke flags, clear them for this one check,
   // then restore exactly so real state is preserved.

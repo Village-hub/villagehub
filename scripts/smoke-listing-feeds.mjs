@@ -21,11 +21,16 @@ db.exec(`
     VALUES (1, 'Chess', 'group', 'published', 1), (1, 'Cafe', 'business', 'published', 2);
   INSERT INTO listing_owners (listing_id, user_id) VALUES (1,1),(2,2);
 `);
+let homeBatches = 0, reads = 0;
 const env = { SESSION_SECRET: 'fixture-only', DB: {
+  batch(statements) {
+    homeBatches++;
+    return statements.map(statement => statement.all());
+  },
   prepare(sql) {
     const stmt = db.prepare(sql);
     return { bind: (...args) => ({
-      first: () => stmt.get(...args), all: () => ({ results: stmt.all(...args) }),
+      first: () => { reads++; return stmt.get(...args); }, all: () => ({ results: stmt.all(...args) }),
       run: () => ({ meta: stmt.run(...args) }),
     }) };
   },
@@ -34,9 +39,19 @@ const preview = 'https://village-hub.askewholdings.workers.dev';
 const previewEnv = { ...env, DISPLAY_MAGIC_LINKS: '1' };
 const fetchPreview = (path, options) => worker.fetch(new Request(preview + path, options), previewEnv);
 assert.match(await (await fetchPreview('/')).text(), /href="\/hill"/);
+reads = 0;
 const previewHome = await fetchPreview('/hill');
+assert.equal(homeBatches, 0);
+assert.equal(reads, 1);
 assert.equal(previewHome.headers.get('X-Robots-Tag'), 'noindex, nofollow');
 const previewBody = await previewHome.text();
+const fallbackHome = await fetchPreview('/hill', { headers: { cookie: 'unrelated=1' } });
+assert.equal(await fallbackHome.text(), previewBody);
+assert.equal((await fetchPreview('/missing-village')).status, 404);
+db.exec("UPDATE villages SET status='suspended' WHERE slug='hill'");
+assert.equal((await fetchPreview('/hill')).status, 403);
+db.exec("UPDATE villages SET status='active' WHERE slug='hill'");
+assert.equal(homeBatches, 1);
 assert.match(previewBody, /href="\/hill\/listings\/1"/);
 assert.match(previewBody, /href="\/hill\/events"/);
 assert.match(previewBody, /href="\/village.css"/);
@@ -55,7 +70,7 @@ assert.match(await (await fetchPreview(magic.pathname + magic.search)).text(), /
 const confirmed = await fetchPreview('/hill/api/auth/verify?home=1', {
   method: 'POST', headers: { origin: preview }, body: new URLSearchParams({ token: magic.searchParams.get('token') }),
 });
-assert.equal(confirmed.headers.get('Location'), '/hill/');
+assert.equal(confirmed.headers.get('Location'), '/hill/manage?account=1#my-account');
 assert.ok(confirmed.headers.has('Set-Cookie'));
 assert.equal((await fetchPreview('/absent')).status, 404);
 const session = await createSession(env, 'club@example.org', 1);
@@ -132,6 +147,14 @@ const manage = fields => visit('/events/manage', fields, 302);
 await manage({ ...event, repeat: 'weekly', count: 3 });
 await manage({ ...event, title: 'Earlier', starts_at: '2090-05-01T19:00' });
 assert.match(await visit('/events/1'), /data-share href="\/events\/1"/);
+const calendar = await visit('/events?month=2090-05&listing_id=1');
+assert.match(calendar, /href="\/events\/1\?month=2090-05&amp;listing_id=1"/);
+assert.match(calendar, /month=2090-05&amp;listing_id=1&amp;range=tomorrow/);
+const eventDetail = await visit('/events/1?month=2090-05&listing_id=1&range=weekend');
+assert.match(eventDetail, /href="\/events\?month=2090-05&amp;listing_id=1&amp;range=weekend#calendar-results"/);
+assert.match(eventDetail, /data-share href="\/events\/1"/);
+assert.match(await visit('/events/1?month=bad&listing_id=-1&range=constructor'), /href="\/events\?month=2090-05#calendar-results"/);
+assert.match(await visit('/events?month=2090-03&listing_id=1'), /Show all organisers/);
 await manage({ ...event, listing_id: 2 });
 await manage({ ...event, listing_id: '' });
 await manage({ ...event, repeat: 'daily', count: 1000 });
@@ -224,6 +247,13 @@ for (let i = 1; i <= 8; i++) {
 }
 const feed = async path => (await visit(path)).split('<h2>Village feed</h2>')[1].split('</section>')[0];
 const mixed = await feed('/?q=hill');
+const filtered = await visit('/?q=hill&open=1');
+assert.match(filtered, /open=1&amp;feed=posts#village-feed/);
+assert.match(filtered, /open=1&amp;feed=all&amp;page=2#village-feed/);
+assert.match(filtered, /name="open" value="1" checked/);
+assert.match(filtered, /Search in Hill/);
+assert.match(filtered, /\d+ results?<\/strong>/);
+assert.doesNotMatch(await feed('/?open=0'), /open=/);
 assert.equal(mixed.match(/class="activity"/g).length, 6);
 assert.match(mixed, /Village update 8/);
 assert.match(mixed, /Village event 1/);
@@ -245,4 +275,105 @@ assert.match(await visit('/submit', trade), /Thank you/);
 assert.equal(db.prepare("SELECT category_id FROM listings WHERE title='Hill Repairs'").get().category_id, services);
 db.exec("UPDATE listings SET status='published' WHERE title='Hill Repairs'");
 assert.match(await visit('/?category=Services'), /Hill Repairs/);
+// Cards use public aggregates only. Refreshes and moderation must change both surfaces.
+const repair = db.prepare("SELECT id FROM listings WHERE title='Hill Repairs'").get().id;
+db.prepare("UPDATE listings SET profile_json=?, url='https://example.org/repairs' WHERE id=?")
+  .run(JSON.stringify({ phone:'01234 567890', address:'A & B', postcode:'SK17 8AA' }), repair);
+for (const [user,rating] of [[1,4],[2,5]]) {
+  db.prepare('INSERT INTO listing_reviews(listing_id,user_id,display_name,rating,body) VALUES(?,?,?,?,?)')
+    .run(repair,user,'Reviewer',rating,'Only on the details page');
+}
+const result = await visit('/?category=Services');
+assert.ok(result.includes('href="/listings/'+repair+'#reviews"'));
+assert.match(result, /4\.5 out of 5 · 2 reviews/);
+assert.doesNotMatch(result, /Reviewer|Only on the details page/);
+const detail = await visit('/listings/'+repair);
+assert.match(detail, /4\.5 out of 5 · 2 reviews/);
+assert.match(detail, /href="tel:01234567890"/);
+assert.match(detail, /destination=A%20%26%20B%2C%20SK17%208AA/);
+assert.match(detail, /href="#about"[\s\S]*href="#updates"[\s\S]*href="#reviews"/);
+assert.match(detail, /Sign in to save/);
+assert.match(await visit('/listings/'+repair,null,200,true), /Add to favourites/);
+db.exec('UPDATE listing_reviews SET hidden=1 WHERE rating=5');
+assert.match(await visit('/?q=Repairs'), /4\.0 out of 5 · 1 review/);
+db.exec('DELETE FROM listing_reviews WHERE rating=4');
+assert.match(await visit('/?q=Repairs'), /No reviews yet/);
+assert.match(mixed, /class="byline"[\s\S]*class="event-preview"/);
+assert.doesNotMatch(mixed, />View event<|>Copy link</);
+for (const [, card] of mixed.matchAll(/<article class="activity">([\s\S]*?)<\/article>/g)) {
+  assert.equal(card.match(/data-share/g)?.length, 1);
+  assert.ok(card.indexOf('data-share') < card.indexOf('</header>'));
+}
+assert.match(detail, /class="place-intro"[\s\S]*data-share href="\/listings\/\d+"[\s\S]*<h1>/);
+assert.doesNotMatch(mixed, /Write a post/);
+assert.match(await visit('/',null,200,true), /Write a post/);
+const longPost = db.prepare('INSERT INTO posts(village_id,body,featured) VALUES(1,?,1)')
+  .run('Village news '.repeat(45)+'End of post').lastInsertRowid;
+assert.match(await feed('/'), /Read full update/);
+assert.doesNotMatch(await feed('/'), /End of post/);
+assert.match(await visit('/posts/'+longPost), /End of post/);
+for (let i=0;i<25;i++) {
+  db.prepare("INSERT INTO listings(village_id,title,kind,status) VALUES(1,?,'business','published')").run('Test page '+(100+i));
+}
+const firstPage = await visit('/?q=Test+page&kind=business');
+assert.match(firstPage, /Showing 1-24 of 25/);
+assert.match(firstPage, /directoryPage=2&amp;q=Test\+page&amp;kind=business#directory/);
+assert.doesNotMatch(firstPage, /Test page 124/);
+assert.match(await visit('/?q=Test+page&kind=business&directoryPage=2'), /Test page 124/);
+const allDay = { hours: Object.fromEntries(Array.from({length:7}, (_, i) => [i, {start:'00:00', end:'24:00'}])) };
+const setHours = db.prepare('UPDATE listings SET profile_json=?,description=? WHERE title=?');
+setHours.run(JSON.stringify(allDay), 'a'.repeat(150) + 'Needle', 'Test page 124');
+setHours.run(JSON.stringify({...allDay, exceptions:[{from:'2000-01-01', until:'2099-12-31'}]}), '', 'Test page 123');
+const openPages = await visit('/?open=1&q=Test+page');
+assert.match(openPages, /Test page 124/);
+assert.doesNotMatch(openPages, /Test page 123/);
+assert.match(await visit('/?open=1&q=needle'), /Test page 124/);
+assert.doesNotMatch(await visit('/?open=1'), /Needle/);
+assert.match(await visit('/?q=Test+page&directoryPage=999'), /Showing 25-25 of 25/);
+db.exec("UPDATE listings SET title='CAFÉ 50%_offer', pinned=1 WHERE title='Test page 124'");
+assert.match(await visit('/?q=caf%C3%A9+50%25_'), /1 result</);
+assert.match(await visit('/?q=50%25X'), /0 results</);
+assert.match(await visit('/?q=absent'), /Pinned by the village[\s\S]*CAFÉ 50%_offer/);
+const dayEvent = db.prepare("INSERT INTO events(village_id,title,starts_at) VALUES(1,?,?)");
+for (let i=1; i<=13; i++) dayEvent.run('Busy day '+i, '2092-06-30 23:30:00');
+const busyHome = await visit('/?month=2092-07');
+assert.match(busyHome, /day=1#agenda" aria-label="1 July 2092, 13 events/);
+assert.doesNotMatch(busyHome.split('<aside class="card diary"')[1], /Busy day 13/);
+const agenda = await visit('/events?month=2092-07&day=1');
+assert.match(agenda, /Busy day 10</);
+assert.doesNotMatch(agenda, /Busy day 11</);
+assert.match(agenda, /day=1&amp;agendaPage=2#agenda/);
+const nextAgenda = await visit('/events?month=2092-07&day=1&agendaPage=2');
+assert.match(nextAgenda, /Busy day 11</);
+assert.doesNotMatch(nextAgenda, /Busy day 10</);
+assert.match(nextAgenda, /Previous events/);
+assert.doesNotMatch(await visit('/events?month=2092-06'), /Busy day/);
+
+for (const [task, destination] of [
+  ['listing-2', '/listings/2#bookmark'], ['event-1', '/events/1#bookmark'],
+  ['review-2', '/listings/2#reviews'], ['join', '/#residency'], ['post', '/post'],
+  ['events', '/events/manage'], ['//other.example', '/manage'], ['listing-2/../admin', '/manage'],
+]) {
+  const query = '?task=' + encodeURIComponent(task);
+  const valid = destination !== '/manage';
+  const link = await fetchPreview('/hill/api/auth/request-link' + query, {
+    method: 'POST', headers: { 'content-type': 'application/json', origin: preview },
+    body: JSON.stringify({email: 'task' + destination.length + task.replace(/[^a-z0-9]/g, '') + '@example.org'}),
+  });
+  const verify = new URL((await link.json()).magicLink);
+  assert.equal(verify.searchParams.get('task'), valid ? task : null);
+  const confirm = await (await fetchPreview(verify.pathname + verify.search)).text();
+  assert.ok(confirm.includes('action="/hill/api/auth/verify' + (valid ? query : '') + '"'));
+  const result = await fetchPreview(verify.pathname + query, {
+    method: 'POST', headers: { origin: preview }, body: new URLSearchParams({ token: verify.searchParams.get('token') }),
+  });
+  // No address here has a display name. Without a valid task, sign-in lands on the name field.
+  assert.equal(result.headers.get('location'), '/hill' + (valid ? destination : '/manage?account=1#my-account'));
+  const expired = await fetchPreview(verify.pathname + verify.search);
+  assert.equal(expired.status, 400);
+  assert.ok((await expired.text()).includes('href="/hill/manage' + (valid ? query : '') + '"'));
+}
+const fixWebsite = await visit('/submit', { title:'Community & friends', kind:'group', url:'ftp://example.org' });
+assert.match(fixWebsite, /href="#url"/);
+assert.match(fixWebsite, /value="Community &amp; friends"/);
 console.log('Listing feeds, categories, permissions, profile and recurrence checks passed.');

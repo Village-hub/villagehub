@@ -1,4 +1,6 @@
-# Village Hub guidance for Codex
+# Village Hub guidance for Codex and Claude Code
+
+This is the single source of guidance for coding agents. `CLAUDE.md` imports it, so update this file and leave that one alone.
 
 ## Keep costs low
 
@@ -11,14 +13,19 @@
 ## Changes and releases
 
 - Branch from the latest uat and submit changes by PR to uat. Never push directly to uat or main.
-- Run targeted local checks for the affected behaviour. Use the PR smoke suites for broader coverage and report any checks skipped.
+- GitHub's default branch is uat, so new PRs target it. Check the base still reads uat before creating one. Only a signed-off promotion targets main.
+- uat moves several times a day. Fetch and rebase onto `origin/uat` before pushing or asking for review. Rebuild a conflicted branch locally and rerun the checks. Avoid resolving conflicts in the GitHub web editor.
+- Keep mechanical changes that touch many files, such as wording sweeps, in their own PR and merge them quickly. Regenerate them from the latest uat instead of resolving conflicts by hand.
+- Use plain hyphens in new code, tests, seed data and docs, never em or en dashes (#156).
+- Commit with the contributor's personal GitHub identity and private noreply address. Check the author email before pushing to this public repo.
+- Run targeted local checks for the affected behaviour. Use the PR smoke suites for broader coverage and report any checks skipped. Run a full `node scripts/run-smoke.mjs` against a disposable copy, database and port, never against a server someone is using.
 - Promote uat to main by PR only after UAT sign-off. Production deployment requires explicit approval.
 - Keep UAT and production Cloudflare accounts, D1 databases and secrets separate. Verify the target account and database before remote changes.
 
-## Handover · 16 December 2026
+## Handover · 21 December 2026
 
 - Village Hub is an AGPL community directory. After v0.10.0, follow `docs/BETA.md` for Tideswell testing with friends and real business listings. Continue 0.x development during beta from v0.11.0. Defer v1.0.0 until after beta and explicit launch approval.
-- Production and UAT run v0.12.0 on schema 0019. Follow docs/ROADMAP.md for v0.13.0. Keep resident joins separate from management roles. Plan a full-width directory beneath the feed and calendar. Verify the migration ledger before deployment and preserve both permanent branches.
+- v0.15.0 was signed off on UAT on 21 December 2026 and is promoted to main on schema 0026. #157 was its final code change and #158 added the shared agent guidance in this file and `CLAUDE.md`. Release checks are in docs/DEPLOYMENT.md. v0.16.0 is next and replaces village subdomains with county paths at `villagehub.uk/<county>/<village>`. Keep resident joins separate from management roles. Verify the migration ledger before deployment and preserve both permanent branches.
 - Read the dashboard in `project.md`, relevant phase in `docs/PHASES.md` and latest decisions in `docs/DECISIONS.md`, Tracks B/C in `docs/PREPROD_PLAN.md` and the matching section of `docs/DEPLOYMENT.md`. Some checkboxes, migration numbers and suite counts predate #41. Check current code, tags, migrations and CI before planning. Update the dashboard when completing a phase item.
 - Already implemented through migration `0010` are directory search, village pages, listings and moderation, onboarding, roles, account deletion, group pages, posts, events, RSS/ICS, abuse controls, governance audit, privacy and discovery routes. Facebook settings and host validation already shipped.
 
@@ -50,7 +57,8 @@
 
 ## Release checks
 
-- Fetch before branching from `origin/uat`. Review CI and record sign-off for the candidate. Keep `package.json`, the lockfile root version and the internal `VERSION` in `src/worker/index.js` aligned at the next bump. Tag the approved main release and publish release notes per runbook.
+- Fetch before branching from `origin/uat`. Check the latest file in `migrations/` there before numbering a new one, and renumber after a rebase if the number was taken. Review CI and record sign-off for the candidate. Keep `package.json`, the lockfile root version and the internal `VERSION` in `src/worker/index.js` aligned at the next bump. Tag the approved main release and publish release notes per runbook.
+- When a release is complete on UAT, update the status line in `README.md`, the handover and milestone table in `project.md`, the release checklist in `docs/ROADMAP.md`, the release checks in `docs/DEPLOYMENT.md`, the handover above and `docs/DECISIONS.md`. Add the user checks needed for sign-off to the roadmap.
 - Both branches keep the UAT configuration. Production uses `node scripts/production.mjs` with explicit account and database IDs as documented in `docs/DEPLOYMENT.md`. A dry run checks bundling only. Verify targets independently and never deploy without explicit approval.
 - UAT display mode lets anyone with access sign in as any address. Use isolated test data. Production needs a fresh `SESSION_SECRET`, `SITE_OWNER_EMAILS`, `BREVO_API_KEY` and verified `MAIL_FROM`. Remove `DISPLAY_MAGIC_LINKS` entirely. The production Worker refuses requests if it is present.
 - Follow the weekly manual backup procedure. UAT `npm run db:export:remote` reuses `exports/remote-dump.sql`. Preserve dated, environment-specific copies securely and rehearse restores in scratch storage.

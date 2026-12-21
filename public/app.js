@@ -28,15 +28,31 @@ for (const button of document.querySelectorAll('button[data-copy-hours]')) {
   button.hidden = false;
 }
 
-// Remember open panels within this tab. Never persist form data or account details.
+// Close the account menu on a click elsewhere or on Escape. It still opens and closes from
+// its own icon without JavaScript.
+for (const accountMenu of document.querySelectorAll('details.account-menu')) {
+  document.addEventListener('click', (event) => {
+    if (accountMenu.open && !accountMenu.contains(event.target)) accountMenu.open = false;
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !accountMenu.open) return;
+    accountMenu.open = false;
+    accountMenu.querySelector('summary').focus();
+  });
+}
+
+// Manage panels start open. Remember the ones closed within this tab, unless the link points
+// at that panel. Never persist form data or account details.
 const sections = document.querySelectorAll('.manage-sections details[id]');
 for (const section of sections) {
   const key = 'manage:' + section.id;
-  try { section.open = section.open || sessionStorage.getItem(key) === 'open'; } catch {}
+  try {
+    if (sessionStorage.getItem(key) === 'closed' && location.hash !== '#' + section.id) section.open = false;
+  } catch {}
   section.addEventListener('toggle', () => {
     try {
-      if (section.open) sessionStorage.setItem(key, 'open');
-      else sessionStorage.removeItem(key);
+      if (section.open) sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key, 'closed');
     } catch {}
   });
 }
@@ -44,27 +60,28 @@ for (const section of sections) {
 // Share only the public permalink provided by the server. Never copy the current
 // location, which may include search terms or private sign-in parameters.
 for (const link of document.querySelectorAll('a[data-share]')) {
-  if (link.origin !== location.origin) continue;
+  if (link.origin !== location.origin || !(navigator.share || navigator.clipboard?.writeText)) continue;
+  const url = link.href;
   const status = document.createElement('span');
   status.setAttribute('role', 'status');
-  function addButton(label, action) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = label;
-    button.addEventListener('click', async () => {
-      status.textContent = '';
-      try {
-        await action();
-      } catch (error) {
-        if (error.name !== 'AbortError') status.textContent = 'Use the link to copy its address.';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Share';
+  button.addEventListener('click', async () => {
+    status.textContent = '';
+    try {
+      if (navigator.share) {
+        await navigator.share({ url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        status.textContent = 'Link copied';
       }
-    });
-    link.parentElement.append(' ', button);
-  }
-  if (navigator.clipboard?.writeText) addButton('Copy link', async () => {
-    await navigator.clipboard.writeText(link.href);
-    status.textContent = 'Link copied';
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        status.textContent = 'Copy this address: ';
+        status.append(link);
+      }
+    }
   });
-  if (navigator.share) addButton('Share', () => navigator.share({ url: link.href }));
-  link.parentElement.append(' ', status);
+  link.replaceWith(button, status);
 }

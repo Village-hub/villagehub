@@ -2,10 +2,10 @@
  * Village calendar, event detail, ICS feeds, and event management routes.
  */
 import { occurrences, shiftSeries } from '../lib/recurrence.js';
-import { publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent, managedEvents, deleteEvent, seriesDates } from '../lib/db.js';
+import { publicEvent, upcoming, calendarPage, saveEvent, managedEvents, deleteEvent, seriesDates } from '../lib/db.js';
 import { escapeHtml } from '../lib/html.js';
 import { saveControl } from './residents.js';
-import { discoveryWindow, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
+import { londonMidnights, discoveryWindow, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
 import { buildEventIcs, buildCalendarIcs } from '../lib/ics.js';
 import {
   getSessionEmail,
@@ -20,15 +20,19 @@ import {
   redirect,
 } from './village-shared.js';
 
-export async function villageCalendar(env, villageId, requested) {
-  const current = currentUkMonthKey();
+export function calendarSelection(requested, now) {
+  const today = ukParts(now);
+  const current = `${today.year}-${String(today.month).padStart(2, '0')}`;
   const month = parseMonthKey(requested) && requested >= '1900-01' && requested <= '9998-12' ? requested : current;
   const parsed = parseMonthKey(month);
-  const today = ukParts(Date.now());
   const next = shiftMonthKey(month, 1);
-  const until = ukLocalToUtc(next + '-01T00:00');
-  const events = await calendarEvents(env, villageId, null, ukLocalToUtc(month + '-01T00:00'), until);
-  const later = month === current ? (await upcoming(env, villageId, 10)).filter(e => e.starts_at >= until) : [];
+  const boundaries = londonMidnights(month);
+  return { current, month, parsed, today, next, boundaries, from: boundaries[0], until: boundaries.at(-1) };
+}
+
+export function villageCalendar({ current, month, parsed, today, next }, counts, events, later) {
+  const label = monthKeyLabel(month);
+  const totals = new Map(counts.map(row => [row.day, row.count]));
   const days = new Map();
   for (const event of events) {
     const date = ukParts(parseUtc(event.starts_at));
@@ -38,24 +42,27 @@ export async function villageCalendar(env, villageId, requested) {
   }
   function cell(day) {
     if (!day) return '<td></td>';
-    const items = days.get(day);
+    const count = totals.get(day);
+    const destination = days.get(day)?.length === count ? '#day-' + day :
+      '/events?month=' + month + '&amp;day=' + day + '#agenda';
     const mark = month === current && day === today.day ? ' aria-current="date"' : '';
-    return `<td${mark}>${items
-      ? `<a href="#day-${day}" aria-label="${day} ${monthKeyLabel(month)}, ${items.length} event${items.length === 1 ? '' : 's'}">${day}</a>`
+    return `<td${mark}>${count
+      ? `<a href="${destination}" aria-label="${day} ${label}, ${count} event${count === 1 ? '' : 's'}">${day}</a>`
       : `<span>${day}</span>`}</td>`;
   }
   return `<aside class="card diary" id="calendar" aria-label="Events calendar">
     <h2>Events calendar</h2>
     <nav aria-label="Calendar month">
       <a href="?month=${shiftMonthKey(month,-1)}#calendar" aria-label="Previous month">←</a>
-      <strong>${monthKeyLabel(month)}</strong>
+      <strong>${label}</strong>
       <a href="?month=${next}#calendar" aria-label="Next month">→</a>
     </nav>
-    <table><caption class="sr-only">${monthKeyLabel(month)} events</caption>
+    <table><caption class="sr-only">${label} events</caption>
       <thead><tr>${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => `<th scope="col">${d}</th>`).join('')}</tr></thead>
       <tbody>${monthGrid(parsed.year, parsed.month).map(week => `<tr>${week.map(d => cell(d?.day)).join('')}</tr>`).join('')}</tbody>
     </table>
     ${month !== current ? '<a href="/#calendar">Back to this month</a>' : ''}
+    ${counts.reduce((n, row) => n + row.count, 0) > events.length ? '<p>Showing six events. Choose a date or open the full calendar for more.</p>' : ''}
     ${[...days].map(([day, items]) => `<div id="day-${day}">${items.map(e =>
       `<p><a href="/events/${e.id}">${escapeHtml(e.title)}</a><br>${formatEventWhen(e.starts_at)}${e.location ? ' · ' + escapeHtml(e.location) : ''}${hostedBy(e)}</p>`).join('')}</div>`).join('') || '<p>No events this month.</p>'}
     ${later.length ? `<h3>Coming up</h3>${later.map(e => `<p><a href="/events/${e.id}">${escapeHtml(e.title)}</a><br>${formatEventWhen(e.starts_at)}</p>`).join('')}` : ''}
@@ -71,58 +78,90 @@ function calendarDescription(event) {
   return [event.description, event.organiser && 'Hosted by ' + event.organiser].filter(Boolean).join('\n');
 }
 
+const periods = {today: 'Today', tomorrow: 'Tomorrow', weekend: 'This weekend', upcoming: 'Upcoming (30 days)'};
+
+function calendarQuery(month, organiser, range, day, page) {
+  const query = new URLSearchParams({ month });
+  if (Number.isSafeInteger(organiser) && organiser > 0) query.set('listing_id', organiser);
+  if (Object.hasOwn(periods, range)) query.set('range', range);
+  if (day) query.set('day', day);
+  if (page > 1) query.set('agendaPage', page);
+  return '?' + escapeHtml(query.toString());
+}
+
+function eventTimes(event) {
+  const start = formatEventWhen(event.starts_at);
+  if (!event.ends_at) return start;
+  const sameDay = utcToUkNaive(event.starts_at).slice(0, 10) === utcToUkNaive(event.ends_at).slice(0, 10);
+  return start + ' - ' + (sameDay ? formatUkTime(event.ends_at) : formatEventWhen(event.ends_at));
+}
+
+function dateNumber(url, name, max) {
+  const value = Number(url.searchParams.get(name));
+  return Number.isInteger(value) && value > 0 && value <= max ? value : 0;
+}
+
 export async function handleEventsRoute(request, env, village, url) {
-  const monthKey = url.searchParams.get('month') || currentUkMonthKey();
+  const current = currentUkMonthKey();
+  const monthKey = url.searchParams.get('month') || current;
   const parsed = parseMonthKey(monthKey);
-  if (!parsed) return redirect('/events'); // bad param → default month
+  if (!parsed || monthKey < '1900-01' || monthKey > '9998-12') return redirect('/events'); // bad param → default month
 
   const email = await getSessionEmail(request, env);
   const canManageEvents = Boolean(await publisherAccess(env, village.id, email));
 
-  const choices = await eventOrganisers(env, village.id);
   const selected = Number(url.searchParams.get('listing_id')) || null;
-  if (selected && !choices.some(l => l.id === selected)) return redirect('/events');
+  if (selected && (!Number.isSafeInteger(selected) || selected < 1)) return redirect('/events');
   const filter = selected ? '&amp;listing_id=' + selected : '';
   const range = url.searchParams.get('range');
   const window = discoveryWindow(range);
-  const periods = {today: 'Today', tomorrow: 'Tomorrow', weekend: 'This weekend', upcoming: 'Upcoming (30 days)'};
+  const boundaries = window ? null : londonMidnights(monthKey);
+  const day = window ? 0 : dateNumber(url, 'day', boundaries.length - 1);
+  const [from, until] = window || (day ? boundaries.slice(day-1, day+1) : [boundaries[0], boundaries.at(-1)]);
+  const page = dateNumber(url, 'agendaPage', 99999) || 1;
+  const size = 10;
+  const { choices, items: events, more, counts } = await calendarPage(env, village.id, selected,
+    from, until, boundaries, (page-1)*size, size);
+  if (selected && !choices.some(l => l.id === selected)) return redirect('/events');
+  const link = n => calendarQuery(monthKey, selected, range, day, n);
+  const context = link(page);
+  const pager = page > 1 || more ? `<nav class="manage-nav" aria-label="Event pages">
+    ${page > 1 ? `<a href="/events${link(page-1)}#agenda">Previous events</a>` : ''}
+    <span>Page ${page}</span>
+    ${more ? `<a href="/events${link(page+1)}#agenda">Next events</a>` : ''}
+  </nav>` : '';
+  const agenda = items => {
+    if (!items.length) return `<p>No events ${window ? 'in this period' : 'this month'}${selected ? ' for this organiser' : ''}.</p>
+      ${selected ? `<p><a href="/events${calendarQuery(monthKey, null, range, day)}">Show all organisers</a></p>` : ''}
+      ${range !== 'upcoming' ? `<p><a href="/events${calendarQuery(monthKey, selected, 'upcoming')}">See the next 30 days</a></p>` : ''}`;
+    return items.map(e => `<article class="card event-summary">
+      <strong>${eventTimes(e)}</strong>
+      <h3><a href="/events/${e.id}${context}">${escapeHtml(e.title)}</a></h3>
+      ${e.location ? `<p>${escapeHtml(e.location)}</p>` : ''}
+      ${e.organiser ? `<p>Hosted by ${escapeHtml(e.organiser)}</p>` : ''}
+    </article>`).join('');
+  };
   const filters = `<nav class="manage-nav" aria-label="Find events">
-    <a href="/events?month=${escapeHtml(monthKey)}${filter}">Month</a>
-    ${Object.entries(periods).map(([key, name]) => `<a href="/events?range=${key}${filter}"${key === range ? ' aria-current="page"' : ''}>${name}</a>`).join('')}
+    <a href="/events?month=${escapeHtml(monthKey)}${filter}"${window ? '' : ' aria-current="page"'}>Month</a>
+    ${Object.entries(periods).map(([key, name]) => `<a href="/events${calendarQuery(monthKey, selected, key)}"${key === range ? ' aria-current="page"' : ''}>${name}</a>`).join('')}
     </nav>`;
   const choose = choices.length ? `<form method="get" action="/events">
     <input type="hidden" name="month" value="${escapeHtml(monthKey)}">
     ${window ? `<input type="hidden" name="range" value="${range}">` : ''}
+    ${day ? `<input type="hidden" name="day" value="${day}">` : ''}
     ${organiserSelect(choices, selected, 'All organisers')}
     <button>Filter calendar</button></form>` : '';
   if (window) {
-    const items = await calendarEvents(env, village.id, selected, ...window);
-    return htmlPage(periods[range], `<h1>${escapeHtml(village.name)} events</h1>${filters}${choose}
-      <h2>${periods[range]}</h2>
-      ${items.map(e => `<article class="card"><h3><a href="/events/${e.id}">${escapeHtml(e.title)}</a></h3>
-        <p>${formatEventWhen(e.starts_at)}${hostedBy(e)}</p>${escapeHtml(e.location)}</article>`).join('') || '<p>No events in this period.</p>'}
+    return htmlPage(periods[range], `<a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>${filters}${choose}
+      <h2 id="calendar-results">${periods[range]}</h2>
+      <div id="agenda">${agenda(events)}${pager}</div>
       <a href="/">Village home</a>`);
   }
-  const midnight = month => ukLocalToUtc(month + '-01T00:00');
-  const events = await calendarEvents(env, village.id, selected, midnight(monthKey), midnight(shiftMonthKey(monthKey, 1)));
-
-  // Group by day for the calendar grid.
-  const byDay = new Map();
-  for (const e of events) {
-    const ms = parseUtc(e.starts_at);
-    if (Number.isNaN(ms)) continue;
-    const p = ukParts(ms);
-    if (!p || p.year !== parsed.year || p.month !== parsed.month) continue;
-    const key = `${parsed.year}-${String(parsed.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
-    if (!byDay.has(key)) byDay.set(key, []);
-    byDay.get(key).push(e);
-  }
-
+  const totals = new Map(counts.map(row => [row.day, row.count]));
   const weeks = monthGrid(parsed.year, parsed.month);
   const prevMonth = shiftMonthKey(monthKey, -1);
   const nextMonth = shiftMonthKey(monthKey, +1);
-  const monthLabel = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-    .format(new Date(Date.UTC(parsed.year, parsed.month - 1, 1)));
+  const monthLabel = monthKeyLabel(monthKey);
 
   const calendarHtml = `
     <table style="width:100%;border-collapse:collapse;margin-top:1rem">
@@ -132,33 +171,30 @@ export async function handleEventsRoute(request, env, village, url) {
         ${weeks.map(week => `
         <tr>${week.map(cell => {
           if (!cell) return '<td style="padding:.4rem;border:1px solid #e3ddcf;background:#faf6ee"></td>';
-          const key = `${parsed.year}-${String(parsed.month).padStart(2, '0')}-${String(cell.day).padStart(2, '0')}`;
-          const dayEvents = byDay.get(key) || [];
+          const total = totals.get(cell.day);
           return `<td style="padding:.4rem;border:1px solid #e3ddcf;vertical-align:top;min-width:80px">
             <div style="font-weight:600;font-size:.9rem;color:#2d4a22">${cell.day}</div>
-            ${dayEvents.map(e => `<div style="margin-top:.25rem"><a href="/events/${e.id}" style="display:block;background:#eef6e8;border-radius:4px;padding:.15rem .3rem;font-size:.8rem;text-decoration:none;color:#2d4a22">${escapeHtml(e.title)}${hostedBy(e)}</a></div>`).join('')}
+            ${total ? `<a class="calendar-event" href="/events${calendarQuery(monthKey, selected, null, cell.day)}#agenda">${total} event${total === 1 ? '' : 's'}</a>` : ''}
           </td>`;
         }).join('')}</tr>`).join('\n        ')}
       </tbody>
     </table>`;
 
   const body = `
-    <h1>${escapeHtml(village.name)} events</h1>
-    <p class="muted">All times shown in UK local time. <a href="/events.ics">Subscribe to the calendar (.ics)</a> — works with Outlook, Apple Calendar and Google Calendar.</p>
+    <a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>
+    <p class="muted">All times shown in UK local time. <a href="/events.ics">Subscribe to the calendar (.ics)</a> - works with Outlook, Apple Calendar and Google Calendar.</p>
     ${filters}${choose}
-    <nav class="month-nav" aria-label="Choose month">
+    <nav id="calendar-results" class="month-nav" aria-label="Choose month">
       <a href="/events?month=${prevMonth}${filter}" class="btn" aria-label="Previous month, ${escapeHtml(monthKeyLabel(prevMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem"><span aria-hidden="true">←</span> ${escapeHtml(monthKeyLabel(prevMonth))}</a>
       <strong style="font-size:1.1rem">${escapeHtml(monthLabel)}</strong>
       <a href="/events?month=${nextMonth}${filter}" class="btn" aria-label="Next month, ${escapeHtml(monthKeyLabel(nextMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem">${escapeHtml(monthKeyLabel(nextMonth))} <span aria-hidden="true">→</span></a>
     </nav>
-    <div class="agenda">
-      ${events.length ? events.map(e => `<article class="card">
-        <strong>${formatEventWhen(e.starts_at)}</strong>
-        <h2><a href="/events/${e.id}">${escapeHtml(e.title)}</a></h2>
-        ${e.location ? escapeHtml(e.location) : ''}${e.organiser ? '<p>Hosted by ' + escapeHtml(e.organiser) + '</p>' : ''}
-      </article>`).join('') : '<p>No events match this month and organiser.</p>'}
-    </div>
+    ${monthKey !== current ? `<p><a href="/events?month=${current}${filter}">Back to this month</a></p>` : ''}
     <div class="table-scroll calendar-grid" role="region" aria-label="Monthly calendar" tabindex="0">${calendarHtml}</div>
+    <section id="agenda" tabindex="-1"><h2>${day ? day + ' ' : ''}${escapeHtml(monthLabel)}</h2>
+      ${day ? `<p><a href="/events${calendarQuery(monthKey, selected)}#agenda">Show the whole month</a></p>` : ''}
+      <div class="agenda">${agenda(events)}</div>${pager}
+    </section>
     <p style="margin-top:1.5rem"><a href="/">← Village home</a>${canManageEvents ? ` · <a href="/events/manage">Manage events</a>` : ''} · <a href="/privacy">Privacy</a></p>`;
 
   return htmlPage(`${village.name} events`, body);
@@ -173,21 +209,26 @@ export async function handleEventDetailRoute(request, env, village, url, path) {
 
   const email = await getSessionEmail(request, env);
   const canManageEvents = canPublishAs(await publisherAccess(env, village.id, email), event.listing_id);
+  const month = url.searchParams.get('month');
+  const back = calendarQuery(parseMonthKey(month) ? month : utcToUkNaive(event.starts_at).slice(0, 7),
+    Number(url.searchParams.get('listing_id')), url.searchParams.get('range'),
+    dateNumber(url, 'day', 31), dateNumber(url, 'agendaPage', 99999));
 
   const body = `
+    <a class="back-link" href="/events${back}#calendar-results">← Back to calendar</a>
     <h1>${escapeHtml(event.title)}</h1>
     ${await saveControl(env, email, 'event', +id)}
-    <p class="muted">${formatEventWhen(event.starts_at)}${event.ends_at ? ` – ${formatUkTime(event.ends_at)}` : ''}${event.location ? ` · ${escapeHtml(event.location)}` : ''}${hostedBy(event)}</p>
+    <p class="muted">${eventTimes(event)}${event.location ? ` · ${escapeHtml(event.location)}` : ''}${hostedBy(event)}</p>
     ${event.description ? `<div class="card" style="white-space:pre-wrap">${escapeHtml(event.description)}</div>` : ''}
     <p>${shareLink('/events/' + event.id, 'Event')}</p>
-    <p><a href="/events/${event.id}/ics.ics" download>Download .ics</a></p>
+    <p><a href="/events/${event.id}/ics.ics" download>Add to my calendar (.ics)</a></p>
     ${canManageEvents ? `<p><a href="/events/manage/${event.id}">Edit this event</a></p>` : ''}
-    <p><a href="/events">← Back to calendar</a></p>`;
+    <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
 
   return htmlPage(event.title, body);
 }
 
-/** GET /events/<id>/ics.ics — downloadable calendar file for one event (RFC 5545). */
+/** GET /events/<id>/ics.ics - downloadable calendar file for one event (RFC 5545). */
 export async function handleEventIcs(env, village, id) {
   const event = await publicEvent(env, village.id, +id);
   if (!event) return missingPage('Event');
@@ -215,11 +256,11 @@ export async function handleEventIcs(env, village, id) {
   });
 }
 
-/** GET /events.ics — aggregate calendar subscription for all upcoming events in this village. */
+/** GET /events.ics - aggregate calendar subscription for all upcoming events in this village. */
 export async function handleEventsIcsSubscription(env, village) {
   const events = await upcoming(env, village.id, 200);
   const ics = buildCalendarIcs({
-    calendarName: `${village.name} — Village Hub events`,
+    calendarName: `${village.name} - Village Hub events`,
     events: events.map((e) => ({
       uid: `event-${e.id}@villagehub.uk`, // same UID scheme as the per-event download → calendar apps de-duplicate correctly
       startsAtUtc: e.starts_at,
@@ -235,7 +276,7 @@ export async function handleEventsIcsSubscription(env, village) {
 }
 
 /**
- * /events/manage — Village Owners manage the calendar, listing owners only their events.
+ * /events/manage - Village Owners manage the calendar, listing owners only their events.
  */
 export async function handleEventsManage(request, env, village, url) {
   const email = await getSessionEmail(request, env);
@@ -244,6 +285,7 @@ export async function handleEventsManage(request, env, village, url) {
     return htmlPage('Sign in required', `
       <h1>Managing ${escapeHtml(village.name)} events</h1>
       <div class="banner err">Only Village Owners and listing owners can manage events. Sign in with an account that has one of those roles for this village.</div>
+      <p><a href="/manage?task=events">Sign in to manage events</a></p>
       <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`);
   }
 
@@ -287,7 +329,7 @@ export async function handleEventsManage(request, env, village, url) {
       `<article class="card"><h2>${escapeHtml(title)}</h2><p>${escapeHtml(location)}</p>
       <p style="white-space:pre-wrap">${escapeHtml(description)}</p>
       <p>${escapeHtml(access.choices.find(l => l.id === Number(formData.get('listing_id')))?.title || village.name)}</p>
-      <ol>${dates.map(d => `<li>${formatEventWhen(d.start)}${d.end ? ' – ' + formatEventWhen(d.end) : ''}</li>`).join('')}</ol>
+      <ol>${dates.map(d => `<li>${formatEventWhen(d.start)}${d.end ? ' - ' + formatEventWhen(d.end) : ''}</li>`).join('')}</ol>
       <strong>Preview only. Nothing has been saved.</strong></article>`;
     return htmlPage('Event details', `<h1>${code ? 'Check your event' : 'Event preview'}</h1>${content}
       <section class="card">${eventFormInner(access, selected, null, formData)}</section>`);
@@ -321,12 +363,12 @@ export async function handleEventsManage(request, env, village, url) {
   return redirect('/events/manage?msg=' + (id ? 'updated' : 'created'));
 }
 
-/** GET /events/manage — list every event with edit/delete actions + a "new event" form. */
+/** GET /events/manage - list every event with edit/delete actions + a "new event" form. */
 async function renderEventsManageList(env, village, access, selected, msg, err) {
   const events = await managedEvents(env, village.id, access);
 
   const banner = msg === 'created'
-    ? `<div class="banner ok">Event created — it now appears on the calendar.</div>`
+    ? `<div class="banner ok">Event created - it now appears on the calendar.</div>`
     : msg === 'updated'
       ? `<div class="banner ok">Event updated.</div>`
       : msg === 'deleted'
@@ -356,10 +398,10 @@ async function renderEventsManageList(env, village, access, selected, msg, err) 
           </form>
         </td>
       </tr>`).join('')}</tbody>
-    </table>` : '<p class="muted">No events yet — create the first one below.</p>';
+    </table>` : '<p class="muted">No events yet - create the first one below.</p>';
 
   const body = `
-    <h1>${escapeHtml(village.name)} events</h1>
+    <a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>
     ${banner}${errBanner}
     <section class="card">
       <h2 style="margin-top:0">Calendar entries (${events.length})</h2>
@@ -371,10 +413,10 @@ async function renderEventsManageList(env, village, access, selected, msg, err) 
     </section>
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
 
-  return htmlPage(`${village.name} events — manage`, body);
+  return htmlPage(`${village.name} events - manage`, body);
 }
 
-/** GET /events/manage/<id> — edit form pre-filled from the stored event (UK wall time). */
+/** GET /events/manage/<id> - edit form pre-filled from the stored event (UK wall time). */
 function renderEventForm(village, access, event, err) {
   if (!event) {
     const body = `
@@ -392,7 +434,7 @@ function renderEventForm(village, access, event, err) {
     </section>
     <p><a href="/events/manage">← Back to all events</a></p>`;
 
-  return htmlPage(`Edit event — ${village.name}`, body);
+  return htmlPage(`Edit event - ${village.name}`, body);
 }
 
 /** Shared form fields for create + edit. datetime-local values are naive UK wall time. */
@@ -417,7 +459,7 @@ function eventFormInner(access, event, selected, draft) {
       ${organiserSelect(access.choices, Number(read('listing_id', event?.listing_id ?? selected)), access.owner ? 'No organiser listed' : '')}
       <label for="starts_at">Starts (UK time) *</label>
       <input id="starts_at" name="starts_at" type="datetime-local" required value="${escapeHtml(startsValue)}">
-      <label for="ends_at">Ends (UK time — leave blank if open-ended)</label>
+      <label for="ends_at">Ends (UK time - leave blank if open-ended)</label>
       <input id="ends_at" name="ends_at" type="datetime-local" value="${escapeHtml(endsValue)}">
       ${event ? seriesScope(event, read('scope')) + (event.series_id ? '<p>Series changes replace details and duration across the selected dates. Moving the start shifts them together in UK time. Change organisers one date at a time.</p>' : '<p>Changes apply to this date only.</p>') : `
       <label>Repeat
@@ -448,11 +490,11 @@ function eventErrorText(code) {
   switch (code) {
     case 'title-required': return 'Please give the event a title.';
     case 'starts-invalid': return 'Enter a valid UK start date and time. Check the clock change in March.';
-    case 'ends-invalid': return 'The end date/time is invalid — check the format.';
+    case 'ends-invalid': return 'The end date/time is invalid - check the format.';
     case 'ends-before-starts': return 'The end time must be after the start time.';
     case 'organiser': return 'Choose a published listing in this village.';
     case 'series-organiser': return 'Keep the current organiser when editing multiple dates.';
-    case 'repeat': return 'Choose a total or end date giving 2–52 dates. Check that every time exists across the UK clock change.';
+    case 'repeat': return 'Choose a total or end date giving 2-52 dates. Check that every time exists across the UK clock change.';
     case 'missing-id': return 'That action was missing a valid event id.';
     default: return `Something went wrong (${escapeHtml(code)}).`;
   }

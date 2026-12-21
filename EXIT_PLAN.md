@@ -24,7 +24,7 @@
 |---|---|---|---|
 | Compute | Workers | Node on VPS / Fly.io / Railway (or any Workers-compatible host) | Adapter-level; app code unchanged |
 | Database | D1 | SQLite file via `db.js` adapter — restore from `npm run db:export` dump | One adapter + one dump restore |
-| Images | Separate private R2 Standard buckets | S3-compatible via `storage.js` | Copy objects with keys intact alongside the SQL export. Reconcile the budget before reopening writes. The WASM decoder is injected by the shared Worker entry. |
+| Images | Separate private R2 Standard buckets | S3-compatible via `storage.js` | Copy objects with keys intact alongside the SQL export. Reconcile the budget before reopening writes. Replace the Cloudflare Images binding in entry.js with a full WebP decoder checking width and height and returning a boolean, as in smoke-covers.mjs. Retain the frame and size checks. |
 | Email | Resend / SMTP | Same — already provider-agnostic | None |
 | Subdomains | CF wildcard custom domain | Wildcard DNS + catch-all vhost (Caddy/nginx) → same hostname routing | DNS change + one config file |
 | Analytics | CF Web Analytics | Optional; graceful degradation or self-hosted | None required |
@@ -41,6 +41,10 @@
 - Email deliverability reputation tied to one provider — keep the adapter swappable and monitor bounces.
 - Subdomain routing assumptions — `slugFromHostname()` (lib/village.js) must stay a pure hostname→slug function with no CF-specific request properties (Phase 4).
 - Asset-first routing — Wrangler serves `public/` assets *before* the Worker runs; `run_worker_first: ["/"]` in wrangler.jsonc keeps `/` reaching the hostname dispatcher. Any new asset-backed path that needs Worker logic must be added there or it will silently bypass the app.
+
+### Rough visitor location
+
+`approximateLocation()` in `lib/location.js` is the only code that reads Cloudflare's `request.cf`. It lists nearer villages first and is optional. On another host it returns null and the directory stays alphabetical. To keep the ordering elsewhere, return a latitude and longitude from that one function. Search by name or postcode district and the home village are plain SQL and move unchanged.
 
 ### Worker diagnostics
 

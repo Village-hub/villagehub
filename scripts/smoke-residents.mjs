@@ -22,9 +22,10 @@ const env = { SESSION_SECRET: 'residents-test', DISPLAY_MAGIC_LINKS: '1', DB: {
     return { bind: (...args) => ({
       first: () => statement.get(...args), all: () => ({ results: statement.all(...args) }),
       run: () => ({ meta: statement.run(...args) }),
+      read: statement.columns().length > 0,
     }) };
   },
-  batch: statements => statements.map(stmt => stmt.run()),
+  batch: statements => statements.map(stmt => stmt.read ? stmt.all() : stmt.run()),
 } };
 const origin = 'https://village-hub.askewholdings.workers.dev';
 const cookie = async (name, id) => 'vh_session=' + (await createSession(env, name + '@example.org', id)).value;
@@ -47,7 +48,8 @@ assert.match(await get('/', a), /Every village deserves/);
 assert.match(await get('/hill', ''), /Sign in to join/);
 await change('join/hill', '');
 assert.match(await get('/hill'), /0 residents joined/);
-await change('join/hill');
+const joinToReview = await request('/hill/api/manage/residents/join/hill', a, new URLSearchParams({ review: '1' }));
+assert.equal(joinToReview.headers.get('location'), '/hill/listings/1#reviews');
 assert.match(await get('/'), /<img class="hero-art" src="\/img\/hero-village\.webp"/);
 await change('join/hill');
 assert.match(await get('/hill', ''), /1 resident joined/);
@@ -74,9 +76,22 @@ await change('save/listing/1');
 await change('save/listing/2');
 await change('save/event/1');
 assert.equal(db.prepare('SELECT count(*) n FROM favourite_listings').get().n, 1);
+assert.match(home, /href="\/manage\?saved=1">Saved items/);
+const saved = await request('/manage?saved=1', a);
+assert.equal(saved.headers.get('cache-control'), 'no-store');
+const savedHtml = await saved.text();
+assert.match(savedHtml, /Cafe · Hill/);
+assert.match(savedHtml, /Saved events \(1\)/);
+assert.match(savedHtml, /Picnic · Vale/);
+assert.doesNotMatch(savedHtml, /Delete my account/);
+assert.match(await get('/hill/listings/1'), /View saved items/);
+assert.match(await get('/manage?saved=1', ''), /<h1>Sign in/);
+assert.doesNotMatch(await get('/manage?saved=1', b), /Cafe · Hill|Picnic · Vale/);
 assert.match(await get('/manage'), /Cafe · Hill/);
 assert.match(await get('/manage'), /Picnic · Vale/);
-await change('remove/listing/1');
+const remove = await request('/api/manage/residents/remove/listing/1', a, new URLSearchParams({ from: 'saved' }));
+assert.equal(remove.headers.get('Location'), '/manage?saved=1');
+assert.match(await get('/manage?saved=1'), /Favourite businesses and groups \(0\)/);
 assert.doesNotMatch(await get('/manage'), /Cafe · Hill/);
 await change('save/listing/1');
 await change('remove/event/1');
@@ -94,6 +109,7 @@ await change('join/vale');
 db.exec("UPDATE villages SET status='suspended' WHERE slug='vale'; UPDATE listings SET archived_at=datetime('now') WHERE id=1");
 assert.doesNotMatch(await get('/'), /Cafe news|Vale update|Picnic/);
 assert.doesNotMatch(await get('/manage'), /Cafe · Hill|Picnic · Vale/);
+assert.doesNotMatch(await get('/manage?saved=1'), /Cafe · Hill|Picnic · Vale/);
 await change('leave/vale');
 await change('join/vale');
 assert.equal(db.prepare('SELECT count(*) n FROM village_residents').get().n, 1);

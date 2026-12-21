@@ -1,5 +1,5 @@
 /**
- * RSS 2.0 feed builder — pure string function, no CF-specific APIs (EXIT_PLAN.md rule 2).
+ * RSS 2.0 feed builder - pure string function, no CF-specific APIs (EXIT_PLAN.md rule 2).
  * Phase 6: per-village `/feed` subscription endpoint. RSS chosen over Atom for widest
  * reader support; the shape is deliberately minimal (title/link/guid/pubDate/description).
  */
@@ -21,7 +21,7 @@ export function toRfc822(epochMs) {
 /**
  * Build an RSS 2.0 document.
  * @param {object} feed
- * @param {string} feed.title        channel title, e.g. 'Tideswell — Village Hub feed'
+ * @param {string} feed.title        channel title, e.g. 'Tideswell - Village Hub feed'
  * @param {string} feed.link         absolute channel URL (village home)
  * @param {string} [feed.description] channel description
  * @param {Array<{title:string, link:string, guid:string, pubDate?:string, description?:string}>} feed.items

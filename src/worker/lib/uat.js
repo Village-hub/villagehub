@@ -18,15 +18,13 @@ export function previewRoute(request, url) {
   return { slug, prefix, url: inner, request: new Request(inner.href, request) };
 }
 
-export function previewLinks(html, prefix) {
-  return html.replace(/<(?:a|form|link)\s[^>]*>/gi, tag =>
-    tag.replace(/\s(href|action)="([^"]*)"/i, (attribute, key, href) => {
-      const live = href.match(/^https:\/\/(?:([a-z0-9-]+)\.)?villagehub\.uk(?=\/|$)(.*)$/i);
-      if (live) {
-        const base = live[1] ? villagePath(live[1]) : '';
-        return ` ${key}="${base}${live[2] || (base ? '' : '/')}"`;
-      }
-      if (!prefix || !/^\/(?!\/)/.test(href) || /^\/(img\/|styles\.css|village\.css|app\.js)/.test(href)) return attribute;
-      return ` ${key}="${prefix}${href}"`;
-    }));
+export function previewHref(href, prefix) {
+  if (href.startsWith('/')) {
+    if (!prefix || href.startsWith('//') || /^\/(img\/|styles\.css|village\.css|app\.js)/.test(href)) return href;
+    return prefix + href;
+  }
+  const live = href.match(/^https:\/\/(?:([a-z0-9-]+)\.)?villagehub\.uk(?=\/|$)(.*)$/i);
+  if (!live) return href;
+  const base = live[1] ? villagePath(live[1]) : '';
+  return base + (live[2] || (base ? '' : '/'));
 }

@@ -62,7 +62,8 @@ async function signIn(name, claim = '') {
   assert.ok(preview.includes('action="/api/auth/verify' + claim + '"'));
   const token = new URL(link, base).searchParams.get('token');
   const verified = await post('/api/auth/verify' + claim, '', { token });
-  assert.equal(verified.headers.get('location'), '/manage' + claim);
+  // Without a claim, an account with no display name lands on the name field in Manage.
+  assert.ok(['/manage' + claim, claim ? '' : '/manage?account=1#my-account'].includes(verified.headers.get('location')));
   return verified.headers.get('set-cookie').split(';')[0];
 }
 
@@ -71,10 +72,10 @@ const site = await signIn('site');
 const editor = await signIn('editor');
 const panel = '/manage?listings=smokeorg';
 const ownerDashboard = await get('/manage', admin);
-assert.ok(ownerDashboard.includes('<details id="village-admin">') && ownerDashboard.includes('<details id="my-account">'));
+assert.ok(ownerDashboard.includes('<details id="village-admin" open>') && ownerDashboard.includes('<details id="my-account" open>'));
 assert.ok(ownerDashboard.includes(panel + '&amp;edit=new') && !ownerDashboard.includes('id="site-admin"'));
 assert.ok(ownerDashboard.includes('Create a business or club/group page') && !ownerDashboard.includes('Add a group page'));
-assert.ok((await get('/manage', site)).includes('<details id="site-admin">'));
+assert.ok((await get('/manage', site)).includes('<details id="site-admin" open>'));
 assert.ok(!(await get('/manage', editor)).includes(panel + '&amp;edit=new'));
 const form = await get(panel + '&edit=new', admin);
 const category = form.match(/value="(\d+)">Societies/)[1];
@@ -90,7 +91,11 @@ for (const bad of [{ start_0: '', end_0: '', mode_2: '' }, { end_0: '08:30' }, {
   assert.ok((await retry.text()).includes('value="Hill &amp; Dale"'));
 }
 for (const bad of [{ kind: 'x' }, { category_id: '-1' }, { contact_email: 'invalid' }]) {
-  await action('create', admin, { ...details, ...bad }, false);
+  const retry = await post(prefix + 'create', admin, { ...details, ...bad });
+  assert.equal(retry.status, 200);
+  const html = await retry.text();
+  assert.match(html, /role="alert"[\s\S]*href="#(kind|category|contact)"/);
+  assert.ok(html.includes('value="Hill &amp; Dale"'));
 }
 const preview = await (await post(prefix + 'create', admin, { ...details, preview: 'yes' })).text();
 const summary = preview.split('Public preview')[1].split('</article>')[0];
@@ -135,12 +140,12 @@ await action(id + '/edit', admin, cafe);
 const saved = await get(panel + '&edit=' + id, admin);
 assert.ok(saved.includes('value="16:00"') && saved.includes('value="https://example.org/cafe"'));
 const cafePage = await home(publicPath);
-assert.ok(cafePage.includes('Monday · 08:00–16:00') && cafePage.includes('href="https://example.org/cafe"'));
+assert.ok(cafePage.includes('Monday · 08:00-16:00') && cafePage.includes('href="https://example.org/cafe"'));
 assert.ok(cafePage.includes('/manage?claim=' + id));
 await action(id + '/edit', admin, details);
 assert.ok(first.includes('href="' + publicPath + '"'));
 const groupPage = await home(publicPath);
-assert.ok(groupPage.includes('Monday · 09:00–12:30') && groupPage.includes('Map &amp; directions') && groupPage.includes('https://example.org/join'));
+assert.ok(groupPage.includes('Monday · 09:00-12:30') && groupPage.includes('Map &amp; directions') && groupPage.includes('https://example.org/join'));
 await home(publicPath, '', null, 404, 'tideswell');
 assert.ok(groupPage.includes('Hill &amp; Dale') && groupPage.includes('&lt;Club&gt;'));
 assert.ok(groupPage.includes('Meeting times') && !groupPage.toLowerCase().includes(email('match')));
@@ -193,8 +198,11 @@ assert.ok(businessPage.includes('New name') && businessPage.includes('Opening ho
 const filtered = await home(calendar);
 assert.ok(filtered.includes('Hosted by New name') && !filtered.includes('Other fair'));
 assert.ok(filtered.includes('2090-07&amp;listing_id=' + id));
-const eventId = filtered.match(/href="\/events\/(\d+)"/)[1];
-assert.ok((await home('/events/' + eventId)).includes('Hosted by New name'));
+const [, eventId, query] = filtered.match(/href="\/events\/(\d+)(\?[^"]+)"/);
+assert.equal(query, calendar.slice('/events'.length).replace('&', '&amp;'));
+const detail = await home('/events/' + eventId + query.replace('&amp;', '&'));
+assert.ok(detail.includes('Hosted by New name'));
+assert.ok(detail.includes('href="/events' + query + '#calendar-results"'));
 assert.ok((await home('/events.ics')).includes('Hosted by New name'));
 assert.ok((await home(eventPath + '/' + eventId, admin)).includes('value="' + id + '" selected'));
 await action(id + '/archive', editor, {}, false);

@@ -1,20 +1,19 @@
 /**
  * Magic-link auth routes (Phase 3; hardened per issue #13).
  *
- * POST /api/auth/request-link — create + deliver a single-use sign-in link (emailed via the mail.js
- *   provider, or rendered on the page when DISPLAY_MAGIC_LINKS is set — UAT display mode).
+ * POST /api/auth/request-link - create + deliver a single-use sign-in link (emailed via the mail.js
+ *   provider, or rendered on the page when DISPLAY_MAGIC_LINKS is set - UAT display mode).
  *   Accepts JSON or form-encoded bodies so the login page works without JS.
- * GET  /api/auth/verify?token=… — confirmation interstitial only; NEVER consumes the
+ * GET  /api/auth/verify?token=… - confirmation interstitial only; NEVER consumes the
  *   token (email scanners prefetch GET links and would burn it before the user clicks).
- * POST /api/auth/verify — consume token, set session cookie, return to the same host.
- * POST /api/auth/logout — clear session cookie (form posts from /manage).
+ * POST /api/auth/verify - consume token, set session cookie, return to the same host.
+ * POST /api/auth/logout - clear session cookie (form posts from /manage).
  */
-import { getFirst } from '../lib/db.js';
+import { reserveLink, pruneLinkHistory, accountProfile } from '../lib/db.js';
 import {
-  createMagicLinkToken,
+  newMagicLinkToken, sha256Hex,
   consumeMagicLinkToken,
   peekMagicLinkToken,
-  purgeExpiredMagicLinks,
   createSession,
   sessionCookie,
   clearedSessionCookie,
@@ -25,17 +24,38 @@ import {
 import { ensureSiteOwner } from '../lib/roles.js';
 import { cookieDomainFor } from '../lib/village.js';
 import { sendMail } from '../lib/mail.js';
-import { clientIp, hitRateLimit, linkPerHourIp, linkPerDayGlobal, pruneStaleWindows } from '../lib/rate-limit.js';
+import { clientIp, linkPerHourIp, linkPerDayGlobal } from '../lib/rate-limit.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { EMAIL_RE } from '../lib/validate.js';
 
-const COOLDOWN_SECONDS = 60; // app-level rate limiting — EXIT_PLAN.md rule 2 (portable, no CF rules)
+const COOLDOWN_SECONDS = 60; // app-level rate limiting - EXIT_PLAN.md rule 2 (portable, no CF rules)
 
-// Carry only a home flag or listing ID through the sign-in interstitial. Never follow arbitrary return URLs.
+// Carry only known tasks through email and confirmation, never a supplied URL.
 export function loginQuery(url, separator = '?') {
   const id = url.searchParams.get('claim');
-  return /^[1-9][0-9]{0,15}$/.test(id) ? separator + 'claim=' + id :
-    url.searchParams.get('home') === '1' ? separator + 'home=1' : '';
+  if (/^[1-9][0-9]{0,15}$/.test(id)) return separator + 'claim=' + id;
+  const task = url.searchParams.get('task');
+  if (/^(?:join|post|events|(?:listing|review|event)-[1-9]\d{0,14})$/.test(task)) return separator + 'task=' + task;
+  for (const key of ['home', 'account', 'saved', 'residents', 'contributions']) {
+    if (url.searchParams.get(key) === '1') return separator + key + '=1';
+  }
+  return '';
+}
+
+export function loginDestination(url) {
+  const query = loginQuery(url);
+  if (query === '?home=1') return '/';
+  if (!query.startsWith('?task=')) return '/manage' + query;
+  const [task, id] = query.slice(6).split('-');
+  switch (task) {
+    case 'join': return '/#residency';
+    case 'post': return '/post';
+    case 'events': return '/events/manage';
+    case 'review': return '/listings/' + id + '#reviews';
+    case 'listing': return '/listings/' + id + '#bookmark';
+    case 'event': return '/events/' + id + '#bookmark';
+    default: return '/manage';
+  }
 }
 
 export async function handleRequestLink(request, env) {
@@ -46,80 +66,65 @@ export async function handleRequestLink(request, env) {
     try {
       email = (await request.json())?.email ?? '';
     } catch {
-      /* malformed JSON body — treated as empty below */
+      /* malformed JSON body - treated as empty below */
     }
   } else {
     try {
       email = String((await request.formData()).get('email') ?? '');
     } catch {
-      /* non-form POST — treated as empty below */
+      /* non-form POST - treated as empty below */
     }
   }
   email = String(email).trim().toLowerCase();
 
   if (!EMAIL_RE.test(email)) return errorResponse(request, 400, 'Please enter a valid email address.');
 
-  // PR-2 abuse hardening (PREPROD_PLAN Decision 4): D1 fixed-window counters — per-IP hourly cap
-  // when the client IP is known (behind Cloudflare it always is; locally wrangler dev sends no IP
-  // headers, so this stays inert and the smoke suites keep working), plus a site-wide daily cap that
-  // protects the Brevo quota once live. Checked before token creation so floods never reach D1 writes.
-  const ip = clientIp(request);
-  if (ip) {
-    const rl = await hitRateLimit(env, `link-ip:${ip}`, linkPerHourIp(env));
-    if (!rl.allowed) return errorResponse(request, 429, 'Too many sign-in link requests from this address — please try again later.');
-  }
-  const globalRl = await hitRateLimit(env, 'link-global', linkPerDayGlobal(env), 'day');
-  if (!globalRl.allowed) return errorResponse(request, 429, 'Sign-in links are temporarily paused site-wide — please try again tomorrow.');
-
-  // One link per minute per email (D1 counter query — portable rate limiting).
-  const recent = await getFirst(
-    env,
-    `SELECT COUNT(*) AS n FROM magic_links WHERE email = ? AND created_at > datetime('now', '-60 seconds')`,
-    [email],
-  );
-  if ((recent?.n ?? 0) > 0) return errorResponse(request, 429, 'Please wait a minute before requesting another link.');
-
-  const token = await createMagicLinkToken(env, email);
-
-  // PR-3a opportunistic D1 hygiene (PREPROD_PLAN): piggyback dead-row cleanup on the
-  // request-link path — magic_links purge + stale rate-limit window pruning. Both are
-  // bounded no-ops at village scale and best-effort inside their modules; this path is
-  // already capped (~200 link requests/day site-wide), so no throttle machinery needed.
-  await purgeExpiredMagicLinks(env);
-  await pruneStaleWindows(env);
+  const token = newMagicLinkToken();
+  const result = await reserveLink(env, email, await sha256Hex(token),
+    '+' + MAGIC_LINK_TTL_MINUTES + ' minutes', clientIp(request), linkPerHourIp(env), linkPerDayGlobal(env));
+  if (result === 'ip') return errorResponse(request, 429, 'Too many sign-in link requests from this address - please try again later.');
+  if (result === 'global') return errorResponse(request, 429, 'Sign-in links are temporarily paused site-wide - please try again tomorrow.');
+  if (result !== 'ok') return errorResponse(request, 429, 'Please wait a minute before requesting another link.');
+  try { await pruneLinkHistory(env); } catch { /* Best-effort, retry on the next successful request. */ }
   const origin = new URL(request.url).origin + (env.previewPrefix || '');
   const link = `${origin}/api/auth/verify?token=${encodeURIComponent(token)}${loginQuery(new URL(request.url), '&')}`;
   const message = {
     to: email,
     subject: 'Your Village Hub sign-in link',
-    text: `Welcome to Village Hub!\n\nSign in — no password needed:\n${link}\n\nThis link works once and expires after ${MAGIC_LINK_TTL_MINUTES} minutes.\n\n— The Village Hub team`,
+    text: `Welcome to Village Hub!\n\nSign in - no password needed:\n${link}\n\nThis link works once and expires after ${MAGIC_LINK_TTL_MINUTES} minutes.\n\n- The Village Hub team`,
   };
 
   // UAT display mode (DISPLAY_MAGIC_LINKS): Brevo can't verify a free @proton.me sender without DNS
   // control of the domain, so during workers.dev UAT the link is rendered on the page instead of being
   // emailed. Keep the link out of remote logs. Never set
-  // this flag in production — it lets anyone sign in as any address (docs/DEPLOYMENT.md).
+  // this flag in production - it lets anyone sign in as any address (docs/DEPLOYMENT.md).
   if (env.DISPLAY_MAGIC_LINKS) {
     if (contentType.includes('application/json')) return Response.json({ ok: true, magicLink: link });
     return renderDisplayLinkPage(link, email);
   }
 
-  // PR-2: a provider failure must not surface as an unhandled 500 — friendly error + structured log.
+  // PR-2: a provider failure must not surface as an unhandled 500 - friendly error + structured log.
   // The token row created above is harmless (single-use, expires in MAGIC_LINK_TTL_MINUTES).
   try {
     await sendMail(env, message, new URL(request.url).hostname);
   } catch (err) {
     console.error('mail_delivery_failed');
-    return errorResponse(request, 502, "We couldn't send your sign-in email right now — please try again in a moment.");
+    return errorResponse(request, 502, "We couldn't send your sign-in email right now - please try again in a moment.");
   }
   if (contentType.includes('application/json')) return Response.json({ ok: true });
-  return new Response(null, { status: 302, headers: { Location: '/manage?sent=1' + loginQuery(new URL(request.url), '&') } });
+  const url = new URL(request.url);
+  const hint = email[0] + '…' + email.slice(email.lastIndexOf('@'));
+  return new Response(null, { status: 302, headers: {
+    Location: '/manage?sent=1' + loginQuery(url, '&'),
+    'Set-Cookie': `vh_inbox=${encodeURIComponent(hint)}; Path=/manage; Max-Age=120; HttpOnly; SameSite=Lax${url.protocol === 'https:' ? '; Secure' : ''}`,
+    'Cache-Control': 'no-store',
+  } });
 }
 
 export async function handleVerify(request, env) {
   const url = new URL(request.url);
 
-  // Issue #13 hardening: GET never consumes the token — it renders a confirmation
+  // Issue #13 hardening: GET never consumes the token - it renders a confirmation
   // interstitial whose form POSTs back here. Link-scanners that prefetch GET links
   // can no longer burn single-use magic links before the user clicks.
   if (request.method === 'GET') {
@@ -136,7 +141,7 @@ export async function handleVerify(request, env) {
     const formData = await request.formData();
     token = String(formData.get('token') || '');
   } catch {
-    /* non-form POST — treated as empty below */
+    /* non-form POST - treated as empty below */
   }
   if (!token) token = url.searchParams.get('token') || '';
 
@@ -147,17 +152,21 @@ export async function handleVerify(request, env) {
   // Phase 4 identity wiring: every verified signer gets a users row (membership joins go through it).
   const userId = await upsertUser(env, email);
   // Phase 5 roles bootstrap: SITE_OWNER_EMAILS allowlist flips is_site_owner at sign-in
-  // (Decision Log 2026-12-08 — portable env var, survives DB resets, no chicken-and-egg seeding).
+  // (Decision Log 2026-12-08 - portable env var, survives DB resets, no chicken-and-egg seeding).
   await ensureSiteOwner(env, email);
   // Fleet review 2026-12-11 (High): the session embeds userId so verifySession can require a live
-  // users row — deleting an account now invalidates its cookies immediately.
+  // users row - deleting an account now invalidates its cookies immediately.
   const { value, maxAgeSeconds } = await createSession(env, email, userId);
   const secure = url.protocol === 'https:'; // local dev over http:// gets a non-Secure cookie so it sticks
   // Domain-scoped cookie on the main domain + subdomains → one sign-in works everywhere (pure string logic).
   const domain = cookieDomainFor(url.hostname, env);
+  // Until the account has a display name, a sign-in with no claim or task lands on the name
+  // field in Manage. This covers every first sign-in. A claim or task keeps its own destination.
+  const named = (await accountProfile(env, email))?.display_name;
+  const destination = loginDestination(url);
   return new Response(null, {
     status: 302,
-    headers: { Location: loginQuery(url) === '?home=1' ? '/' : '/manage' + loginQuery(url), 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure, domain }) },
+    headers: { Location: !named && ['/', '/manage'].includes(destination) ? '/manage?account=1#my-account' : destination, 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure, domain }) },
   });
 }
 
@@ -172,7 +181,7 @@ export async function handleLogout(request, env) {
   });
 }
 
-/** Issue #13: GET confirmation page — one deliberate click consumes the token (form POST). */
+/** Issue #13: GET confirmation page - one deliberate click consumes the token (form POST). */
 function renderConfirmInterstitial(url, email) {
   const body = `
     <h1>Confirm sign-in</h1>
@@ -182,27 +191,27 @@ function renderConfirmInterstitial(url, email) {
         <input type="hidden" name="token" value="${escapeHtml(url.searchParams.get('token') || '')}">
         <button type="submit">Sign in as ${escapeHtml(email)}</button>
       </form>
-      <p class="muted">This is the one click that activates your magic link — email scanners and link prefetchers can't use it up for you.</p>
+      <p>Only continue if this is your email address. On a shared computer, sign out when you finish.</p>
     </div>
-    <p><a href="/manage">← Back to sign in</a></p>`;
+    <p><a href="/manage${loginQuery(url)}">Use a different email address</a></p>`;
   return new Response(layout({ title: 'Confirm sign-in', body }), {
     status: 200,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
   });
 }
 
-/** UAT display mode (DISPLAY_MAGIC_LINKS): the magic link IS the page — no email involved. */
+/** UAT display mode (DISPLAY_MAGIC_LINKS): the magic link IS the page - no email involved. */
 function renderDisplayLinkPage(link, email) {
   const body = `
     <h1>UAT sign-in link</h1>
-    <div class="banner err">Email sending is disabled in this environment (<code>DISPLAY_MAGIC_LINKS</code>). Anyone who can open this page can sign in as any address — UAT only; never enable it in production.</div>
+    <div class="banner err">Email sending is disabled in this environment (<code>DISPLAY_MAGIC_LINKS</code>). Anyone who can open this page can sign in as any address - UAT only; never enable it in production.</div>
     <div class="card">
       <p>Your single-use sign-in link for <strong>${escapeHtml(email)}</strong>:</p>
       <p><a href="${escapeHtml(link)}"><strong>Sign in as ${escapeHtml(email)}</strong></a></p>
       <p class="muted">Or copy this URL: <code>${escapeHtml(link)}</code></p>
       <p class="muted">It works once and expires after ${MAGIC_LINK_TTL_MINUTES} minutes.</p>
     </div>
-    <p><a href="/manage">← Back to sign in</a></p>`;
+    <p><a href="/manage${loginQuery(new URL(link))}">← Back to sign in</a></p>`;
   return new Response(layout({ title: 'UAT sign-in link', body }), {
     status: 200,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
@@ -217,7 +226,7 @@ function errorResponse(request, status, message) {
   return new Response(
     layout({
       title: 'Sign-in problem',
-      body: `<h1>Couldn't sign you in</h1><div class="banner err">${escapeHtml(message)}</div><p><a href="/manage">Back to sign in</a></p>`,
+      body: `<h1>Couldn't sign you in</h1><div class="banner err" role="alert">${escapeHtml(message)}</div><p><a href="/manage${loginQuery(new URL(request.url))}">Request a new sign-in link</a></p>`,
     }),
     // PR-2: session-dependent HTML must never be cached (PREPROD_PLAN).
     { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } },

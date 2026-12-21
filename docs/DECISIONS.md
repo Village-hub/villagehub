@@ -55,6 +55,28 @@
 
 Use aggregate metrics and live diagnostics first. Stored request metadata could include sign-in tokens. Keep persistence and traces off and require a separate production opt-in after UAT inspection.
 
+### 2026-12-18 · Find your village
+
+- Search matches a village name or the postcode district a village covers (`villages.postcode_districts`). Only the district is used and nothing is saved. This needs no postcode dataset or outside lookup service.
+- A first sign-in lands on the main page. A person icon there shows the session, with Sign out and, for an account that belongs to no village, Find My Village. That page joins the chosen village and makes it home through resident membership (`village_residents.is_home`), so there is one home village model. Choosing stays optional because most villages are not listed yet. It is immediate and grants no role.
+- When the host reports a rough location, the directory lists nearer villages first while browsing. It never claims to know where someone lives and stores nothing. The location comes from the visitor's internet provider and is often a nearby town, so it only orders the list. Other hosts keep the alphabetical order. See the [exit plan](../EXIT_PLAN.md#rough-visitor-location).
+
+### 2026-12-21 · County paths replace village subdomains in v0.16.0
+
+- Each village will have one address at `villagehub.uk/<county>/<village>`. Subdomains stop being offered. `tideswell.villagehub.uk` redirects permanently during the transition.
+- Subdomains cannot scale to many villages with the same name. They also split search ranking, risk a separate web-filter rating per village and need domain-wide cookies. UAT already serves villages from paths, so one routing mode replaces two.
+- Having both would keep the wildcard DNS and cookie handling for a short address only uniquely named villages could use. The work is listed in the [release checklist](ROADMAP.md#v0160---county-paths-for-villages) and starts after v0.15.0 sign-off.
+
+### 2026-12-21 · Display names and open panels
+
+- A sign-in with no claim or task lands on the display name field in Manage until the account has a name. The account menu on the main page shows that name and never the email address.
+- The main panels on Manage start open. A panel closed by hand stays closed for that browser tab.
+
+### 2026-12-18 · New villages without review
+
+- A signed-in person who asks for a village gets it created straight away and becomes its Village Owner. The request is still recorded (`reviewed_by = 'automatic'`) and the audit trail gets a `village_auto_created` event.
+- A Site Owner still reviews a request when a village with a similar name or subdomain exists (`lib/similar.js`, plain string comparison), when the requester is not signed in, or when the account already had a village created that day. A similar name is never refused because two real places can share one.
+- Reviewing every village does not scale and a new village is empty until its owner adds content. An unproven email address is never made an owner without review. Site Owners can still suspend any village from the registry.
 
 ## v0.11.0 beta decisions
 
@@ -73,3 +95,7 @@ Decomposed the 1,072-line `src/worker/routes/village.js` into four acyclic sibli
 ## 19 December 2026 · Production beta covers
 
 Beta testers use production. Include covers in v0.13 with separate private Standard buckets and budgets. Require the production village hostname to match the listing. Keep the standalone preview and test fixtures on UAT.
+
+## 0.15 · Cover validation and CPU
+
+Use the Images binding on upload only. Check bare VP8 dimensions and decode the entire frame into a disposable 16 × 9 PNG. A full-size validation PNG cost up to 10 ms on UAT. R2 receives the original 640 × 360 or smaller WebP. This removes WASM startup on unrelated routes. Keep the independent local decoder for tests and portability. The daily cap of 150 bounds this application's transformations to 4,650 per 31 UTC days per account. Check other account usage and the [free allowance](https://developers.cloudflare.com/images/pricing/) before promotion. Do not enable a paid plan. No production change until approval.

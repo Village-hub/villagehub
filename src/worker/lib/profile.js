@@ -195,31 +195,33 @@ export function profileFields(json, form) {
     ${featureFields(features, form)}`;
 }
 
-function scheduleAt({ hours = {}, exceptions = [] }, now) {
+export function scheduleClock(now) {
   const parts = ukParts(now);
   const date = [parts.year, parts.month, parts.day].map(n => String(n).padStart(2, '0')).join('-');
-  const upcoming = exceptions.filter(e => e.until >= date).sort((a, b) => a.from.localeCompare(b.from));
-  const override = upcoming.find(e => e.from <= date);
-  const today = override || hours[days.findIndex(day => day.startsWith(parts.weekday))];
   const local = [parts.hour, parts.minute].map(n => String(n).padStart(2, '0')).join(':');
-
-  const active = (today?.start && today.start <= local && local < today.end) ||
-    (today?.second && today.second <= local && local < today.finish);
-  return { today, override, upcoming, active, local, date };
+  return { date, local, weekday: days.findIndex(day => day.startsWith(parts.weekday)) };
 }
 
-export function openBusiness(listing, now = Date.now()) {
-  if (listing.kind !== 'business' || !listing.profile_json) return false;
-  const profile = JSON.parse(listing.profile_json);
-  return (!profile.availability || profile.availability === 'regular') && Boolean(scheduleAt(profile, now).active);
+function isActive(today, local) {
+  return Boolean((today?.start && today.start <= local && local < today.end) ||
+    (today?.second && today.second <= local && local < today.finish));
+}
+
+function scheduleAt({ hours = {}, exceptions = [] }, { date, local, weekday }) {
+  const upcoming = exceptions.filter(e => e.until >= date).sort((a, b) => a.from.localeCompare(b.from));
+  const override = upcoming.find(e => e.from <= date);
+  const today = override || hours[weekday];
+
+  const active = isActive(today, local);
+  return { today, override, upcoming, active, local, date };
 }
 
 function nextMeeting(profile, now) {
   // Use UK noon for subsequent calendar days to avoid DST boundary skips.
-  const current = scheduleAt(profile, now);
+  const current = scheduleAt(profile, scheduleClock(now));
   const noon = Date.parse(current.date + 'T12:00:00Z');
   for (let i = 0; i <= 7; i++) {
-    const { today, date } = i ? scheduleAt(profile, noon + i * 86400000) : current;
+    const { today, date } = i ? scheduleAt(profile, scheduleClock(noon + i * 86400000)) : current;
     const start = [today?.start, today?.second].find(t => t && (i || t > current.local));
     if (start) {
       const label = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Europe/London' }).format(noon + i * 86400000);
@@ -229,45 +231,67 @@ function nextMeeting(profile, now) {
   return '';
 }
 
-export function listingSummary(listing, village, preview = false) {
+export function listingSummary(listing, village, preview = false, reviewSummary = '') {
   const heading = preview ? 'h2' : 'h1';
   return `<span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${esc(village.name)}</span>
     <${heading}>${esc(listing.title)}</${heading}>
+    ${reviewSummary}
     ${listing.description ? `<p>${esc(listing.description)}</p>` : ''}
     ${publicProfile(listing, Date.now(), listing.url)}`;
 }
 
+function directions(place) {
+  return 'https://www.google.com/maps/dir/?api=1&amp;destination=' + encodeURIComponent(place);
+}
+
 export function publicProfile(listing, now = Date.now(), website = '') {
+  return profileSections(listing, now, website, false).details;
+}
+
+export function listingOverview(listing, now = Date.now()) {
+  return profileSections(listing, now, listing.url, true);
+}
+
+function profileSections(listing, now, website, separateActions) {
   const profile = JSON.parse(listing.profile_json || '{}');
   const { hours = {}, links = [], instagram, phone, facebook, address, postcode } = profile;
   const place = [address, postcode].filter(Boolean).join(', ');
   const group = listing.kind === 'group';
-  const { today, override, upcoming, active } = scheduleAt(profile, now);
+  const { today, override, upcoming, active } = scheduleAt(profile, scheduleClock(now));
   const badge = active ? (group ? 'Meeting now' : 'Open now') :
     override ? (override.start ? 'Special hours today' : 'Closed today') :
-    today?.mode === 'arrange' ? 'By arrangement today' : '';
+    today?.mode === 'arrange' ? 'By arrangement today' : today?.mode === 'closed' ? (group ? 'No meeting today' : 'Closed today') : '';
   const rows = Object.entries(hours).map(([i, h]) => {
     const slot = h.mode === 'closed' ? (group ? 'No meeting' : 'Closed') :
-      h.mode === 'arrange' ? 'By arrangement' : esc(h.start + '–' + h.end);
-    return `<li>${days[i]} · ${slot}${h.second ? ', ' + esc(h.second + '–' + h.finish) : ''}</li>`;
+      h.mode === 'arrange' ? 'By arrangement' : esc(h.start + '-' + h.end);
+    return `<li>${days[i]} · ${slot}${h.second ? ', ' + esc(h.second + '-' + h.finish) : ''}</li>`;
   });
   const schedule = `<details class="schedule" open><summary>${group ? 'Meeting times' : 'Opening hours'}${badge ? ' · <strong>' + badge + '</strong>' : ''}</summary>
     ${upcoming.length ? `<h3>Special hours</h3><ul>${upcoming.map(e =>
-      `<li>${esc(e.from === e.until ? e.from : e.from + ' to ' + e.until)} · ${e.start ? esc(e.start + '–' + e.end) : 'Closed'}</li>`).join('')}</ul><strong>Regular hours</strong>` : ''}
+      `<li>${esc(e.from === e.until ? e.from : e.from + ' to ' + e.until)} · ${e.start ? esc(e.start + '-' + e.end) : 'Closed'}</li>`).join('')}</ul><strong>Regular hours</strong>` : ''}
     ${group && rows.length ? nextMeeting(profile, now) : ''}
     <ul>${rows.join('')}</ul><small>All times are UK local time.</small></details>`;
   const call = !group && profile.availability === 'call';
   const flexible = !group && profile.availability === 'flexible';
   const external = (url, label) => `<a href="${esc(url)}" rel="noopener">${esc(label)}</a>`;
+  const tel = phone && validPhone(phone) ? 'tel:' + phone.replace(/[^+0-9]/g, '') : '';
+  const status = call ? 'Call anytime' : flexible ? 'No fixed hours' : badge;
+  const overview = separateActions ? [status && `<strong>${status}</strong>`, esc(place)].filter(Boolean).join(' · ') : '';
+  const actions = separateActions ? [
+    tel && `<a href="${tel}">Call ${esc(phone)}</a>`,
+    place && `<a href="${directions(place)}" rel="noopener noreferrer">Directions ↗</a>`,
+    isHttpUrl(website) && external(website, 'Website ↗'),
+  ].filter(Boolean).join('') : '';
   const contacts = [
-    phone && validPhone(phone) && `<span>${call ? '<strong>Call anytime</strong>' : 'Call'} <a href="tel:${phone.replace(/[^+0-9]/g, '')}">${esc(phone)}</a></span>`,
-    isHttpUrl(website) && external(website, 'Visit website'),
+    !separateActions && tel && `<span>${call ? '<strong>Call anytime</strong>' : 'Call'} <a href="${tel}">${esc(phone)}</a></span>`,
+    !separateActions && isHttpUrl(website) && external(website, 'Visit website'),
     isFacebookUrl(facebook) && external(facebook, 'Facebook ↗'),
     isInstagramUrl(instagram) && external(instagram, 'Instagram ↗'),
     ...links.filter(l => isHttpUrl(l.url)).map(l => external(l.url, l.label))
   ].filter(Boolean);
-  return `${contacts.length ? `<section class="listing-contacts"><h3>Contact and links</h3><div>${contacts.join(' ')}</div></section>` : ''}
+  const details = `${contacts.length ? `<section class="listing-contacts"><h3>Contact and links</h3><div>${contacts.join(' ')}</div></section>` : ''}
     ${publicFeatures(profile.features, listing.kind)}
-    ${flexible ? '<p>No fixed hours</p>' : !call && rows.length ? schedule : ''}
-    ${place ? `<p>${esc(place)}<br><a href="https://www.google.com/maps/dir/?api=1&amp;destination=${encodeURIComponent(place)}" rel="noopener noreferrer">Directions in Google Maps ↗</a></p>` : ''}`;
+    ${flexible && !separateActions ? '<p>No fixed hours</p>' : !flexible && !call && rows.length ? schedule : ''}
+    ${place && !separateActions ? `<p>${esc(place)}<br><a href="${directions(place)}" rel="noopener noreferrer">Directions in Google Maps ↗</a></p>` : ''}`;
+  return { overview, actions, details };
 }

@@ -20,7 +20,8 @@ export function productionConfig(env) {
   }
   return {
     name: 'village-hub-production', account_id: account,
-    main: './src/worker/entry.js', compatibility_date: base.compatibility_date, assets: base.assets,
+    minify: base.minify, main: './src/worker/entry.js', compatibility_date: base.compatibility_date, assets: base.assets,
+    images: { binding: 'IMAGES' },
     r2_buckets: [{ binding: 'COVERS', bucket_name: 'village-hub-production-covers' }],
     workers_dev: false, preview_urls: false,
     vars: {
@@ -42,7 +43,8 @@ export function argumentsFor(action, secret) {
     case 'seed': return ['d1', 'execute', 'DB', '--remote', '--file=./seed-production.sql'];
     case 'backup': return ['d1', 'export', 'DB', '--remote', '--output=./exports/production-' + Date.now() + '.sql'];
     case 'secret':
-      if (!['SESSION_SECRET', 'SITE_OWNER_EMAILS', 'BREVO_API_KEY', 'MAIL_FROM'].includes(secret)) {
+      if (!['SESSION_SECRET', 'SITE_OWNER_EMAILS', 'BREVO_API_KEY', 'MAIL_FROM',
+        'GITHUB_OAUTH_CLIENT_ID', 'GITHUB_OAUTH_CLIENT_SECRET'].includes(secret)) {
         throw Error('Unsupported production secret.');
       }
       return ['secret', 'put', secret];

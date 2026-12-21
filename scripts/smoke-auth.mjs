@@ -85,7 +85,7 @@ function d1(sql) {
   const html = await res.text();
   check('anonymous /manage renders login form (200)', res.status === 200 && html.includes('/api/auth/request-link'));
   // Regression: a non-standard Content-Type makes browsers DOWNLOAD the page instead
-  // of rendering it — body/status checks alone won't catch that.
+  // of rendering it - body/status checks alone won't catch that.
   check('login page served as text/html', (res.headers.get('content-type') || '').startsWith('text/html'));
 }
 
@@ -121,7 +121,7 @@ tokenJourney: {
   const token = await freshTokens(before);
   check('magic link token found in dev-server.log', Boolean(token));
   if (!token) {
-    console.error(`No token captured — is ${LOG} being written? (start wrangler dev with output redirection)`);
+    console.error(`No token captured - is ${LOG} being written? (start wrangler dev with output redirection)`);
     console.error('SKIP token journey');
     break tokenJourney;
   }
@@ -136,7 +136,8 @@ tokenJourney: {
   });
   const cookies = verifyRes.headers.getSetCookie?.() ?? [];
   const session = cookies.map((c) => c.split(';')[0]).find((c) => c.startsWith('vh_session='));
-  check('verify redirects (302) to /manage with session cookie', verifyRes.status === 302 && verifyRes.headers.get('location') === '/manage' && Boolean(session));
+  // A first sign-in lands on the main page (scripts/smoke-location.mjs covers later sign-ins).
+  check('first verify redirects (302) to the display name field on Manage with session cookie', verifyRes.status === 302 && verifyRes.headers.get('location') === '/manage?account=1#my-account' && Boolean(session));
 
   const dash = await fetch(`${BASE}/manage`, { headers: { cookie: session } });
   const dashHtml = await dash.text();
@@ -154,7 +155,7 @@ tokenJourney: {
   });
   check('replaying a consumed token fails (400)', reuse.status === 400);
 
-  // --- 4b. issue #13: GET never consumes — prefetching the link leaves it usable --
+  // --- 4b. issue #13: GET never consumes - prefetching the link leaves it usable --
   {
     const homeLogin = await fetch(`${BASE}/manage?home=1`);
     check('login keeps home flag', (await homeLogin.text()).includes('/api/auth/request-link?home=1'));
@@ -171,7 +172,7 @@ tokenJourney: {
       const g1 = await fetch(`${BASE}/api/auth/verify?token=${encodeURIComponent(tokenG)}&home=1`, { redirect: 'manual' });
       const g2 = await fetch(`${BASE}/api/auth/verify?token=${encodeURIComponent(tokenG)}`, { redirect: 'manual' });
       check('GET verify renders interstitial without consuming (200 both times)', g1.status === 200 && g2.status === 200);
-      // The deliberate POST still works afterwards — the token survived the prefetch.
+      // The deliberate POST still works afterwards - the token survived the prefetch.
       check('confirmation keeps home flag', (await g1.text()).includes('/api/auth/verify?home=1'));
       const post = await fetch(`${BASE}/api/auth/verify?home=1&next=https://example.org`, {
         method: 'POST',
@@ -179,7 +180,8 @@ tokenJourney: {
         body: new URLSearchParams({ token: tokenG }),
         redirect: 'manual',
       });
-      check('token still consumable via POST after GET prefetches', post.status === 302 && post.headers.get('location') === '/');
+      // This address has no display name yet, so it lands on the name field. The supplied next URL is ignored.
+      check('token still consumable via POST after GET prefetches', post.status === 302 && post.headers.get('location') === '/manage?account=1#my-account');
     } else {
       check('GET-prefetch resilience (no token captured)', false);
     }

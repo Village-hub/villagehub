@@ -41,7 +41,7 @@ function render() {
   status.textContent = 'Compressing…';
   timer = setTimeout(async () => {
     try {
-      const blob = await compress(canvas);
+      const blob = await compress(canvas, 250000);
       if (current !== revision) return;
       ready = blob;
       if (publish) publish.disabled = false;

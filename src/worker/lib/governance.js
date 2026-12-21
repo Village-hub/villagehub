@@ -2,11 +2,11 @@
  * Governance audit trail seam (PREPROD_PLAN PR-3, migration 0009).
  *
  * Append-only record of governed actions: who did what, to which target, in which village.
- * Written at every governance write point in routes/admin.js — deliberately insert-only from
+ * Written at every governance write point in routes/admin.js - deliberately insert-only from
  * the app's perspective (no UPDATE/DELETE path), so it answers "who did what" without becoming
  * a mutable target itself. Plain SQL through lib/db.js only (EXIT_PLAN.md rules 1 & 2).
  *
- * Actions are plain strings by convention, not an enum — same philosophy as rate_limits.bucket:
+ * Actions are plain strings by convention, not an enum - same philosophy as rate_limits.bucket:
  * a new governance point needs no schema change, just a constant here. The vocabulary lives in
  * GOVERNANCE_ACTIONS so call sites can't drift into typos; add to both together.
  */
@@ -16,6 +16,7 @@ import { run } from './db.js';
 export const GOVERNANCE_ACTIONS = Object.freeze({
   villageRequestApproved: 'village_request_approved',
   villageRequestRejected: 'village_request_rejected',
+  villageAutoCreated: 'village_auto_created',
   siteOwnerAdded: 'site_owner_added',
   siteOwnerRemoved: 'site_owner_removed',
   villageRoleGranted: 'village_role_granted',
@@ -34,12 +35,13 @@ export const GOVERNANCE_ACTIONS = Object.freeze({
   listingApproved: 'listing_approved',
   listingRejected: 'listing_rejected',
   postDeleted: 'post_deleted',
+  reviewModerated: 'review_moderated',
   accountErased: 'account_erased',
 });
 
 /**
  * Build the INSERT statement for one governance event. Returns a { sql, params } pair ready to
- * hand to run() — or, crucially, to append to an existing batch() (account erasure records its
+ * hand to run() - or, crucially, to append to an existing batch() (account erasure records its
  * own audit row inside the same atomic transaction as the deletes).
  */
 export function governanceEvent(env, actorEmail, action, { targetType = '', targetId = '', villageSlug = '', detail = '' } = {}) {

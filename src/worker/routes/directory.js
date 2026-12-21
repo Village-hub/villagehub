@@ -1,31 +1,27 @@
 /**
- * Apex landing page — Worker-rendered village directory (Phase 6; warm theme restored).
+ * Apex landing page - Worker-rendered village directory (Phase 6; warm theme restored).
  *
- * Renders the complete landing document itself — head + the warm & rural /styles.css theme
- * (public/styles.css, served asset-first) — so the homepage keeps its graphics-rich look:
+ * Renders the complete landing document itself - head + the warm & rural /styles.css theme
+ * (public/styles.css, served asset-first) - so the homepage keeps its graphics-rich look:
  * sticky brand header, hero frieze, badge pill, card grid, steps and footer. Village cards
- * stay D1-driven with published-listing counts and server-side ?q= LIKE search. Same
+ * stay D1-driven with published-listing counts and server-side ?q= search by name or postcode. Same
  * EXIT_PLAN.md rules as the rest of the app: plain SQL through lib/db.js, no CF-specific
  * APIs. layout() (lib/html.js) still shells every other page; the landing intentionally
  * opts out so it can keep its own theme.
  *
- * Wired in index.js for path '/' on apex hosts only — village subdomains never reach here
+ * Wired in index.js for path '/' on apex hosts only - village subdomains never reach here
  * (handleVillageHost answers <slug>.villagehub.uk/ first and returns a Response).
  */
 import { getSessionEmail } from '../lib/auth.js';
-import { getAll } from '../lib/db.js';
+import { accountProfile, directoryVillages, hasVillage } from '../lib/db.js';
+import { approximateLocation, nearestFirst, postcodeDistrict, reordered } from '../lib/location.js';
 import { contactLink, escapeHtml } from '../lib/html.js';
 import { villageDomain, villageHref } from '../lib/village.js';
 import { residentHome } from './residents.js';
 
-/** User search term → SQLite LIKE pattern; %, _ and the escape char itself are made literal. */
-function likePattern(term) {
-  return `%${String(term).replace(/[%_\\]/g, (c) => '\\' + c)}%`;
-}
-
 /**
- * GET / (apex host) — hero + search form + one card per live village, ordered by name.
- * ?q=<term> filters cards on village name/slug via a literal-escaped LIKE (ESCAPE '\').
+ * GET / (apex host) - hero + search form + one card per live village, ordered by name.
+ * ?q=<term> filters cards on village name/slug (literal-escaped LIKE) or postcode district.
  */
 export async function handleDirectory(request, env) {
   const email = await getSessionEmail(request, env);
@@ -33,24 +29,19 @@ export async function handleDirectory(request, env) {
   const url = new URL(request.url);
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 100);
 
-  // Directory query: every live village + its published-listing count. The WHERE fragment is a
-  // fixed template — user input only ever arrives as bound parameters (no SQL injection surface).
-  let where = "WHERE v.status = 'active'";
-  const params = [];
-  if (q) {
-    where += ` AND (v.name LIKE ? ESCAPE '\\' OR v.slug LIKE ? ESCAPE '\\')`;
-    params.push(likePattern(q), likePattern(q));
-  }
-  const villages = await getAll(
-    env,
-    `SELECT v.slug, v.name, COUNT(l.id) AS listing_count
-       FROM villages v
-       LEFT JOIN listings l ON l.village_id = v.id AND l.status = 'published' AND l.archived_at IS NULL
-       ${where}
-      GROUP BY v.id, v.slug, v.name
-      ORDER BY v.name ASC`,
-    params,
-  );
+  // Every live village with its published-listing count. A search matches the name or slug,
+  // and a postcode matches villages covering its district. Only the district reaches the query.
+  const found = await directoryVillages(env, q, postcodeDistrict(q));
+  // While browsing, nearer villages come first when the host offers a rough location. It only
+  // orders the list and is never stored.
+  const villages = q ? found : nearestFirst(found, approximateLocation(request));
+  const nearby = !q && reordered(found, villages);
+  // Residents, owners and editors already belong to a village, so only accounts with no
+  // village at all are offered Find My Village.
+  const member = email ? await hasVillage(env, email) : false;
+  // The menu shows the account's display name, never its email address.
+  const name = email ? (await accountProfile(env, email))?.display_name : '';
+  const who = escapeHtml(name || 'a Village Hub member');
 
   const domain = villageDomain(env); // 'villagehub.uk' by default; env-overridable for self-hosters
 
@@ -75,9 +66,26 @@ export async function handleDirectory(request, env) {
     ? `${villages.length === 1 ? '1 village matches' : `${villages.length} villages match`} “${escapeHtml(q)}”.`
     : 'Tideswell is our first village. More are joining soon.';
   const banner = q && !cards
-    ? '<div class="banner err">No villages match that search — try a shorter term, or request your own.</div>'
+    ? '<div class="banner err">No villages match that search - try a shorter term or the first half of your postcode, or request your own.</div>'
     : '';
-  // Complete standalone landing document — the warm theme lives in public/styles.css (served
+  const hints = [
+    nearby ? 'Nearer villages are listed first, based on the rough area of your internet connection. We do not store it.' : '',
+    email && !member ? '<a href="/manage?home-village=1">Find My Village</a>' : '',
+  ].filter(Boolean).map(text => `<p class="results-summary">${text}</p>`).join('');
+  // Signed in: a person icon opens the account menu (plain <details>, no script). Signed out: Sign in.
+  const accountMenu = email ? `<details class="account-menu">
+        <summary aria-label="Account menu. Signed in as ${who}" title="Signed in as ${who}">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4.2" fill="currentColor"/><path d="M3.5 21c.6-4.6 4.1-7.4 8.5-7.4s7.9 2.8 8.5 7.4z" fill="currentColor"/></svg>
+        </summary>
+        <div class="account-panel">
+          <p>Signed in as <strong>${who}</strong></p>
+          ${name ? '' : '<a href="/manage?account=1#my-account">Set display name</a>'}
+          ${member ? '' : '<a href="/manage?home-village=1">Find My Village</a>'}
+          <a href="/manage">Manage</a>
+          <form method="post" action="/api/auth/logout"><button class="btn btn-green" type="submit">Sign out</button></form>
+        </div>
+      </details>` : '<a class="btn btn-green account-link" href="/manage?home=1">Sign in</a>';
+  // Complete standalone landing document - the warm theme lives in public/styles.css (served
   // asset-first at /styles.css). Head metadata is carried over from the former static page so
   // search/social previews don't change; body structure mirrors it section-for-section, with the
   // village grid now D1-driven and the hero search wired to server-side ?q= filtering.
@@ -87,8 +95,8 @@ export async function handleDirectory(request, env) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>Village Hub — every village deserves a hub</title>
-  <meta name="description" content="Village Hub is a free, open source community page for villages — tideswell.villagehub.uk and beyond. Find local clubs, pubs, groups and services in one place.">
+  <title>Village Hub - every village deserves a hub</title>
+  <meta name="description" content="Village Hub is a free, open source community page for villages - tideswell.villagehub.uk and beyond. Find local clubs, pubs, groups and services in one place.">
   <link rel="canonical" href="https://villagehub.uk/">
   <meta property="og:title" content="Village Hub">
   <meta property="og:description" content="A free, community-owned home page for your village. Open source (AGPL-3.0).">
@@ -109,7 +117,7 @@ export async function handleDirectory(request, env) {
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="brand" href="#top" aria-label="Village Hub home">
-        <img class="brand-mark" src="/img/logo-mark.png" width="28" height="28" alt="" aria-hidden="true">
+        <img class="brand-mark" src="/img/logo-mark.png" width="44" height="44" alt="" aria-hidden="true">
         <span>Village<b>Hub</b></span>
       </a>
       <nav aria-label="Main">
@@ -118,7 +126,7 @@ export async function handleDirectory(request, env) {
         <a href="https://github.com/Village-hub/villagehub">GitHub</a>
         <a class="btn btn-honey" href="/request-village">Add your village</a>
       </nav>
-      <a class="btn btn-green account-link" href="${email ? '/manage' : '/manage?home=1'}">${email ? 'Manage' : 'Sign in'}</a>
+      ${accountMenu}
     </div>
   </header>
 
@@ -128,10 +136,10 @@ export async function handleDirectory(request, env) {
       <div class="wrap">
         ${personal ? '' : `<p class="badge">Open source · AGPL-3.0 · Free for communities</p>
         <h1>Every village deserves a hub</h1>
-        <p class="lede">Village Hub is a free, community-owned home page for your village — linking the groups, clubs, pubs and people that make it tick.</p>`}
+        <p class="lede">Village Hub is a free, community-owned home page for your village - linking the groups, clubs, pubs and people that make it tick.</p>`}
+        <label class="search-label" for="q">Find your village by name or postcode</label>
         <form class="search" action="/#villages" method="get" role="search">
-          <label class="sr-only" for="q">Find your village</label>
-          <input id="q" name="q" type="search" value="${escapeHtml(q)}" placeholder="Find your village…" autocomplete="off">
+          <input id="q" name="q" type="search" value="${escapeHtml(q)}" placeholder="Village name or postcode…" autocomplete="off">
           <button class="btn btn-green" type="submit">Search</button>
         </form>
         <p class="note"><a href="#villages">${q ? 'View results' : 'Browse villages'} <span aria-hidden="true">↓</span></a></p>
@@ -143,6 +151,7 @@ export async function handleDirectory(request, env) {
       <div class="wrap">
         <h2>Find your village</h2>
         <p class="results-summary">${note}${q ? ' <a href="/#villages">Show all villages</a>' : ''}</p>
+        ${hints}
         ${banner}
         <div class="card-grid">
           ${cards}
@@ -181,7 +190,7 @@ export async function handleDirectory(request, env) {
     <section id="open-source" class="section">
       <div class="wrap center">
         <h2>Built in the open</h2>
-        <p class="lede">Village Hub is developed on GitHub. Pick a checkbox from the roadmap, fix a bug, or suggest a feature — every contribution keeps villages free.</p>
+        <p class="lede">Village Hub is developed on GitHub. Pick a checkbox from the roadmap, fix a bug, or suggest a feature - every contribution keeps villages free.</p>
         <a class="btn btn-green" href="https://github.com/Village-hub/villagehub">Contribute on GitHub</a>
       </div>
     </section>
@@ -199,6 +208,7 @@ export async function handleDirectory(request, env) {
       </nav>
     </div>
   </footer>
+  <script src="/app.js" defer></script>
 </body>
 </html>`;
 

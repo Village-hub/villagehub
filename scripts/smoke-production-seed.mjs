@@ -25,6 +25,7 @@ const env = {
   DEPLOYMENT_ENV: 'production', MAIL_FROM: 'test@example.org', BREVO_API_KEY: 'dummy',
   SITE_OWNER_EMAILS: 'owner@example.org', SESSION_SECRET: 'fixture-only',
   DB: {
+    batch: statements => statements.map(statement => statement.all()),
     prepare(sql) {
       const statement = db.prepare(sql);
       return { bind: (...args) => ({

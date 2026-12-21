@@ -4,7 +4,7 @@ import { notifyReviewers, notifyClosedClaims } from '../lib/review-mail.js';
 import { invitation } from '../lib/invitations.js';
 import * as db from '../lib/db.js';
 import { formatUkDateTime } from '../lib/dates.js';
-import { escapeHtml as esc, layout, redirect } from '../lib/html.js';
+import { escapeHtml as esc, formProblem, layout, redirect } from '../lib/html.js';
 import { EMAIL_RE, isHttpUrl } from '../lib/validate.js';
 import { isListingOwner, isVillageOwner, isSiteOwner } from '../lib/roles.js';
 import { GOVERNANCE_ACTIONS as GA, recordGovernanceEvent } from '../lib/governance.js';
@@ -171,7 +171,7 @@ function editor(village, l, categories, moderator, form, matches = [], navigatio
   if (l.archived_at) return page(title, back + `<p>Listing #${l.id} is archived and hidden from visitors.</p>` + alternatives + archive, navigation.trail);
   return page(title, `${back}${navigation.links || ''}${l.preview ? `<article class="card public-listing">
     <strong>Public preview · No changes saved</strong>${listingSummary(l, village, true)}</article>` : ''}
-    ${l.error ? `<p class="banner err">${esc(l.error)}</p>` : ''}<section class="card"><h2>${esc(village.name)}</h2>
+    ${l.error ? formProblem(l.error, l.field || 'profile-details') : ''}<section class="card"><h2>${esc(village.name)}</h2>
     ${l.id ? `<p class="muted">Listing #${l.id} · ${esc(l.status)} · ${l.owner_user_id ? 'Claimed' : 'Unclaimed'}</p>` : ''}
     ${l.id && l.status !== 'published' ? `<p class="banner err">Hidden from visitors. Changes here only affect listing #${l.id}.
       ${moderator ? `<a href="${panel(village.slug)}">Check published listings</a> before editing.` : ''}</p>` : ''}
@@ -190,7 +190,7 @@ function editor(village, l, categories, moderator, form, matches = [], navigatio
       ${moderator && !l.owner_user_id ? `<label for="contact">Private claim email (optional)</label>
         <input type="email" id="contact" name="contact_email" autocomplete="off" maxlength="254" value="${esc(l.contact_email || '')}">
         <p class="muted">Use a trusted organisation address. A verified match grants ownership. Leave blank to review every request.</p>` : ''}
-      ${profileFields(form ? null : l.profile_json, form)}
+      <div id="profile-details" tabindex="-1">${profileFields(form ? null : l.profile_json, form)}</div>
       ${review ? '<p>Saving sends the listing for review. It will be hidden until approved.</p>' : ''}
       ${!l.id && matches.length ? '<label><input type="checkbox" name="distinct" value="yes" required> This is a different organisation</label>' : ''}
       <button>${!l.id ? 'Publish listing' : review ? 'Send for review' : 'Save changes'}</button>
@@ -270,12 +270,13 @@ async function fields(env, village, form, actor) {
   const data = { actor, title: read('title'), description: read('description'), url: read('url'),
     kind: read('kind'), categoryId: read('category_id') ? Number(read('category_id')) : null,
     contact: read('contact_email').toLowerCase() };
-  if (!data.title || data.title.length > 200 || data.description.length > 2000) return null;
-  if (!['business', 'group'].includes(data.kind)) return null;
-  if (data.contact && (data.contact.length > 254 || !EMAIL_RE.test(data.contact))) return null;
-  if (data.categoryId !== null && !(await db.listingCategories(env, village.id)).some(c => c.id === data.categoryId)) return null;
-  if (data.url && !isHttpUrl(data.url)) {
-    return { ...data, error: 'Changes were not saved. Enter a complete website address starting with https:// or http://.' };
+  if (!data.title || data.title.length > 200) return { ...data, field: 'title', error: 'Enter a name of up to 200 characters.' };
+  if (data.description.length > 2000) return { ...data, field: 'description', error: 'Shorten the description to 2,000 characters or fewer.' };
+  if (!['business', 'group'].includes(data.kind)) return { ...data, field: 'kind', error: 'Choose a business or group.' };
+  if (data.contact && (data.contact.length > 254 || !EMAIL_RE.test(data.contact))) return { ...data, field: 'contact', error: 'Check the private claim email address.' };
+  if (data.categoryId !== null && !(await db.listingCategories(env, village.id)).some(c => c.id === data.categoryId)) return { ...data, field: 'category', error: 'Choose a category from this village.' };
+  if (data.url && (data.url.length > 500 || !isHttpUrl(data.url))) {
+    return { ...data, field: 'url', error: 'Changes were not saved. Enter a complete website address starting with https:// or http://.' };
   }
   const profile = parseProfile(form);
   return { ...data, profile: profile.json, error: profile.error };
