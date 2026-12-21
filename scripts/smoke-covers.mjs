@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
-import decode, { init } from '@jsquash/webp/decode.js';
+import decodeWebP, { init } from '@jsquash/webp/decode.js';
 import worker from '../src/worker/index.js';
 import { createSession } from '../src/worker/lib/auth.js';
 import { reserveCover, beginCover } from '../src/worker/lib/db.js';
@@ -10,6 +10,10 @@ import { validCover, decodeImage } from '../src/worker/lib/cover-image.js';
 import { compress } from '../public/cover-preview/resize.mjs';
 
 init(new WebAssembly.Module(readFileSync('node_modules/@jsquash/webp/codec/dec/webp_dec.wasm')));
+async function decode(input, width, height) {
+  const pixels = await decodeWebP(input);
+  return pixels.width === width && pixels.height === height;
+}
 const db = new DatabaseSync(':memory:');
 for (const file of readdirSync('migrations').filter(f => f.endsWith('.sql')).sort()) {
   if (file.startsWith('0021')) db.exec(`
@@ -51,18 +55,24 @@ const image = (width = 640, height = 360) => sharp({ create: { width, height, ch
 const bytes = await image().webp().toBuffer();
 const images = {
   input(stream) {
-    return { async output({ format }) {
-      assert.equal(format, 'image/png');
-      const png = await sharp(await new Response(stream).arrayBuffer()).png().toBuffer();
-      return { response: () => new Response(png) };
-    } };
+    return {
+      transform(options) {
+        assert.deepEqual(options, { width: 16, height: 9, fit: 'scale-down' });
+        return this;
+      },
+      async output({ format }) {
+        assert.equal(format, 'image/png');
+        const png = await sharp(await new Response(stream).arrayBuffer()).resize(16, 9).png().toBuffer();
+        return { response: () => new Response(png) };
+      },
+    };
   },
 };
 assert.equal(await validCover(bytes, input => decodeImage(images, input)), true);
 assert.equal(await validCover(bytes, input => decodeImage({
-  input: () => ({ output: () => ({ response: () => new Response('bad') }) }),
+  input: () => ({ transform() { return this; }, output: () => ({ response: () => new Response('bad') }) }),
 }, input)), false);
-assert.equal(await validCover(bytes, async () => ({ width: 320, height: 180 })), false);
+assert.equal(await validCover(bytes, async () => false), false);
 // Reproduce a browser adding an sRGB colour profile to the canvas export.
 const profiled = await image().withIccProfile('srgb').webp().toBuffer();
 assert.equal(profiled.toString('ascii', 30, 34), 'ICCP');

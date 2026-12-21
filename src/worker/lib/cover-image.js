@@ -31,18 +31,21 @@ export async function validCover(bytes, decode) {
       (bytes[20] & 1) || bytes[23] !== 157 || bytes[24] !== 1 || bytes[25] !== 42 ||
       !width || width > 640 || height > 360 || width * 9 !== height * 16) return false;
   try {
-    const pixels = await decode(bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
-      ? bytes.buffer : new Uint8Array(bytes).buffer);
-    return pixels.width === width && pixels.height === height;
+    const input = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+      ? bytes.buffer : new Uint8Array(bytes).buffer;
+    return (await decode(input, width, height)) === true;
   } catch {
     return false;
   }
 }
 
-// Force a full decode to a different format. Discard the PNG after checking its
-// dimensions. Only the original metadata-free WebP goes into private storage.
+// For bare VP8 the key frame header above is the sole source of dimensions.
+// Resize the entire frame without cropping. Validate only the disposable PNG
+// here so the Worker never receives a full second copy of the decoded photo.
 export async function decodeImage(images, bytes) {
-  const output = await images.input(new Response(bytes).body).output({ format: 'image/png' });
+  const output = await images.input(new Response(bytes).body)
+    .transform({ width: 16, height: 9, fit: 'scale-down' })
+    .output({ format: 'image/png' });
   const response = output.response();
   if (!response.ok) throw new Error('Image decode failed');
   const png = new DataView(await response.arrayBuffer());
@@ -50,5 +53,5 @@ export async function decodeImage(images, bytes) {
       png.getUint32(12) !== 0x49484452 || png.getUint32(png.byteLength - 8) !== 0x49454e44) {
     throw new Error('Incomplete decoded image');
   }
-  return { width: png.getUint32(16), height: png.getUint32(20) };
+  return png.getUint32(16) === 16 && png.getUint32(20) === 9;
 }
