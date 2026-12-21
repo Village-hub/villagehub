@@ -314,6 +314,25 @@ assert.match(openPages, /Test page 124/);
 assert.doesNotMatch(openPages, /Test page 123/);
 assert.match(await visit('/?open=1&q=needle'), /Test page 124/);
 assert.doesNotMatch(await visit('/?open=1'), /Needle/);
+assert.match(await visit('/?q=Test+page&directoryPage=999'), /Showing 25–25 of 25/);
+db.exec("UPDATE listings SET title='CAFÉ 50%_offer', pinned=1 WHERE title='Test page 124'");
+assert.match(await visit('/?q=caf%C3%A9+50%25_'), /1 result</);
+assert.match(await visit('/?q=50%25X'), /0 results</);
+assert.match(await visit('/?q=absent'), /Pinned by the village[\s\S]*CAFÉ 50%_offer/);
+const dayEvent = db.prepare("INSERT INTO events(village_id,title,starts_at) VALUES(1,?,?)");
+for (let i=1; i<=13; i++) dayEvent.run('Busy day '+i, '2092-06-30 23:30:00');
+const busyHome = await visit('/?month=2092-07');
+assert.match(busyHome, /day=1#agenda" aria-label="1 July 2092, 13 events/);
+assert.doesNotMatch(busyHome.split('<aside class="card diary"')[1], /Busy day 13/);
+const agenda = await visit('/events?month=2092-07&day=1');
+assert.match(agenda, /Busy day 10</);
+assert.doesNotMatch(agenda, /Busy day 11</);
+assert.match(agenda, /day=1&amp;agendaPage=2#agenda/);
+const nextAgenda = await visit('/events?month=2092-07&day=1&agendaPage=2');
+assert.match(nextAgenda, /Busy day 11</);
+assert.doesNotMatch(nextAgenda, /Busy day 10</);
+assert.match(nextAgenda, /Previous events/);
+assert.doesNotMatch(await visit('/events?month=2092-06'), /Busy day/);
 
 for (const [task, destination] of [
   ['listing-2', '/listings/2#bookmark'], ['event-1', '/events/1#bookmark'],

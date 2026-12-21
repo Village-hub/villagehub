@@ -1,13 +1,22 @@
 import assert from 'node:assert/strict';
-import { openBusinessAt as openSchedule, scheduleClock, publicProfile, parseProfile, profileFields, listingSummary } from '../src/worker/lib/profile.js';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync, readdirSync } from 'node:fs';
+import { directoryQueries } from '../src/worker/lib/db.js';
+import { scheduleClock, publicProfile, parseProfile, profileFields, listingSummary } from '../src/worker/lib/profile.js';
 import { parseVillageContent, villageNotice } from '../src/worker/lib/village-content.js';
 
+const db = new DatabaseSync(':memory:');
+for (const file of readdirSync('migrations').filter(name => name.endsWith('.sql')).sort()) {
+  db.exec(readFileSync('migrations/' + file, 'utf8'));
+}
+db.exec(`INSERT INTO villages(slug,name) VALUES('hill','Hill');
+  INSERT INTO listings(village_id,title,status) VALUES(1,'Shop','published')`);
 function openBusinessAt(now) {
   const clock = scheduleClock(now);
   return listing => {
-    const p = JSON.parse(listing.profile_json);
-    return openSchedule(clock, listing.kind === 'business'
-      ? JSON.stringify([p.availability, p.hours?.[clock.weekday], p.exceptions]) : null);
+    db.prepare('UPDATE listings SET kind=?,profile_json=?').run(listing.kind, listing.profile_json);
+    const [query] = directoryQueries(1, {clock, size:24, page:1});
+    return Boolean(db.prepare(query.sql).get(...query.params));
   };
 }
 const monday = Date.parse('2026-06-01T12:00:00Z');

@@ -40,11 +40,11 @@ export async function canvasWebP(blob) {
   return new Blob([bytes.subarray(0, 12), bytes.subarray(frame)], { type: 'image/webp' });
 }
 
-export async function compress(canvas) {
+export async function compress(canvas, maxBytes = 250_000) {
   for (const quality of [.85, .75, .65, .5, .35]) {
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', quality));
     if (blob?.type !== 'image/webp') throw new Error('This browser cannot export WebP.');
-    if (blob.size <= 250_000) return canvasWebP(blob);
+    if (blob.size <= maxBytes) return canvasWebP(blob);
   }
-  throw new Error('This crop exceeds 250 KB. Try a simpler photo.');
+  throw new Error('This crop exceeds ' + maxBytes / 1000 + ' KB. Try a simpler photo.');
 }
