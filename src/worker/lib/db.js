@@ -120,7 +120,7 @@ function residentStatusQuery(villageId, email) {
   if (!email) return {
     sql: 'SELECT COUNT(*) AS total FROM village_residents WHERE village_id=?', params: [villageId],
   };
-  return { sql: `SELECT COUNT(*) AS total, ${reviewNavigation} AS moderator,
+  return { sql: `SELECT COUNT(*) AS total,
     EXISTS(SELECT 1 FROM users u WHERE u.email=? AND (
       EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role='owner')
       OR EXISTS(SELECT 1 FROM listing_owners o JOIN listings l ON l.id=o.listing_id
@@ -129,7 +129,7 @@ function residentStatusQuery(villageId, email) {
     (SELECT display_name FROM users WHERE email=?) AS display_name,
     COUNT(CASE WHEN user_id = (SELECT id FROM users WHERE email = ?) THEN 1 END) AS joined
     FROM village_residents WHERE village_id = ?`,
-    params: [email || null, villageId, email || null, villageId, villageId, email || null, email || null, villageId] };
+    params: [email, villageId, villageId, email, email, villageId] };
 }
 
 export function joinedVillages(env, email) {

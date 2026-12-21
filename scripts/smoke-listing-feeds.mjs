@@ -299,6 +299,12 @@ assert.match(await visit('/?q=Repairs'), /4\.0 out of 5 · 1 review/);
 db.exec('DELETE FROM listing_reviews WHERE rating=4');
 assert.match(await visit('/?q=Repairs'), /No reviews yet/);
 assert.match(mixed, /class="byline"[\s\S]*class="event-preview"/);
+assert.doesNotMatch(mixed, />View event<|>Copy link</);
+for (const [, card] of mixed.matchAll(/<article class="activity">([\s\S]*?)<\/article>/g)) {
+  assert.equal(card.match(/data-share/g)?.length, 1);
+  assert.ok(card.indexOf('data-share') < card.indexOf('</header>'));
+}
+assert.match(detail, /class="place-intro"[\s\S]*data-share href="\/listings\/\d+"[\s\S]*<h1>/);
 assert.doesNotMatch(mixed, /Write a post/);
 assert.match(await visit('/',null,200,true), /Write a post/);
 const longPost = db.prepare('INSERT INTO posts(village_id,body,featured) VALUES(1,?,1)')

@@ -29,10 +29,9 @@ export async function residentAction(env, email, parts, fields) {
   return redirect(dashboard ? manage : '/' + target + 's/' + key + '#bookmark');
 }
 
-export function joinControl(village, email, { joined, total, moderator }) {
+export function joinControl(village, email, { joined, total }) {
   return `<div class="residency" id="residency">
     <span>${total} resident${total === 1 ? '' : 's'} joined</span>
-    ${moderator ? '<a href="/reviews">Moderate reviews</a>' : ''}
     ${!email ? '<a href="/manage?task=join">Sign in to join</a>' :
       joined ? `<strong>Joined</strong><a href="${manage}">Manage my villages</a>` :
         form('join/' + encodeURIComponent(village.slug), 'Join village')}
