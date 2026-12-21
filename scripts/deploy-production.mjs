@@ -7,6 +7,26 @@ import { checkBeta } from './check-beta.mjs';
 import { migrationHistorySql } from '../src/worker/lib/db.js';
 import { archiveProduction } from './snapshot.mjs';
 
+// GitHub enforces organisation ownership at merge time. Its read-only token
+// cannot see the bypass list, so pin the audited rule revision as well as
+// checking its current application to main. Re-audit before changing this pin.
+const ownerRule = 30123060;
+const auditedAt = Date.parse('2026-12-21T13:45:32.716Z');
+
+export function verifyReleaseOwner(env, merged, policy, rules) {
+  const actor = merged.merged_by;
+  const applies = rules.some(rule => rule.type === 'update' && rule.ruleset_id === ownerRule &&
+    rule.ruleset_source === env.GITHUB_REPOSITORY && rule.ruleset_source_type === 'Repository');
+  if (!applies || policy.id !== ownerRule || policy.enforcement !== 'active' ||
+      policy.source !== env.GITHUB_REPOSITORY || Date.parse(policy.updated_at) !== auditedAt ||
+      !(Date.parse(merged.merged_at) >= auditedAt) || merged.merge_commit_sha !== env.GITHUB_SHA ||
+      actor?.type !== 'User' || !Number.isSafeInteger(actor.id) || actor.id <= 0 ||
+      String(actor.id) !== env.GITHUB_ACTOR_ID || !env.GITHUB_ACTOR ||
+      env.GITHUB_TRIGGERING_ACTOR !== env.GITHUB_ACTOR) {
+    throw Error('Expected a promotion merged by an organisation owner under the audited main ruleset');
+  }
+}
+
 export function verifyPromotion(env, prs, head, tree, candidateTree) {
   const sha = env.GITHUB_SHA;
   const candidate = env.UAT_PARENT;
@@ -85,7 +105,9 @@ async function deploy(env) {
       await api(repo + 'commits/' + env.GITHUB_SHA + '/pulls', env.GH_TOKEN),
       await current(), git('HEAD^{tree}'), git('HEAD^2^{tree}'));
     const merged = await api(repo + 'pulls/' + promotion.number, env.GH_TOKEN);
-    if (merged.merged_by?.id !== 22677773) throw Error('Promotion must be merged by the authorised release owner');
+    verifyReleaseOwner(env, merged,
+      await api(repo + 'rulesets/' + ownerRule, env.GH_TOKEN),
+      await api(repo + 'rules/branches/main', env.GH_TOKEN));
   }
   async function cloud(path, body) {
     const data = await api('https://api.cloudflare.com/client/v4/accounts/' + config.account_id + path,

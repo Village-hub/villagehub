@@ -14,8 +14,10 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ## v0.16.0 - County paths for villages
 
-Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one address at `villagehub.uk/<county>/<village>`, for example `villagehub.uk/derbyshire/tideswell`. Village subdomains are retired. Start after v0.15.0 is signed off. Nothing is built yet.
+Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one address at `villagehub.uk/<county>/<village>`, for example `villagehub.uk/derbyshire/tideswell`. Village subdomains are retired. County routing remains planned.
 
+- [x] Protect both permanent branches, allow independent owner merges, require contributor review on UAT and restrict production promotions to organisation owners. See [deployment checks](DEPLOYMENT.md#production-delivery-from-main) and `scripts/smoke-production-deploy.mjs`.
+- [ ] Confirm Tideswell postcode districts and centre point in Manage. Verify that SK17 returns a village card. Check the HTTP redirect for static assets such as /app.js at the edge.
 - [ ] Decide what a county is. Ceremonial counties are suggested for England because residents recognise them and they rarely change. Agree the equivalent for Scotland, Wales and Northern Ireland, and whether the list is fixed.
 - [ ] Decide how two villages with the same name in one county are told apart, such as a parish or nearby town in the name.
 - [ ] Add a county to `villages` and `village_requests` with an additive migration. Make the village name unique within its county. Add a county field to the request form and the similar-name check.
@@ -28,7 +30,7 @@ Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one add
 
 ## v0.15.0 — Resident reviews and contributions
 
-Signed off on UAT on 21 December 2026 at `ca3650b`. The first promotion merged into `main`, but [production deployment stopped](https://github.com/Village-hub/villagehub/actions/runs/50803963239) before migrations. Boxes left open below were not recorded individually at sign-off. Carry any that still matter into the beta checks.
+Signed off on UAT on 21 December 2026 at `ca3650b`. [Released through #162](https://github.com/Village-hub/villagehub/releases/tag/v0.15.0) after #160 stopped before migrations. Boxes left open below were not recorded individually at sign-off. Carry any that still matter into the beta checks.
 
 ### Finding a village and signing in
 
