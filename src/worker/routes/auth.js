@@ -9,12 +9,11 @@
  * POST /api/auth/verify — consume token, set session cookie, return to the same host.
  * POST /api/auth/logout — clear session cookie (form posts from /manage).
  */
-import { getFirst } from '../lib/db.js';
+import { reserveLink, pruneLinkHistory } from '../lib/db.js';
 import {
-  createMagicLinkToken,
+  newMagicLinkToken, sha256Hex,
   consumeMagicLinkToken,
   peekMagicLinkToken,
-  purgeExpiredMagicLinks,
   createSession,
   sessionCookie,
   clearedSessionCookie,
@@ -25,7 +24,7 @@ import {
 import { ensureSiteOwner } from '../lib/roles.js';
 import { cookieDomainFor } from '../lib/village.js';
 import { sendMail } from '../lib/mail.js';
-import { clientIp, hitRateLimit, linkPerHourIp, linkPerDayGlobal, pruneStaleWindows } from '../lib/rate-limit.js';
+import { clientIp, linkPerHourIp, linkPerDayGlobal } from '../lib/rate-limit.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { EMAIL_RE } from '../lib/validate.js';
 
@@ -80,34 +79,13 @@ export async function handleRequestLink(request, env) {
 
   if (!EMAIL_RE.test(email)) return errorResponse(request, 400, 'Please enter a valid email address.');
 
-  // PR-2 abuse hardening (PREPROD_PLAN Decision 4): D1 fixed-window counters — per-IP hourly cap
-  // when the client IP is known (behind Cloudflare it always is; locally wrangler dev sends no IP
-  // headers, so this stays inert and the smoke suites keep working), plus a site-wide daily cap that
-  // protects the Brevo quota once live. Checked before token creation so floods never reach D1 writes.
-  const ip = clientIp(request);
-  if (ip) {
-    const rl = await hitRateLimit(env, `link-ip:${ip}`, linkPerHourIp(env));
-    if (!rl.allowed) return errorResponse(request, 429, 'Too many sign-in link requests from this address — please try again later.');
-  }
-  const globalRl = await hitRateLimit(env, 'link-global', linkPerDayGlobal(env), 'day');
-  if (!globalRl.allowed) return errorResponse(request, 429, 'Sign-in links are temporarily paused site-wide — please try again tomorrow.');
-
-  // One link per minute per email (D1 counter query — portable rate limiting).
-  const recent = await getFirst(
-    env,
-    `SELECT COUNT(*) AS n FROM magic_links WHERE email = ? AND created_at > datetime('now', '-60 seconds')`,
-    [email],
-  );
-  if ((recent?.n ?? 0) > 0) return errorResponse(request, 429, 'Please wait a minute before requesting another link.');
-
-  const token = await createMagicLinkToken(env, email);
-
-  // PR-3a opportunistic D1 hygiene (PREPROD_PLAN): piggyback dead-row cleanup on the
-  // request-link path — magic_links purge + stale rate-limit window pruning. Both are
-  // bounded no-ops at village scale and best-effort inside their modules; this path is
-  // already capped (~200 link requests/day site-wide), so no throttle machinery needed.
-  await purgeExpiredMagicLinks(env);
-  await pruneStaleWindows(env);
+  const token = newMagicLinkToken();
+  const result = await reserveLink(env, email, await sha256Hex(token),
+    '+' + MAGIC_LINK_TTL_MINUTES + ' minutes', clientIp(request), linkPerHourIp(env), linkPerDayGlobal(env));
+  if (result === 'ip') return errorResponse(request, 429, 'Too many sign-in link requests from this address — please try again later.');
+  if (result === 'global') return errorResponse(request, 429, 'Sign-in links are temporarily paused site-wide — please try again tomorrow.');
+  if (result !== 'ok') return errorResponse(request, 429, 'Please wait a minute before requesting another link.');
+  try { await pruneLinkHistory(env); } catch { /* Best-effort, retry on the next successful request. */ }
   const origin = new URL(request.url).origin + (env.previewPrefix || '');
   const link = `${origin}/api/auth/verify?token=${encodeURIComponent(token)}${loginQuery(new URL(request.url), '&')}`;
   const message = {
