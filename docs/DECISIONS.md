@@ -73,3 +73,7 @@ Decomposed the 1,072-line `src/worker/routes/village.js` into four acyclic sibli
 ## 19 December 2026 · Production beta covers
 
 Beta testers use production. Include covers in v0.13 with separate private Standard buckets and budgets. Require the production village hostname to match the listing. Keep the standalone preview and test fixtures on UAT.
+
+## 0.15 · Cover validation and CPU
+
+Use the Images binding on upload only. Decode the single metadata-free WebP to PNG, verify dimensions and discard that result. R2 receives the original 640 × 360 or smaller WebP. This removes WASM startup on unrelated routes. Keep the independent local decoder for tests and portability. The daily cap of 150 bounds this application's transformations to 4,650 per 31 UTC days per account. Check other account usage and the [free allowance](https://developers.cloudflare.com/images/pricing/) before promotion. Do not enable a paid plan. No production change until approval.

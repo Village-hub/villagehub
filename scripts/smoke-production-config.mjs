@@ -11,6 +11,7 @@ assert.throws(() => productionConfig({ ...ids, UAT_ACCOUNT_ID: ids.CLOUDFLARE_AC
 assert.throws(() => productionConfig({ ...ids, PRODUCTION_DATABASE_ID: '0019513E-805A-4114-9697-EC0358825094' }));
 const config = productionConfig(ids);
 assert.equal(config.main, './src/worker/entry.js');
+assert.deepEqual(config.images, { binding: 'IMAGES' });
 assert.deepEqual(config.r2_buckets, [{ binding: 'COVERS', bucket_name: 'village-hub-production-covers' }]);
 assert.deepEqual(config.observability, { enabled: false });
 assert.deepEqual(productionConfig({ ...ids, PRODUCTION_OBSERVABILITY: 'live' }).observability, {
