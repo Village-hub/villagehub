@@ -750,7 +750,9 @@ function homeSnapshot(queries) {
       return '?';
     });
     const fields = sectionFields[i].split(' ').map(name => "'" + name + "'," + name);
-    return '(SELECT json_group_array(json_object(' + fields.join(',') + ')) FROM (' + source + '))';
+    // A scalar subquery can lose its JSON subtype across SQLite versions.
+    // Mark each array explicitly so the outer json_array never quotes it.
+    return 'json((SELECT json_group_array(json_object(' + fields.join(',') + ')) FROM (' + source + ')))';
   });
   return { sql: `WITH hub AS MATERIALIZED (SELECT * FROM villages WHERE slug=?)
     SELECT hub.id, hub.slug, hub.name, hub.status, hub.content_json,
