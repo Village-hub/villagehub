@@ -1,5 +1,5 @@
 /**
- * Village Hub — Worker entry point.
+ * Village Hub - Worker entry point.
  *
  * Routing note (Cloudflare default with static assets): files in ./public are
  * served automatically WITHOUT invoking this script; only requests that match
@@ -8,7 +8,7 @@
  *
  * PR-2 abuse hardening (PREPROD_PLAN): security headers on every Worker-rendered response, a
  * same-origin check for state-changing methods, /api/health uptime probe, and a global error
- * boundary — all wrapped around the original dispatcher below without changing routing order.
+ * boundary - all wrapped around the original dispatcher below without changing routing order.
  */
 import { handleRequestLink, handleVerify, handleLogout } from './routes/auth.js';
 import { handleManage } from './routes/manage.js';
@@ -23,11 +23,11 @@ import { handleCover } from './routes/covers.js';
 import { layout } from './lib/html.js';
 
 /** Bump alongside package.json at release time (PREPROD_PLAN PR-2); surfaced by /api/health.
- *  NOT exported from this module — workerd treats every named export as a Handler entry, so a plain
+ *  NOT exported from this module - workerd treats every named export as a Handler entry, so a plain
  *  string export crashes the runtime ("Incorrect type for map entry"). */
 const VERSION = '0.15.0';
 
-// PREPROD_PLAN PR-2: CSP is strict for scripts — the app's only inline handler (the event-delete
+// PREPROD_PLAN PR-2: CSP is strict for scripts - the app's only inline handler (the event-delete
 // confirm in routes/village.js) moved to public/app.js + data-confirm, so no script unsafe-inline
 // is needed. Styles keep 'unsafe-inline' because layout() and the apex landing embed <style> blocks;
 // form-action 'self' + frame-ancestors 'none' close off cross-site form posts and clickjacking.
@@ -54,7 +54,7 @@ function withSecurityHeaders(response) {
  */
 function isSameOrigin(request, url) {
   const origin = request.headers.get('origin');
-  if (origin === null) return true; // non-browser client — SameSite=Lax remains the primary defence
+  if (origin === null) return true; // non-browser client - SameSite=Lax remains the primary defence
   try {
     return new URL(origin).origin === url.origin;
   } catch {
@@ -64,11 +64,11 @@ function isSameOrigin(request, url) {
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/** PR-2 global error boundary page — friendly 500 through the shared layout() shell. */
+/** PR-2 global error boundary page - friendly 500 through the shared layout() shell. */
 function errorBoundaryPage() {
   const body = `
     <h1>Something went wrong</h1>
-    <div class="banner err">The site hit an unexpected error while handling this request. It has been logged — please try again, and if it keeps happening, let the village maintainers know.</div>
+    <div class="banner err">The site hit an unexpected error while handling this request. It has been logged - please try again, and if it keeps happening, let the village maintainers know.</div>
     <p><a href="/">← Back to the start page</a></p>`;
   return new Response(layout({ title: 'Something went wrong', body }), { status: 500, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
@@ -110,7 +110,7 @@ export default {
       return secure(Response.redirect(destination.href, 308));
     }
 
-    // PR-2: same-origin check on state-changing methods — CSRF defence-in-depth behind the
+    // PR-2: same-origin check on state-changing methods - CSRF defence-in-depth behind the
     // SameSite=Lax session cookie (single choke point: covers apex API routes AND village-host POSTs).
     if (!SAFE_METHODS.has(request.method) && !isSameOrigin(request, url)) {
       return secure(
@@ -141,7 +141,7 @@ export default {
   },
 };
 
-/** Original route dispatcher — routing order unchanged; wrapped by fetch() above (PR-2). */
+/** Original route dispatcher - routing order unchanged; wrapped by fetch() above (PR-2). */
 async function dispatch(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -152,7 +152,7 @@ async function dispatch(request, env) {
       { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
   }
 
-  // PR-2: uptime probe (PREPROD_PLAN Track B item 6 — UptimeRobot etc.); version tracks package.json.
+  // PR-2: uptime probe (PREPROD_PLAN Track B item 6 - UptimeRobot etc.); version tracks package.json.
   if (path === '/api/health') return Response.json({ ok: true, version: VERSION });
   const cover = path.match(/^\/api\/covers\/([a-z0-9-]{1,63})\/([1-9]\d*)$/);
   if (cover && !env.previewSlug) return handleCover(request, env, cover[1], Number(cover[2]));
@@ -163,7 +163,7 @@ async function dispatch(request, env) {
   if (path === '/api/auth/logout') return handleLogout(request, env);
   if (path === '/manage' || path === '/manage/') return handleManage(request, env);
 
-  // PR-4 launch readiness: site-level public routes on every host — privacy notice, sitemap, robots.
+  // PR-4 launch readiness: site-level public routes on every host - privacy notice, sitemap, robots.
   if (path === '/privacy' || path === '/privacy/') return handlePrivacy(request, env);
   if (path === '/sitemap.xml') return handleSitemap(request, env);
   if (path === '/robots.txt') return handleRobots(request, env);
@@ -180,11 +180,11 @@ async function dispatch(request, env) {
     return Response.json({ error: 'Not implemented yet' }, { status: 501 });
   }
 
-  // Phase 4: village subdomains (<slug>.villagehub.uk). Pure string logic — no CF APIs.
+  // Phase 4: village subdomains (<slug>.villagehub.uk). Pure string logic - no CF APIs.
   const villageResponse = await handleVillageHost(request, env);
   if (villageResponse) return villageResponse;
 
-  // Phase 6: the apex landing is Worker-rendered now (routes/directory.js — D1 village
+  // Phase 6: the apex landing is Worker-rendered now (routes/directory.js - D1 village
   // directory + ?q= search), replacing the former static public/index.html. Only non-village
   // hosts reach here, so '/' always means the apex landing on this branch.
   if (path === '/' || path === '' || path === '/index.html') return handleDirectory(request, env);
@@ -194,14 +194,14 @@ async function dispatch(request, env) {
     const assetResponse = await env.ASSETS.fetch(request);
     // PR-4 launch readiness: unknown paths on non-village hosts get a branded 404 page
     // (real 404 status, so search engines don't index it) instead of Cloudflare's default.
-    // Village subdomains never reach here — handleVillageHost() above answers them first.
+    // Village subdomains never reach here - handleVillageHost() above answers them first.
     if (assetResponse.status === 404) return withSecurityHeaders(notFoundPage());
     return assetResponse;
   }
   return notFoundPage();
 }
 
-/** PR-4 branded 404 for unknown paths on apex/localhost hosts — through the shared layout() shell. */
+/** PR-4 branded 404 for unknown paths on apex/localhost hosts - through the shared layout() shell. */
 function notFoundPage() {
   const body = `
     <h1>Page not found</h1>

@@ -1,4 +1,4 @@
-/* Village Hub — warm & rural theme. No frameworks, system fonts, CSS only. */
+/* Village Hub - warm & rural theme. No frameworks, system fonts, CSS only. */
 
 :root {
   --green-900: #1f3d2b;
@@ -248,8 +248,8 @@ h1, h2, h3 {
   color: #8c2f2f;
 }
 
-/* PR-4 a11y: visible keyboard focus everywhere (WCAG 2.4.7). Dual-tone ring — dark green
-   outline + light honey halo — guarantees ≥3:1 contrast against both light (cream/paper) and
+/* PR-4 a11y: visible keyboard focus everywhere (WCAG 2.4.7). Dual-tone ring - dark green
+   outline + light honey halo - guarantees ≥3:1 contrast against both light (cream/paper) and
    dark (green footer/header) surfaces, whatever the element sits on. */
 :focus-visible {
   outline: 3px solid #1f3d2b;
@@ -264,7 +264,7 @@ h1, h2, h3 {
   :focus-visible, .search input:focus-visible { outline: 3px solid Highlight; }
 }
 
-/* Skip link — visually hidden until focused (Web Interface Guidelines: skip link for main content) */
+/* Skip link - visually hidden until focused (Web Interface Guidelines: skip link for main content) */
 .skip-link {
   position: absolute; left: -9999px; top: 0; z-index: 100;
   background: var(--green-700); color: var(--cream);

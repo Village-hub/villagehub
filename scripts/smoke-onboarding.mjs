@@ -8,7 +8,7 @@
  *   node scripts/smoke-onboarding.mjs      (or: npm run smoke:onboarding)
  *
  * The script ensures SITE_OWNER_EMAILS is present in .dev.vars itself. If the running
- * wrangler dev did not hot-reload that change, it says so and exits — restart once, re-run.
+ * wrangler dev did not hot-reload that change, it says so and exits - restart once, re-run.
  * Deterministic across runs: scripts/reset-smoke-onboarding.sql wipes smoke-pattern state first.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -97,7 +97,7 @@ function d1(sql) {
 try {
   d1(`SELECT role_intent FROM users LIMIT 1`);
 } catch {
-  console.error('users.role_intent missing — run `npm run db:migrate:local` first (migration 0005_onboarding.sql).');
+  console.error('users.role_intent missing - run `npm run db:migrate:local` first (migration 0005_onboarding.sql).');
   process.exit(1);
 }
 
@@ -127,7 +127,7 @@ async function signIn(email) {
     body: JSON.stringify({ email }),
   });
   const token = await freshTokens(before);
-  if (!token) throw new Error(`no magic link captured for ${email} — is ${LOG} being written?`);
+  if (!token) throw new Error(`no magic link captured for ${email} - is ${LOG} being written?`);
   // Issue #13 hardening: GET verify renders a confirmation interstitial; the token is
   // consumed by POSTing it back (form-encoded), exactly as the interstitial form does.
   const res = await fetch(`${BASE}/api/auth/verify`, {

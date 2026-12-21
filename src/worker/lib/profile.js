@@ -263,12 +263,12 @@ function profileSections(listing, now, website, separateActions) {
     today?.mode === 'arrange' ? 'By arrangement today' : today?.mode === 'closed' ? (group ? 'No meeting today' : 'Closed today') : '';
   const rows = Object.entries(hours).map(([i, h]) => {
     const slot = h.mode === 'closed' ? (group ? 'No meeting' : 'Closed') :
-      h.mode === 'arrange' ? 'By arrangement' : esc(h.start + '–' + h.end);
-    return `<li>${days[i]} · ${slot}${h.second ? ', ' + esc(h.second + '–' + h.finish) : ''}</li>`;
+      h.mode === 'arrange' ? 'By arrangement' : esc(h.start + '-' + h.end);
+    return `<li>${days[i]} · ${slot}${h.second ? ', ' + esc(h.second + '-' + h.finish) : ''}</li>`;
   });
   const schedule = `<details class="schedule" open><summary>${group ? 'Meeting times' : 'Opening hours'}${badge ? ' · <strong>' + badge + '</strong>' : ''}</summary>
     ${upcoming.length ? `<h3>Special hours</h3><ul>${upcoming.map(e =>
-      `<li>${esc(e.from === e.until ? e.from : e.from + ' to ' + e.until)} · ${e.start ? esc(e.start + '–' + e.end) : 'Closed'}</li>`).join('')}</ul><strong>Regular hours</strong>` : ''}
+      `<li>${esc(e.from === e.until ? e.from : e.from + ' to ' + e.until)} · ${e.start ? esc(e.start + '-' + e.end) : 'Closed'}</li>`).join('')}</ul><strong>Regular hours</strong>` : ''}
     ${group && rows.length ? nextMeeting(profile, now) : ''}
     <ul>${rows.join('')}</ul><small>All times are UK local time.</small></details>`;
   const call = !group && profile.availability === 'call';

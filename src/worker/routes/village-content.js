@@ -60,7 +60,7 @@ export function villageFeed(village, url, canPost, { size, filter, page }, rows)
   </section>`;
 }
 
-/** GET /feed — RSS 2.0 of recent feed posts for this village (reader subscription). */
+/** GET /feed - RSS 2.0 of recent feed posts for this village (reader subscription). */
 export async function handleFeedRss(env, village, url) {
   const posts = await publicPosts(env, village.id, 30);
   const base = url.origin + (env.previewPrefix || '');
@@ -73,7 +73,7 @@ export async function handleFeedRss(env, village, url) {
   }));
 
   const xml = buildRssFeed({
-    title: `${village.name} — Village Hub feed`,
+    title: `${village.name} - Village Hub feed`,
     link: base,
     description: `Recent posts from the ${village.name} village feed.`,
     items,
@@ -86,7 +86,7 @@ export async function handleFeedRss(env, village, url) {
 export async function handleListingSubmission(request, env, village, url) {
   if (request.method !== 'POST') return renderSubmitForm(village, url, await listingCategories(env, village.id));
 
-  // PR-2 abuse hardening (PREPROD_PLAN Decision 4): per-IP hourly cap on anonymous /submit floods —
+  // PR-2 abuse hardening (PREPROD_PLAN Decision 4): per-IP hourly cap on anonymous /submit floods -
   // 'auto' villages publish instantly, so an unthrottled form is a free directory-spam vector. Only
   // enforced when the client IP is known; see lib/rate-limit.js for the bucket/window design.
   const ip = clientIp(request);
@@ -96,14 +96,14 @@ export async function handleListingSubmission(request, env, village, url) {
       return new Response(
         layout({
           title: 'Too many suggestions',
-          body: `<h1>Slow down</h1><div class="banner err">You've suggested too many listings from this address recently — please try again later.</div><p><a href="/submit">← Back to the form</a></p>`,
+          body: `<h1>Slow down</h1><div class="banner err">You've suggested too many listings from this address recently - please try again later.</div><p><a href="/submit">← Back to the form</a></p>`,
         }),
         { status: 429, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
       );
     }
   }
 
-  // POST: create a listing. No auth required — the village's moderation_level decides whether it
+  // POST: create a listing. No auth required - the village's moderation_level decides whether it
   // publishes instantly ('auto') or waits in the owner's queue. Credit the signed-in
   // submitter independently of ownership, including suggestions left unclaimed.
   const formData = await request.formData().catch(() => null);
@@ -119,7 +119,7 @@ export async function handleListingSubmission(request, env, village, url) {
   if (urlField.length > 500) return renderSubmitForm(village, url, categories, formData, 'Website links must be 500 characters or fewer.', [], 'url');
 
   if (!title) return renderSubmitForm(village, url, categories, formData, 'Please enter a title.', [], 'title');
-  // Fleet review 2026-12-11 (High): only absolute http(s) links are accepted — escapeHtml stops
+  // Fleet review 2026-12-11 (High): only absolute http(s) links are accepted - escapeHtml stops
   // attribute breakout but not javascript:/data: schemes inside <a href>. The scheme gate lives in
   // lib/validate.js; the village-page render re-checks stored rows as defence in depth.
   if (urlField && !isHttpUrl(urlField)) return renderSubmitForm(village, url, categories, formData, 'Website link must start with http:// or https://.', [], 'url');
@@ -191,7 +191,7 @@ function renderSubmitForm(village, url, categories, formData, error, matches = [
   return htmlPage('Suggest a listing', body);
 }
 
-/** GET /groups/<slug> — structured group page (about, meets, activities, contacts, how-to-join). */
+/** GET /groups/<slug> - structured group page (about, meets, activities, contacts, how-to-join). */
 export async function handleGroupPage(env, village, url, gSlug) {
   const group = await getFirst(
     env,
@@ -200,7 +200,7 @@ export async function handleGroupPage(env, village, url, gSlug) {
   );
   if (!group) return missingPage('Group');
 
-  // Structured optional fields — only render rows that have content (migration 0003 design note).
+  // Structured optional fields - only render rows that have content (migration 0003 design note).
   const fieldRows = [];
   const pushRow = (label, value) => {
     const text = String(value || '').trim();
@@ -215,7 +215,7 @@ export async function handleGroupPage(env, village, url, gSlug) {
   const body = `
     <h1>${escapeHtml(group.title)}</h1>
     <p class="muted">A group in ${escapeHtml(village.name)}</p>
-    ${fieldRows.length ? `<dl class="card" style="margin:1rem 0">${fieldRows.join('\n        ')}</dl>` : '<div class="card"><p class="muted">This group page has no details yet — its owners can add them from the Manage dashboard.</p></div>'}
+    ${fieldRows.length ? `<dl class="card" style="margin:1rem 0">${fieldRows.join('\n        ')}</dl>` : '<div class="card"><p class="muted">This group page has no details yet - its owners can add them from the Manage dashboard.</p></div>'}
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
 
   return htmlPage(group.title, body);
@@ -296,7 +296,7 @@ function renderPostForm(village, access, selected, error) {
         <textarea id="body" name="body" rows="6" required maxlength="2000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit"></textarea>
         <button type="submit">Publish to feed</button>
       </form>
-      <p class="muted">Text-first, chronological — no comments or likes by design.</p>
+      <p class="muted">Text-first, chronological - no comments or likes by design.</p>
     </div>
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
   return htmlPage('Post to the feed', body);

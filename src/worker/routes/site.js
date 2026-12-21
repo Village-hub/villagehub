@@ -2,21 +2,21 @@ import { uatHost, villagePath } from '../lib/uat.js';
 /**
  * Site-level public routes available on every host (PR-4 launch readiness).
  *
- * - GET /privacy     — plain-English privacy notice. Explains what is stored and why, the
+ * - GET /privacy     - plain-English privacy notice. Explains what is stored and why, the
  *                      self-service erasure flow (/manage → danger zone) and how to reach a
  *                      human. Deliberately host-agnostic: identical copy on apex and village
- *                      subdomains (no per-village legal text — that's a post-launch decision).
- * - GET /sitemap.xml — every public URL, built from D1 at request time so new villages appear
+ *                      subdomains (no per-village legal text - that's a post-launch decision).
+ * - GET /sitemap.xml - every public URL, built from D1 at request time so new villages appear
  *                      without a deploy. Hosts are derived from the request itself (works on
  *                      apex + village subdomains) and village URLs use VILLAGE_DOMAIN
  *                      (lib/village.js), never CF-specific APIs (EXIT_PLAN rule 2).
- * - GET /robots.txt  — allows everything, points at the sitemap.
+ * - GET /robots.txt  - allows everything, points at the sitemap.
  */
 import { getAll } from '../lib/db.js';
 import { contactLink, layout, escapeHtml } from '../lib/html.js';
 import { villageDomain } from '../lib/village.js';
 
-/** The request's own origin — privacy page and robots/sitemap stay host-agnostic. */
+/** The request's own origin - privacy page and robots/sitemap stay host-agnostic. */
 function siteOrigin(request) {
   return new URL(request.url).origin;
 }
@@ -81,7 +81,7 @@ export async function handlePrivacy(request, env) {
 
 export async function handleSitemap(request, env) {
   const origin = siteOrigin(request);
-  // Village slugs come from D1 at request time — a newly approved village appears in the
+  // Village slugs come from D1 at request time - a newly approved village appears in the
   // sitemap immediately, no deploy needed. Suspension also removes a village from discovery.
   const villages = await getAll(env, `SELECT slug FROM villages WHERE status = 'active' ORDER BY slug ASC`, []);
 

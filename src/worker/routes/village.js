@@ -1,11 +1,11 @@
 /**
  * Village subdomain routing (Phase 4).
  *
- * <slug>.villagehub.uk → D1 lookup by slug. Pure string logic only — no CF-specific
+ * <slug>.villagehub.uk → D1 lookup by slug. Pure string logic only - no CF-specific
  * APIs, so this works unchanged on any host that can set a custom domain / wildcard
  * route (EXIT_PLAN.md rules 2 & 4). Local dev uses the *.localhost convention
  * (browsers resolve every <slug>.localhost to loopback; Node does not, so the smoke
- * test overrides DNS lookup per-request — see scripts/smoke-village.mjs) and
+ * test overrides DNS lookup per-request - see scripts/smoke-village.mjs) and
  * lib/village.js.
  *
  * Events, feeds, submissions, group pages, and shared helpers live in sibling
@@ -102,14 +102,14 @@ export async function handleVillageHost(request, env) {
     return handleEventsManage(request, env, village, url);
   }
   if (/^\/events\/\d+$/.test(path)) return handleEventDetailRoute(request, env, village, url, path);
-  // Phase 6: subscription feeds — RSS for readers, aggregate .ics for calendar apps.
+  // Phase 6: subscription feeds - RSS for readers, aggregate .ics for calendar apps.
   if (path === '/feed') return handleFeedRss(env, village, url);
   if (path === '/events.ics') return handleEventsIcsSubscription(env, village);
   if (path === '/submit' || path === '/api/listings/create') return handleListingSubmission(request, env, village, url);
   // Phase 5: public group pages rendered from structured fields (/groups/<slug>).
   const groupMatch = path.match(/^\/groups\/([a-z0-9]+(-[a-z0-9]+)*)$/);
   if (groupMatch) return handleGroupPage(env, village, url, groupMatch[1]);
-  // Phase 5: feed posting — owners only; everyone else gets the login nudge.
+  // Phase 5: feed posting - owners only; everyone else gets the login nudge.
   if (path === '/post' || path === '/api/posts/create') return handleFeedPost(request, env, village, url);
 
   // Unknown paths on a village subdomain → village-specific 404.
@@ -245,7 +245,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     </form>` : ''}
     ${query || kind || category || onlyOpen ? `<p class="directory-results"><strong>${resultCount} ${resultCount === 1 ? 'result' : 'results'}</strong>
       <a href="/#directory">Clear filters</a></p>` : ''}
-    ${pages > 1 ? `<p>Showing ${offset+1}–${Math.min(resultCount, offset+size)} of ${resultCount}</p>` : ''}
+    ${pages > 1 ? `<p>Showing ${offset+1}-${Math.min(resultCount, offset+size)} of ${resultCount}</p>` : ''}
     ${[...byCategory.entries()].map(([catName, items]) => `
       <h3 class="directory-heading">${escapeHtml(catName)} <span>${items.length}</span></h3>
       <div class="directory-list">
@@ -259,7 +259,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
         </article>`).join('\n        ')}
       </div>`).join('\n    ') || (categories.length
         ? (onlyOpen && kind === 'group' ? '<p>To see groups, untick “Businesses open now” and search again.</p>' : '<p>No listings match these filters.</p>')
-        : '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>')}
+        : '<p class="muted">No published listings yet - be the first to <a href="/submit">suggest one</a>.</p>')}
     ${pages > 1 ? `<nav class="feed-links" aria-label="Directory pages">
       ${page > 1 ? `<a href="${directoryPage(page-1)}">Previous listings</a>` : ''}
       <span>Page ${page} of ${pages}</span>
@@ -365,7 +365,7 @@ function missingVillage(url, slug, env) {
   const body = `
     <h1>Village not found</h1>
     <div class="banner err">No village with the slug <span class="slug">${escapeHtml(slug)}</span> exists yet.</div>
-    <p><a href="/request-village">Request a page for ${escapeHtml(slug)} →</a> — new villages are approved by a Site Owner.</p>
+    <p><a href="/request-village">Request a page for ${escapeHtml(slug)} →</a> - new villages are approved by a Site Owner.</p>
     <p><a href="${escapeHtml(directory)}/">← Village Hub home</a></p>`;
   return htmlPage('Village not found', body, { status: 404 });
 }

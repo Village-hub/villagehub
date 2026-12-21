@@ -1,5 +1,5 @@
 /**
- * ICS (RFC 5545) builder — pure string functions, no CF-specific APIs.
+ * ICS (RFC 5545) builder - pure string functions, no CF-specific APIs.
  * Produces a downloadable VCALENDAR for one-off events (Phase 4 v1).
  *
  * Timestamps are emitted in UTC ('...Z') per the storage convention; calendar
@@ -69,7 +69,7 @@ export function buildEventIcs({ uid, startsAtUtc, endsAtUtc, title, description 
 /**
  * Build a multi-event VCALENDAR for subscription feeds (Phase 6 `/events.ics`).
  * Rows whose starts_at cannot be parsed are skipped rather than failing the whole
- * feed — one corrupt legacy row must not break every subscriber's calendar app.
+ * feed - one corrupt legacy row must not break every subscriber's calendar app.
  * @param {object} opts
  * @param {string} [opts.calendarName] shown as X-WR-CALNAME by calendar apps
  * @param {Array<{uid:string, startsAtUtc:string, endsAtUtc?:?string, title:string, description?:string, location?:string}>} opts.events
@@ -85,7 +85,7 @@ export function buildCalendarIcs({ calendarName = 'Village Hub', events = [] }) 
     contentLine(`X-WR-CALNAME:${escapeIcsText(calendarName)}`),
   ];
   for (const e of events) {
-    if (Number.isNaN(parseUtc(e.startsAtUtc))) continue; // unrenderable row — skip, keep the feed alive
+    if (Number.isNaN(parseUtc(e.startsAtUtc))) continue; // unrenderable row - skip, keep the feed alive
     lines.push(...veventLines(e));
   }
   lines.push('END:VCALENDAR');

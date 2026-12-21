@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Phase 5 self-serve smoke test — feed posting, pinning exclusivity, group pages,
+ * Phase 5 self-serve smoke test - feed posting, pinning exclusivity, group pages,
  * editor-role limits and owner-mediated listing claims. Requires a running dev server
  * whose stdout is captured to dev-server.log (the console mail provider prints magic
  * links there):
@@ -12,7 +12,7 @@
  * Runs against a dedicated village ('smokephase5', moderation_level='auto') that the
  * script seeds itself; scripts/reset-smoke-phase5.sql wipes its state first, so every
  * run is deterministic. Village-subdomain requests go through vfetch(), which overrides
- * DNS lookup per-request (same pattern as smoke-village.mjs — Node on Windows does not
+ * DNS lookup per-request (same pattern as smoke-village.mjs - Node on Windows does not
  * resolve *.localhost). Session cookies are stateless HMAC values verified by email only,
  * so the apex sign-in cookie works unchanged on the subdomain host.
  */
@@ -31,8 +31,8 @@ const VILLAGE_HOST = process.env.VILLAGE_HOST || `${VILLAGE_SLUG}.localhost`;
 // Fixed smoke identities (all match the reset SQL's LIKE 'smoke-%@example.org' pattern).
 const OWNER_EMAIL = 'smoke-p5owner@example.org';
 const EDITOR_EMAIL = 'smoke-p5editor@example.org'; // granted Village Editor mid-run by the owner
-const PLAIN_EMAIL = 'smoke-p5plain@example.org';   // signed in, holds no roles — negative checks
-const GHOST_EMAIL = 'smoke-p5ghost@example.org';   // never signs in — v1 grant-rule target
+const PLAIN_EMAIL = 'smoke-p5plain@example.org';   // signed in, holds no roles - negative checks
+const GHOST_EMAIL = 'smoke-p5ghost@example.org';   // never signs in - v1 grant-rule target
 
 let pass = 0;
 let fail = 0;
@@ -102,7 +102,7 @@ function d1(sql) {
 /**
  * fetch-alike for village-subdomain hosts: resolves any hostname to loopback via a custom
  * DNS lookup, so <slug>.localhost works without OS-level resolution (smoke-village.mjs
- * pattern — Node on Windows does not resolve *.localhost natively).
+ * pattern - Node on Windows does not resolve *.localhost natively).
  */
 function vfetch(pathname, { host = VILLAGE_HOST, method = 'GET', headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
@@ -113,7 +113,7 @@ function vfetch(pathname, { host = VILLAGE_HOST, method = 'GET', headers = {}, b
         path: pathname,
         method,
         headers,
-        // Node 24 calls custom lookups with all:true — must return an address array.
+        // Node 24 calls custom lookups with all:true - must return an address array.
         lookup: (_hostname, _options, callback) => callback(null, [{ address: '127.0.0.1', family: 4 }]),
       },
       (res) => {
@@ -138,7 +138,7 @@ try {
   d1(`SELECT owner_user_id, kind FROM listings LIMIT 1`);
   d1(`SELECT COUNT(*) AS n FROM group_pages`);
 } catch {
-  console.error('Phase 5 schema missing — run `npm run db:migrate:local` first (migrations 0003/0004).');
+  console.error('Phase 5 schema missing - run `npm run db:migrate:local` first (migrations 0003/0004).');
   process.exit(1);
 }
 
@@ -154,7 +154,7 @@ async function signIn(email) {
     body: JSON.stringify({ email }),
   });
   const token = await freshTokens(before);
-  if (!token) throw new Error(`no magic link captured for ${email} — is ${LOG} being written?`);
+  if (!token) throw new Error(`no magic link captured for ${email} - is ${LOG} being written?`);
   // Issue #13 hardening: GET verify renders a confirmation interstitial; the token is
   // consumed by POSTing it back (form-encoded), exactly as the interstitial form does.
   const res = await fetch(`${BASE}/api/auth/verify`, {
@@ -187,7 +187,7 @@ async function vpost(pathname, cookie, fields) {
 // --- 1. explicit owner grant + moderator UI visibility --------------------------------
 const ownerCookie = await signIn(OWNER_EMAIL);
 check('owner identity signs in (session cookie issued)', Boolean(ownerCookie));
-if (!ownerCookie) { console.error(`No session for ${OWNER_EMAIL} — is ${LOG} being written?`); process.exit(1); }
+if (!ownerCookie) { console.error(`No session for ${OWNER_EMAIL} - is ${LOG} being written?`); process.exit(1); }
 {
   const anonHtml = await (await vfetch('/')).text();
   check('village home renders for anonymous visitors', anonHtml.includes('Smoke Phase Five'));
@@ -263,7 +263,7 @@ let editorCookie;
   const level = d1(`SELECT moderation_level FROM villages WHERE slug = '${VILLAGE_SLUG}'`);
   check('village moderation level unchanged after editor attempt', String(level[0]?.moderation_level) === 'auto');
 
-  // Owner CAN change it — and we restore 'auto' for the next run.
+  // Owner CAN change it - and we restore 'auto' for the next run.
   const ownSettings = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/settings`, ownerCookie, { moderation_level: 'approve_all' });
   check('owner can change the moderation level', ownSettings.status === 302 && ownSettings.location.startsWith('/manage?ok='));
   const back = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/settings`, ownerCookie, { moderation_level: 'auto' });
@@ -274,7 +274,7 @@ let editorCookie;
 // --- 4. listing review queue + owner-mediated claims -----------------------------------
 {
   // Seed an unowned pending listing directly in D1: anonymous /submit submissions leave
-  // owner_user_id NULL — that is the claimable state this endpoint mediates.
+  // owner_user_id NULL - that is the claimable state this endpoint mediates.
   execSync(`npx wrangler d1 execute village-hub-db --local --command "INSERT INTO listings (village_id, category_id, title, description, url, status, featured, kind, owner_user_id) VALUES (${VID}, NULL, 'P5 claim target', '', '', 'pending', 0, 'business', NULL)"`, { stdio: 'ignore' });
   const rows = d1(`SELECT id FROM listings WHERE village_id = ${VID} AND status = 'pending'`);
   check('seeded pending listing is visible in D1', rows.length === 1);
@@ -312,14 +312,14 @@ let editorCookie;
   const reClaim = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/claim`, ownerCookie, { listing_id: String(listingId) });
   check('re-claiming an already-owned listing is refused', reClaim.status === 302 && reClaim.location.includes('already has an owner'));
 
-  // Owner approval of the (now claimed) pending listing still works — claims don't touch review.
+  // Owner approval of the (now claimed) pending listing still works - claims don't touch review.
   const approve = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/${listingId}/approve`, ownerCookie, {});
   check('owner can approve a listing', approve.status === 302 && approve.location.startsWith('/manage?ok='));
 }
 
 // --- 4b. listing ownership succession (migration 0006) -----------------------------------
 {
-  // A second listing owned by the plain user — seeded via /submit on the auto village, which
+  // A second listing owned by the plain user - seeded via /submit on the auto village, which
   // stamps owner_user_id AND (new invariant) a matching listing_owners row.
   const submit = await vpost('/submit', plainCookie, { mode_0: 'arrange', title: 'P5 succession target', description: '', url: '' });
   check('plain user can submit a listing on the auto village', (await submit.text()).includes('is live'));
@@ -359,7 +359,7 @@ let editorCookie;
   const firstRemove = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'remove', email: OWNER_EMAIL });
   check('co-owner can be removed while another owner remains', firstRemove.status === 302 && firstRemove.location.includes('is no longer an owner'));
   const lastRemove = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'remove', email: PLAIN_EMAIL });
-  check('removing the last owner is refused — add a replacement first', lastRemove.status === 302 && lastRemove.location.includes('Cannot remove the last owner'));
+  check('removing the last owner is refused - add a replacement first', lastRemove.status === 302 && lastRemove.location.includes('Cannot remove the last owner'));
 
   // Transfer: primary ownership moves to a new co-owner and the old primary is demoted out.
   const transferAdd = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'add', email: EDITOR_EMAIL });
@@ -388,7 +388,7 @@ let editorCookie;
 {
   const posts = d1(`SELECT id, author_email, body FROM posts WHERE village_id = ${VID} ORDER BY id ASC`);
   check('two feed posts exist (both by owner)', posts.length === 2);
-  const postA = posts[0]; // owner's — older created_at
+  const postA = posts[0]; // owner's - older created_at
   const postB = posts[1]; // second announcement
   check('moderation keeps author identities', postA.author_email === OWNER_EMAIL && postB.author_email === OWNER_EMAIL);
 
@@ -413,7 +413,7 @@ let editorCookie;
   const flags = d1(`SELECT id, featured FROM posts WHERE village_id = ${VID} ORDER BY id ASC`);
   const flagA = Number(flags.find((p) => String(p.id) === String(postA.id))?.featured ?? -1);
   const flagB = Number(flags.find((p) => String(p.id) === String(postB.id))?.featured ?? -1);
-  check('pinning is exclusive — only the newest pin stays featured', flagA === 0 && flagB === 1);
+  check('pinning is exclusive - only the newest pin stays featured', flagA === 0 && flagB === 1);
 
   // Unpin clears it; the marker disappears from home.
   const unfeature = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/posts/${postB.id}/unfeature`, ownerCookie, {});
@@ -423,7 +423,7 @@ let editorCookie;
   const homeAfter = await (await vfetch('/')).text();
   check('home no longer shows the pin marker', !homeAfter.includes('📌'));
 
-  // Content moderation accepts owner OR editor — the editor can pin too.
+  // Content moderation accepts owner OR editor - the editor can pin too.
   const edFeature = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/posts/${postA.id}/feature`, editorCookie, {});
   check('Village Editor can pin a feed post', edFeature.status === 302 && edFeature.location.includes('Pinned'));
 
@@ -435,7 +435,7 @@ let editorCookie;
   const homeDel = await (await vfetch('/')).text();
   check('home no longer renders the deleted post body', !homeDel.includes(String(postB.body)));
 
-  // Governance audit trail (migration 0009): the post row is gone, so this event IS the record —
+  // Governance audit trail (migration 0009): the post row is gone, so this event IS the record -
   // actor, target post id and the author's email survive in detail.
   const evDeleted = d1(`SELECT actor_email, target_type, target_id, village_slug, detail FROM governance_events WHERE action = 'post_deleted'`);
   check('feed-post deletion writes a governance_events row (actor + post id + author detail)', evDeleted.length === 1 && evDeleted[0].actor_email === OWNER_EMAIL && evDeleted[0].target_type === 'post' && String(evDeleted[0].target_id) === String(postB.id) && evDeleted[0].village_slug === VILLAGE_SLUG && String(evDeleted[0].detail).includes(String(postB.author_email)));

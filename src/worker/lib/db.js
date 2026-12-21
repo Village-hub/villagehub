@@ -1,5 +1,5 @@
 /**
- * Database access seam — EXIT_PLAN.md rule 1.
+ * Database access seam - EXIT_PLAN.md rule 1.
  * All D1 queries go through here so swapping to another SQLite host only
  * changes this module (and the binding config), never business logic.
  */
@@ -214,7 +214,7 @@ export function residentUpdates(env, email, events) {
 
 export function getDb(env) {
   if (!env.DB) {
-    throw new Error('D1 binding "DB" is not configured — check wrangler.jsonc');
+    throw new Error('D1 binding "DB" is not configured - check wrangler.jsonc');
   }
   return env.DB;
 }
@@ -400,7 +400,7 @@ export async function getAll(env, sql, params = []) {
   return results;
 }
 
-/** Write query — returns D1 result metadata ({ meta: { changes, last_row_id, ... } }). */
+/** Write query - returns D1 result metadata ({ meta: { changes, last_row_id, ... } }). */
 export async function run(env, sql, params = []) {
   return getDb(env).prepare(sql).bind(...params).run();
 }
@@ -412,7 +412,7 @@ export async function insertAndGetId(env, sql, params = []) {
 }
 
 /**
- * Atomic multi-statement write — D1 runs a batch inside one implicit transaction, so either
+ * Atomic multi-statement write - D1 runs a batch inside one implicit transaction, so either
  * every statement lands or none does. Used by account deletion (v0.2.0), which must NOT rely
  * on FK cascades: `PRAGMA foreign_keys = ON` is never issued anywhere in this codebase
  * (SQLite defaults it off per connection), so cascade behaviour would silently differ between

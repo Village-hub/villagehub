@@ -70,7 +70,7 @@ function vfetch(pathname, { host = VILLAGE_HOST, method = 'GET', headers = {}, b
         path: pathname,
         method,
         headers,
-        // Node 24 calls custom lookups with all:true — must return an address array.
+        // Node 24 calls custom lookups with all:true - must return an address array.
         lookup: (_hostname, _options, callback) => callback(null, [{ address: '127.0.0.1', family: 4 }]),
       },
       (res) => {
@@ -88,7 +88,7 @@ function vfetch(pathname, { host = VILLAGE_HOST, method = 'GET', headers = {}, b
 
 // Windows PowerShell 5.1 redirects native-command stdout as UTF-16LE *with BOM*; reading those bytes
 // as utf8 yields NUL-interleaved text in which the token regex never matches (Select-String sees the
-// tokens because PowerShell auto-detects the encoding — Node does not). Detect the BOM and decode
+// tokens because PowerShell auto-detects the encoding - Node does not). Detect the BOM and decode
 // accordingly so scraping works under either redirection style.
 function readLog() {
   if (!existsSync(LOG)) return '';
@@ -139,7 +139,7 @@ function d1(sql) {
 try {
   execSync(`npx wrangler d1 execute village-hub-db --local --file="${join(ROOT, 'scripts', 'reset-smoke-listings.sql')}"`, { stdio: 'ignore' });
 } catch {
-  console.error('Could not run scripts/reset-smoke-listings.sql via wrangler — is the local D1 reachable?');
+  console.error('Could not run scripts/reset-smoke-listings.sql via wrangler - is the local D1 reachable?');
   process.exit(1);
 }
 
@@ -152,7 +152,7 @@ async function signIn(email) {
     body: JSON.stringify({ email }),
   });
   const token = await freshTokens(before);
-  if (!token) throw new Error(`no magic link captured for ${email} — check the dev server is running and its stdout goes to ${LOG}`);
+  if (!token) throw new Error(`no magic link captured for ${email} - check the dev server is running and its stdout goes to ${LOG}`);
   // Issue #13 hardening: GET verify renders a confirmation interstitial; the token is
   // consumed by POSTing it back (form-encoded), exactly as the interstitial form does.
   const res = await fetch(`${BASE}/api/auth/verify`, {
@@ -248,7 +248,7 @@ if (!ownerCookie) process.exit(1);
   const badFb = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', facebook_url: 'https://example.com/notfacebook' });
   check('non-facebook URL refused with an err banner', badFb.status === 302 && badFb.location.includes('facebook.com or fb.com'));
 
-  // Clearing it (empty value) is allowed — the link simply disappears from render points.
+  // Clearing it (empty value) is allowed - the link simply disappears from render points.
   const cleared = await postForm('/api/manage/villages/smokemod/settings', ownerCookie, { moderation_level: 'approve_all', facebook_url: '', instagram_url: '' });
   check('clearing Instagram removes the village link', !(await (await vfetch('/')).text()).includes(instagram_url));
   check('settings POST can clear the Facebook URL', cleared.status === 302 && cleared.location.startsWith('/manage?ok='));
@@ -306,7 +306,7 @@ let idB = null;
   check('re-reviewing a decided listing is refused', again.status === 302 && again.location.includes('already been reviewed'));
 
   // Governance audit trail (migration 0009): approve + reject each leave an event naming the target.
-  // Scoped to this suite's village so exact counts hold regardless of run order — phase5 also
+  // Scoped to this suite's village so exact counts hold regardless of run order - phase5 also
   // approves listings under its own slug, and reset-smoke-listings.sql wipes exactly this footprint.
   const evApproved = d1(`SELECT actor_email, target_type, target_id FROM governance_events WHERE action = 'listing_approved' AND village_slug = 'smokemod'`);
   check('approval writes a governance_events row per approval', evApproved.length === 1 && evApproved.every((e) => e.actor_email === OWNER_EMAIL && e.target_type === 'listing'));
@@ -353,7 +353,7 @@ let idB = null;
 
 // --- 8. fleet review 2026-12-11 (High): listing URL scheme validation -----------------------
 {
-  // javascript:/data: schemes must be refused at the write point — escapeHtml stops attribute
+  // javascript:/data: schemes must be refused at the write point - escapeHtml stops attribute
   // breakout but not a script-bearing href; the server-side gate is lib/validate.js isHttpUrl().
   const jsTitle = `Smoke bad-scheme JS ${Date.now()}`;
   const jsRes = await submitListing(jsTitle, null, 'javascript:alert(1)');

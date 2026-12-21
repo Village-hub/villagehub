@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Cloudflare exit dry-run (EXIT_PLAN.md): proves a D1 SQL export restores into
- * plain SQLite using only Node built-ins — zero Cloudflare-specific code.
+ * plain SQLite using only Node built-ins - zero Cloudflare-specific code.
  *
  * Usage: npm run db:export && npm run exit:dry-run [path/to/dump.sql]
  */
@@ -33,7 +33,7 @@ try {
   process.exit(1);
 }
 
-// Verification queries — the same shape of SQL the Worker runs on any SQLite host.
+// Verification queries - the same shape of SQL the Worker runs on any SQLite host.
 const tables = sqlite
   .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
   .all();
@@ -47,9 +47,9 @@ for (const t of tables) {
 try {
   const v = sqlite.prepare(`SELECT slug, name FROM villages WHERE slug = 'tideswell'`).get();
   if (v) {
-    console.log(`✔ Exit dry-run PASSED — "tideswell" restored and queryable (${v.name}).`);
+    console.log(`✔ Exit dry-run PASSED - "tideswell" restored and queryable (${v.name}).`);
   } else {
-    console.warn('⚠ No tideswell village row found — did you run npm run db:seed?');
+    console.warn('⚠ No tideswell village row found - did you run npm run db:seed?');
   }
 } catch (err) {
   console.error(`✖ villages table missing or broken: ${err.message}`);

@@ -43,7 +43,7 @@ for (const kind of ['business', 'group']) {
   const page = listingSummary({ kind, title: 'Example', profile_json: saved.json, url: 'https://example.org', contact_email: 'private@example.org' }, { name: 'Hill' });
   assert.match(page, /tel:01234567890.*Visit website.*facebook\.com\/example.*instagram\.com\/example.*News &amp; photos/);
   assert.ok(page.indexOf('Contact and links') < page.indexOf('<details'));
-  assert.match(page, /Friday · 12:00–24:00/);
+  assert.match(page, /Friday · 12:00-24:00/);
   assert.doesNotMatch(page, /private@example/);
 }
 const profile = { hours: { 0: { start: '09:00', end: '12:00', second: '14:00', finish: '16:00' } }, links: [] };

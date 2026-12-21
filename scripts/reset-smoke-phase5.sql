@@ -2,8 +2,8 @@
 --
 -- The Phase 5 self-serve suite runs against a dedicated village ('smokephase5',
 -- moderation_level='auto') that it seeds itself. This file (a) guarantees the village
--- exists at the level the tests assume — an earlier run's settings check may have left
--- it 'approve_all' — and (b) wipes the village's child rows so every run starts from
+-- exists at the level the tests assume - an earlier run's settings check may have left
+-- it 'approve_all' - and (b) wipes the village's child rows so every run starts from
 -- empty feed/groups/listings/memberships.
 -- Only this one smoke village is touched; real local-dev state and other suites' villages
 -- are preserved.

@@ -1,5 +1,5 @@
 /**
- * Village resolution — pure hostname → slug logic (Phase 4).
+ * Village resolution - pure hostname → slug logic (Phase 4).
  *
  * EXIT_PLAN.md rule 2: no CF-specific APIs here. Everything is plain string
  * handling on the request hostname, so this module behaves identically under
@@ -9,7 +9,7 @@
  *   tideswell.villagehub.uk  → 'tideswell'   (production village subdomain)
  *   www.villagehub.uk        → null          (reserved; serves the landing page)
  *   villagehub.uk            → null          (apex; serves the landing page)
- *   tideswell.localhost      → 'tideswell'   (local dev — browsers resolve *.localhost)
+ *   tideswell.localhost      → 'tideswell'   (local dev - browsers resolve *.localhost)
  *   localhost / 127.0.0.1    → null          (dev landing page)
  *   *.workers.dev            → null          (pre-domain default: landing page)
  */
@@ -52,7 +52,7 @@ export function slugFromHostname(hostname, env) {
 /**
  * Cookie Domain attribute for session cookies: domain-scoped ('.villagehub.uk')
  * on the main domain and its subdomains so one sign-in works everywhere;
- * undefined (host-only) elsewhere — dev .localhost, workers.dev, IPs.
+ * undefined (host-only) elsewhere - dev .localhost, workers.dev, IPs.
  */
 export function cookieDomainFor(hostname, env) {
   const h = String(hostname || '').toLowerCase().replace(/\.$/, '');

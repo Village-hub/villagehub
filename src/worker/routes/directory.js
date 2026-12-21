@@ -1,15 +1,15 @@
 /**
- * Apex landing page — Worker-rendered village directory (Phase 6; warm theme restored).
+ * Apex landing page - Worker-rendered village directory (Phase 6; warm theme restored).
  *
- * Renders the complete landing document itself — head + the warm & rural /styles.css theme
- * (public/styles.css, served asset-first) — so the homepage keeps its graphics-rich look:
+ * Renders the complete landing document itself - head + the warm & rural /styles.css theme
+ * (public/styles.css, served asset-first) - so the homepage keeps its graphics-rich look:
  * sticky brand header, hero frieze, badge pill, card grid, steps and footer. Village cards
  * stay D1-driven with published-listing counts and server-side ?q= LIKE search. Same
  * EXIT_PLAN.md rules as the rest of the app: plain SQL through lib/db.js, no CF-specific
  * APIs. layout() (lib/html.js) still shells every other page; the landing intentionally
  * opts out so it can keep its own theme.
  *
- * Wired in index.js for path '/' on apex hosts only — village subdomains never reach here
+ * Wired in index.js for path '/' on apex hosts only - village subdomains never reach here
  * (handleVillageHost answers <slug>.villagehub.uk/ first and returns a Response).
  */
 import { getSessionEmail } from '../lib/auth.js';
@@ -24,7 +24,7 @@ function likePattern(term) {
 }
 
 /**
- * GET / (apex host) — hero + search form + one card per live village, ordered by name.
+ * GET / (apex host) - hero + search form + one card per live village, ordered by name.
  * ?q=<term> filters cards on village name/slug via a literal-escaped LIKE (ESCAPE '\').
  */
 export async function handleDirectory(request, env) {
@@ -34,7 +34,7 @@ export async function handleDirectory(request, env) {
   const q = String(url.searchParams.get('q') || '').trim().slice(0, 100);
 
   // Directory query: every live village + its published-listing count. The WHERE fragment is a
-  // fixed template — user input only ever arrives as bound parameters (no SQL injection surface).
+  // fixed template - user input only ever arrives as bound parameters (no SQL injection surface).
   let where = "WHERE v.status = 'active'";
   const params = [];
   if (q) {
@@ -75,9 +75,9 @@ export async function handleDirectory(request, env) {
     ? `${villages.length === 1 ? '1 village matches' : `${villages.length} villages match`} “${escapeHtml(q)}”.`
     : 'Tideswell is our first village. More are joining soon.';
   const banner = q && !cards
-    ? '<div class="banner err">No villages match that search — try a shorter term, or request your own.</div>'
+    ? '<div class="banner err">No villages match that search - try a shorter term, or request your own.</div>'
     : '';
-  // Complete standalone landing document — the warm theme lives in public/styles.css (served
+  // Complete standalone landing document - the warm theme lives in public/styles.css (served
   // asset-first at /styles.css). Head metadata is carried over from the former static page so
   // search/social previews don't change; body structure mirrors it section-for-section, with the
   // village grid now D1-driven and the hero search wired to server-side ?q= filtering.
@@ -87,8 +87,8 @@ export async function handleDirectory(request, env) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>Village Hub — every village deserves a hub</title>
-  <meta name="description" content="Village Hub is a free, open source community page for villages — tideswell.villagehub.uk and beyond. Find local clubs, pubs, groups and services in one place.">
+  <title>Village Hub - every village deserves a hub</title>
+  <meta name="description" content="Village Hub is a free, open source community page for villages - tideswell.villagehub.uk and beyond. Find local clubs, pubs, groups and services in one place.">
   <link rel="canonical" href="https://villagehub.uk/">
   <meta property="og:title" content="Village Hub">
   <meta property="og:description" content="A free, community-owned home page for your village. Open source (AGPL-3.0).">
@@ -128,7 +128,7 @@ export async function handleDirectory(request, env) {
       <div class="wrap">
         ${personal ? '' : `<p class="badge">Open source · AGPL-3.0 · Free for communities</p>
         <h1>Every village deserves a hub</h1>
-        <p class="lede">Village Hub is a free, community-owned home page for your village — linking the groups, clubs, pubs and people that make it tick.</p>`}
+        <p class="lede">Village Hub is a free, community-owned home page for your village - linking the groups, clubs, pubs and people that make it tick.</p>`}
         <label class="search-label" for="q">Find your village</label>
         <form class="search" action="/#villages" method="get" role="search">
           <input id="q" name="q" type="search" value="${escapeHtml(q)}" placeholder="Find your village…" autocomplete="off">
@@ -181,7 +181,7 @@ export async function handleDirectory(request, env) {
     <section id="open-source" class="section">
       <div class="wrap center">
         <h2>Built in the open</h2>
-        <p class="lede">Village Hub is developed on GitHub. Pick a checkbox from the roadmap, fix a bug, or suggest a feature — every contribution keeps villages free.</p>
+        <p class="lede">Village Hub is developed on GitHub. Pick a checkbox from the roadmap, fix a bug, or suggest a feature - every contribution keeps villages free.</p>
         <a class="btn btn-green" href="https://github.com/Village-hub/villagehub">Contribute on GitHub</a>
       </div>
     </section>

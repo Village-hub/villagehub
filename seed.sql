@@ -17,13 +17,13 @@ DELETE FROM listings WHERE village_id = (SELECT id FROM villages WHERE slug = 't
   AND title IN ('Village pub example', 'Walkers group example');
 
 INSERT INTO listings (village_id, category_id, title, description, url, status, featured)
-SELECT v.id, c.id, 'Library of Things', '[demo] Lending library for tools, equipment, cake tins and more — based at the Village Hall. Open Wednesdays 10am–noon.', '', 'published', 1
+SELECT v.id, c.id, 'Library of Things', '[demo] Lending library for tools, equipment, cake tins and more - based at the Village Hall. Open Wednesdays 10am-noon.', '', 'published', 1
 FROM villages v JOIN categories c ON c.village_id = v.id AND c.slug = 'community-groups'
 WHERE v.slug = 'tideswell'
   AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.village_id = v.id AND l.title = 'Library of Things');
 
 INSERT INTO listings (village_id, category_id, title, description, url, status, featured)
-SELECT v.id, c.id, 'Tideswell Village Shop & Post Office', '[demo] Corner shop with post office counter, local produce and the village noticeboard. Open daily 8am–5:30pm.', '', 'published', 0
+SELECT v.id, c.id, 'Tideswell Village Shop & Post Office', '[demo] Corner shop with post office counter, local produce and the village noticeboard. Open daily 8am-5:30pm.', '', 'published', 0
 FROM villages v JOIN categories c ON c.village_id = v.id AND c.slug = 'shops'
 WHERE v.slug = 'tideswell'
   AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.village_id = v.id AND l.title = 'Tideswell Village Shop & Post Office');
@@ -49,10 +49,10 @@ WHERE v.slug = 'tideswell'
 -- Phase 4 sample content: events, feed posts and a group page for Tideswell.
 -- Dates are relative to "now" so the calendar always has something upcoming.
 -- NOTE: smoke-village.mjs asserts the titles 'Village litter pick' and 'Coffee morning'
--- appear in the calendar — keep those two titles stable when replacing demo content.
+-- appear in the calendar - keep those two titles stable when replacing demo content.
 
 INSERT INTO events (village_id, title, description, location, starts_at, ends_at, created_by_email)
-SELECT v.id, 'Village litter pick', '[demo] Bring gloves and a bag — we provide the rest.', 'Village Hall car park',
+SELECT v.id, 'Village litter pick', '[demo] Bring gloves and a bag - we provide the rest.', 'Village Hall car park',
        datetime('now', '+3 days', 'start of day', '+10 hours'), NULL, ''
 FROM villages v WHERE v.slug = 'tideswell'
   AND NOT EXISTS (SELECT 1 FROM events e WHERE e.village_id = v.id AND e.title = 'Village litter pick');
@@ -84,6 +84,6 @@ FROM villages v WHERE v.slug = 'tideswell'
 INSERT INTO group_pages (village_id, slug, title, about, meets, activities, contacts, how_to_join, sort_order)
 SELECT v.id, 'walkers-circle', 'Tideswell Walkers Circle', '[demo] Friendly walking group exploring the High Peak moors around Tideswell.',
        'Sundays 10am, church car park', 'Guided moorland walks, seasonal socials',
-       'Circle secretary: walkers@tideswell.example.org', 'Just turn up on a Sunday — no need to book', 2
+       'Circle secretary: walkers@tideswell.example.org', 'Just turn up on a Sunday - no need to book', 2
 FROM villages v WHERE v.slug = 'tideswell'
   AND NOT EXISTS (SELECT 1 FROM group_pages g WHERE g.village_id = v.id AND g.slug = 'walkers-circle');

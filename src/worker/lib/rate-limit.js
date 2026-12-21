@@ -1,21 +1,21 @@
 /**
- * App-level rate limiting — D1 fixed-window counters (PREPROD_PLAN PR-2, Decision 4).
+ * App-level rate limiting - D1 fixed-window counters (PREPROD_PLAN PR-2, Decision 4).
  *
  * Portable plain SQL behind the lib/db.js seam (EXIT_PLAN.md rule 1): no CF rules,
- * no KV bindings — just the same upsert-and-read pattern the per-email magic-link
+ * no KV bindings - just the same upsert-and-read pattern the per-email magic-link
  * cooldown already uses (routes/auth.js), generalised to arbitrary buckets.
  *
  * Thresholds are env-overridable so UAT traffic can tune them without a code change:
- *   RATE_LIMIT_SUBMIT_PER_HOUR        default 10   — /submit posts per IP, hourly window
- *   RATE_LIMIT_LINK_PER_HOUR_IP       default 5    — magic-link requests per IP, hourly window
- *   RATE_LIMIT_LINK_PER_DAY_GLOBAL    default 200  — magic-link requests site-wide, daily window
+ *   RATE_LIMIT_SUBMIT_PER_HOUR        default 10   - /submit posts per IP, hourly window
+ *   RATE_LIMIT_LINK_PER_HOUR_IP       default 5    - magic-link requests per IP, hourly window
+ *   RATE_LIMIT_LINK_PER_DAY_GLOBAL    default 200  - magic-link requests site-wide, daily window
  * A limit of 0 (or any non-positive value) disables that bucket entirely.
  *
  * Per-IP buckets are only enforced when the client IP is KNOWN: behind Cloudflare
  * every proxied request carries CF-Connecting-IP; locally wrangler dev sends no IP
  * headers at all, so per-IP limits stay inert and the smoke suites keep working
  * unchanged. scripts/smoke-security.mjs exercises the limiter by spoofing
- * X-Forwarded-For (trusted only as a fallback — in production CF always sets the
+ * X-Forwarded-For (trusted only as a fallback - in production CF always sets the
  * connecting-IP header first, so origin-direct XFF spoofing cannot rotate buckets).
  */
 import { run, getFirst } from './db.js';
@@ -47,12 +47,12 @@ export function linkPerDayGlobal(env) {
 /**
  * Client IP for rate-limit bucketing: CF-Connecting-IP (set by Cloudflare on every
  * proxied request), else the first X-Forwarded-For entry (correct behind a self-hosted
- * reverse proxy — EXIT_PLAN portability), else null. Null means "unknown": callers skip
+ * reverse proxy - EXIT_PLAN portability), else null. Null means "unknown": callers skip
  * per-IP enforcement rather than lumping all unknown clients into one shared bucket.
  *
  * wrangler dev sets CF-Connecting-IP to the loopback address on every local request, which
  * would collapse all local traffic into a single ::1 bucket and make XFF spoofing (used by
- * scripts/smoke-security.mjs) useless — so loopback/private connecting addresses are treated
+ * scripts/smoke-security.mjs) useless - so loopback/private connecting addresses are treated
  * as "unknown" and fall through to XFF. Behind Cloudflare in production the connecting IP is
  * always the client's public egress address, so this fallback never fires on the proxied path.
  */
@@ -89,7 +89,7 @@ function windowKey(granularity, now = Date.now()) {
 /**
  * Count one hit against a bucket and report whether the caller is within the limit.
  * The increment is a single atomic upsert. limit <= 0 disables the check.
- * Returns { allowed, count } — count is the post-increment window total.
+ * Returns { allowed, count } - count is the post-increment window total.
  */
 export async function hitRateLimit(env, bucket, limit, granularity = 'hour') {
   if (!(limit > 0)) return { allowed: true, count: 0 };

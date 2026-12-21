@@ -316,7 +316,7 @@ for (let i=0;i<25;i++) {
   db.prepare("INSERT INTO listings(village_id,title,kind,status) VALUES(1,?,'business','published')").run('Test page '+(100+i));
 }
 const firstPage = await visit('/?q=Test+page&kind=business');
-assert.match(firstPage, /Showing 1–24 of 25/);
+assert.match(firstPage, /Showing 1-24 of 25/);
 assert.match(firstPage, /directoryPage=2&amp;q=Test\+page&amp;kind=business#directory/);
 assert.doesNotMatch(firstPage, /Test page 124/);
 assert.match(await visit('/?q=Test+page&kind=business&directoryPage=2'), /Test page 124/);
@@ -329,7 +329,7 @@ assert.match(openPages, /Test page 124/);
 assert.doesNotMatch(openPages, /Test page 123/);
 assert.match(await visit('/?open=1&q=needle'), /Test page 124/);
 assert.doesNotMatch(await visit('/?open=1'), /Needle/);
-assert.match(await visit('/?q=Test+page&directoryPage=999'), /Showing 25–25 of 25/);
+assert.match(await visit('/?q=Test+page&directoryPage=999'), /Showing 25-25 of 25/);
 db.exec("UPDATE listings SET title='CAFÉ 50%_offer', pinned=1 WHERE title='Test page 124'");
 assert.match(await visit('/?q=caf%C3%A9+50%25_'), /1 result</);
 assert.match(await visit('/?q=50%25X'), /0 results</);

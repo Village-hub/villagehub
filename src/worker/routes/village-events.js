@@ -93,7 +93,7 @@ function eventTimes(event) {
   const start = formatEventWhen(event.starts_at);
   if (!event.ends_at) return start;
   const sameDay = utcToUkNaive(event.starts_at).slice(0, 10) === utcToUkNaive(event.ends_at).slice(0, 10);
-  return start + ' – ' + (sameDay ? formatUkTime(event.ends_at) : formatEventWhen(event.ends_at));
+  return start + ' - ' + (sameDay ? formatUkTime(event.ends_at) : formatEventWhen(event.ends_at));
 }
 
 function dateNumber(url, name, max) {
@@ -182,7 +182,7 @@ export async function handleEventsRoute(request, env, village, url) {
 
   const body = `
     <a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>
-    <p class="muted">All times shown in UK local time. <a href="/events.ics">Subscribe to the calendar (.ics)</a> — works with Outlook, Apple Calendar and Google Calendar.</p>
+    <p class="muted">All times shown in UK local time. <a href="/events.ics">Subscribe to the calendar (.ics)</a> - works with Outlook, Apple Calendar and Google Calendar.</p>
     ${filters}${choose}
     <nav id="calendar-results" class="month-nav" aria-label="Choose month">
       <a href="/events?month=${prevMonth}${filter}" class="btn" aria-label="Previous month, ${escapeHtml(monthKeyLabel(prevMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem"><span aria-hidden="true">←</span> ${escapeHtml(monthKeyLabel(prevMonth))}</a>
@@ -228,7 +228,7 @@ export async function handleEventDetailRoute(request, env, village, url, path) {
   return htmlPage(event.title, body);
 }
 
-/** GET /events/<id>/ics.ics — downloadable calendar file for one event (RFC 5545). */
+/** GET /events/<id>/ics.ics - downloadable calendar file for one event (RFC 5545). */
 export async function handleEventIcs(env, village, id) {
   const event = await publicEvent(env, village.id, +id);
   if (!event) return missingPage('Event');
@@ -256,11 +256,11 @@ export async function handleEventIcs(env, village, id) {
   });
 }
 
-/** GET /events.ics — aggregate calendar subscription for all upcoming events in this village. */
+/** GET /events.ics - aggregate calendar subscription for all upcoming events in this village. */
 export async function handleEventsIcsSubscription(env, village) {
   const events = await upcoming(env, village.id, 200);
   const ics = buildCalendarIcs({
-    calendarName: `${village.name} — Village Hub events`,
+    calendarName: `${village.name} - Village Hub events`,
     events: events.map((e) => ({
       uid: `event-${e.id}@villagehub.uk`, // same UID scheme as the per-event download → calendar apps de-duplicate correctly
       startsAtUtc: e.starts_at,
@@ -276,7 +276,7 @@ export async function handleEventsIcsSubscription(env, village) {
 }
 
 /**
- * /events/manage — Village Owners manage the calendar, listing owners only their events.
+ * /events/manage - Village Owners manage the calendar, listing owners only their events.
  */
 export async function handleEventsManage(request, env, village, url) {
   const email = await getSessionEmail(request, env);
@@ -329,7 +329,7 @@ export async function handleEventsManage(request, env, village, url) {
       `<article class="card"><h2>${escapeHtml(title)}</h2><p>${escapeHtml(location)}</p>
       <p style="white-space:pre-wrap">${escapeHtml(description)}</p>
       <p>${escapeHtml(access.choices.find(l => l.id === Number(formData.get('listing_id')))?.title || village.name)}</p>
-      <ol>${dates.map(d => `<li>${formatEventWhen(d.start)}${d.end ? ' – ' + formatEventWhen(d.end) : ''}</li>`).join('')}</ol>
+      <ol>${dates.map(d => `<li>${formatEventWhen(d.start)}${d.end ? ' - ' + formatEventWhen(d.end) : ''}</li>`).join('')}</ol>
       <strong>Preview only. Nothing has been saved.</strong></article>`;
     return htmlPage('Event details', `<h1>${code ? 'Check your event' : 'Event preview'}</h1>${content}
       <section class="card">${eventFormInner(access, selected, null, formData)}</section>`);
@@ -363,12 +363,12 @@ export async function handleEventsManage(request, env, village, url) {
   return redirect('/events/manage?msg=' + (id ? 'updated' : 'created'));
 }
 
-/** GET /events/manage — list every event with edit/delete actions + a "new event" form. */
+/** GET /events/manage - list every event with edit/delete actions + a "new event" form. */
 async function renderEventsManageList(env, village, access, selected, msg, err) {
   const events = await managedEvents(env, village.id, access);
 
   const banner = msg === 'created'
-    ? `<div class="banner ok">Event created — it now appears on the calendar.</div>`
+    ? `<div class="banner ok">Event created - it now appears on the calendar.</div>`
     : msg === 'updated'
       ? `<div class="banner ok">Event updated.</div>`
       : msg === 'deleted'
@@ -398,7 +398,7 @@ async function renderEventsManageList(env, village, access, selected, msg, err) 
           </form>
         </td>
       </tr>`).join('')}</tbody>
-    </table>` : '<p class="muted">No events yet — create the first one below.</p>';
+    </table>` : '<p class="muted">No events yet - create the first one below.</p>';
 
   const body = `
     <a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>
@@ -413,10 +413,10 @@ async function renderEventsManageList(env, village, access, selected, msg, err) 
     </section>
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
 
-  return htmlPage(`${village.name} events — manage`, body);
+  return htmlPage(`${village.name} events - manage`, body);
 }
 
-/** GET /events/manage/<id> — edit form pre-filled from the stored event (UK wall time). */
+/** GET /events/manage/<id> - edit form pre-filled from the stored event (UK wall time). */
 function renderEventForm(village, access, event, err) {
   if (!event) {
     const body = `
@@ -434,7 +434,7 @@ function renderEventForm(village, access, event, err) {
     </section>
     <p><a href="/events/manage">← Back to all events</a></p>`;
 
-  return htmlPage(`Edit event — ${village.name}`, body);
+  return htmlPage(`Edit event - ${village.name}`, body);
 }
 
 /** Shared form fields for create + edit. datetime-local values are naive UK wall time. */
@@ -459,7 +459,7 @@ function eventFormInner(access, event, selected, draft) {
       ${organiserSelect(access.choices, Number(read('listing_id', event?.listing_id ?? selected)), access.owner ? 'No organiser listed' : '')}
       <label for="starts_at">Starts (UK time) *</label>
       <input id="starts_at" name="starts_at" type="datetime-local" required value="${escapeHtml(startsValue)}">
-      <label for="ends_at">Ends (UK time — leave blank if open-ended)</label>
+      <label for="ends_at">Ends (UK time - leave blank if open-ended)</label>
       <input id="ends_at" name="ends_at" type="datetime-local" value="${escapeHtml(endsValue)}">
       ${event ? seriesScope(event, read('scope')) + (event.series_id ? '<p>Series changes replace details and duration across the selected dates. Moving the start shifts them together in UK time. Change organisers one date at a time.</p>' : '<p>Changes apply to this date only.</p>') : `
       <label>Repeat
@@ -490,11 +490,11 @@ function eventErrorText(code) {
   switch (code) {
     case 'title-required': return 'Please give the event a title.';
     case 'starts-invalid': return 'Enter a valid UK start date and time. Check the clock change in March.';
-    case 'ends-invalid': return 'The end date/time is invalid — check the format.';
+    case 'ends-invalid': return 'The end date/time is invalid - check the format.';
     case 'ends-before-starts': return 'The end time must be after the start time.';
     case 'organiser': return 'Choose a published listing in this village.';
     case 'series-organiser': return 'Keep the current organiser when editing multiple dates.';
-    case 'repeat': return 'Choose a total or end date giving 2–52 dates. Check that every time exists across the UK clock change.';
+    case 'repeat': return 'Choose a total or end date giving 2-52 dates. Check that every time exists across the UK clock change.';
     case 'missing-id': return 'That action was missing a valid event id.';
     default: return `Something went wrong (${escapeHtml(code)}).`;
   }
