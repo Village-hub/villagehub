@@ -42,6 +42,10 @@
 - Subdomain routing assumptions — `slugFromHostname()` (lib/village.js) must stay a pure hostname→slug function with no CF-specific request properties (Phase 4).
 - Asset-first routing — Wrangler serves `public/` assets *before* the Worker runs; `run_worker_first: ["/"]` in wrangler.jsonc keeps `/` reaching the hostname dispatcher. Any new asset-backed path that needs Worker logic must be added there or it will silently bypass the app.
 
+### Rough visitor location
+
+`approximateLocation()` in `lib/location.js` is the only code that reads Cloudflare's `request.cf`. It lists nearer villages first and is optional. On another host it returns null and the directory stays alphabetical. To keep the ordering elsewhere, return a latitude and longitude from that one function. Search by name or postcode district and the home village are plain SQL and move unchanged.
+
 ### Worker diagnostics
 
 Replace Cloudflare metrics and live logs with host request counts, duration and error metrics plus the existing fixed application error labels. No stored log history or telemetry SDK needs migration.

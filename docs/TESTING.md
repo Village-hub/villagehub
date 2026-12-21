@@ -25,6 +25,7 @@ node scripts/smoke-beta.mjs
 node scripts/smoke-backup.mjs
 node scripts/smoke-docs.mjs
 node scripts/smoke-images.mjs
+node scripts/smoke-location.mjs
 node scripts/smoke-reporting.mjs
 node scripts/smoke-uat-deploy.mjs
 node scripts/smoke-production-config.mjs

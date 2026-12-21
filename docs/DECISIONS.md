@@ -55,6 +55,22 @@
 
 Use aggregate metrics and live diagnostics first. Stored request metadata could include sign-in tokens. Keep persistence and traces off and require a separate production opt-in after UAT inspection.
 
+### 2026-12-18 · Find your village
+
+- Search matches a village name or the postcode district a village covers (`villages.postcode_districts`). Only the district is used and nothing is saved. This needs no postcode dataset or outside lookup service.
+- A first sign-in lands on the main page. A person icon there shows the session, with Sign out and, for an account that belongs to no village, Find My Village. That page joins the chosen village and makes it home through resident membership (`village_residents.is_home`), so there is one home village model. Choosing stays optional because most villages are not listed yet. It is immediate and grants no role.
+- When the host reports a rough location, the directory lists nearer villages first while browsing. It never claims to know where someone lives and stores nothing. The location comes from the visitor's internet provider and is often a nearby town, so it only orders the list. Other hosts keep the alphabetical order. See the [exit plan](../EXIT_PLAN.md#rough-visitor-location).
+
+### 2026-12-21 · Display names and open panels
+
+- A sign-in with no claim or task lands on the display name field in Manage until the account has a name. The account menu on the main page shows that name and never the email address.
+- The main panels on Manage start open. A panel closed by hand stays closed for that browser tab.
+
+### 2026-12-18 · New villages without review
+
+- A signed-in person who asks for a village gets it created straight away and becomes its Village Owner. The request is still recorded (`reviewed_by = 'automatic'`) and the audit trail gets a `village_auto_created` event.
+- A Site Owner still reviews a request when a village with a similar name or subdomain exists (`lib/similar.js`, plain string comparison), when the requester is not signed in, or when the account already had a village created that day. A similar name is never refused because two real places can share one.
+- Reviewing every village does not scale and a new village is empty until its owner adds content. An unproven email address is never made an owner without review. Site Owners can still suspend any village from the registry.
 
 ## v0.11.0 beta decisions
 

@@ -5,14 +5,21 @@
  *                              project.md says "Anyone (public form)". Signed-in visitors get
  *                              their session email prefilled, and the server treats a valid
  *                              session as authoritative for the contact address (anti-spoofing).
- * POST /api/village-requests - creates a village_requests row → Site Owner approval queue.
+ * POST /api/village-requests - records a village_requests row. A signed-in requester whose
+ *                              village does not look like an existing one gets it created
+ *                              straight away as its Village Owner. Everything else (not signed
+ *                              in, a similar village exists, a second village within a day)
+ *                              waits in the Site Owner approval queue.
  *
  * Spam control v1 (portable D1 counter queries, no CF-specific rules - EXIT_PLAN.md rule 2):
  * one pending request per contact email + a 60-second per-email cooldown mirroring the
  * magic-link rate limit in routes/auth.js. Honeypot / proper app-level rate limiting is
  * Phase 7 work (project.md "Security review").
  */
-import { getFirst, run } from '../lib/db.js';
+import { getFirst, run, villageNames, autoVillageToday, pendingVillageRequest, openRequestedVillage } from '../lib/db.js';
+import { grantVillageRole } from '../lib/roles.js';
+import { GOVERNANCE_ACTIONS as GA, recordGovernanceEvent } from '../lib/governance.js';
+import { similarVillage } from '../lib/similar.js';
 import { getSessionEmail } from '../lib/auth.js';
 import { layout, escapeHtml, formProblem } from '../lib/html.js';
 import { EMAIL_RE, isVillageSlug } from '../lib/validate.js';
@@ -27,12 +34,38 @@ export function slugifyName(name) {
     .replace(/^-+|-+$/g, ''); // re-strip after truncation: a cut at position 63 can leave a trailing hyphen that SLUG_RE would reject
 }
 
+const titleCase = text => text.replace(/\b[a-z]/g, c => c.toUpperCase());
+
+/**
+ * Create the village for a pending request and make the requester its Village Owner. Shared
+ * by automatic creation and Site Owner approval (routes/admin.js). `actor` is the Site Owner's
+ * email, or null when the village is created automatically for the requester.
+ * Returns { slug, name } or { error }.
+ */
+export async function openVillage(env, request, actor = null) {
+  const slug = String(request.requested_slug || '').trim().toLowerCase();
+  if (!isVillageSlug(slug)) return { error: 'Requested slug is not a valid subdomain label.' };
+  const name = String(request.requested_name || '').trim() || titleCase(slug.replace(/-/g, ' '));
+  const village = await openRequestedVillage(env, { ...request, requested_slug: slug }, name, actor || 'automatic');
+  if (!village) return { error: `A village with the slug "${slug}" already exists.` };
+  await grantVillageRole(env, request.contact_email, village.id, 'owner');
+  // One governed act, one audit line: the owner membership is part of the same event.
+  await recordGovernanceEvent(env, actor || request.contact_email, actor ? GA.villageRequestApproved : GA.villageAutoCreated, {
+    targetType: 'village_request', targetId: String(request.id), villageSlug: slug,
+    detail: `created village; ${request.contact_email} is Village Owner`,
+  });
+  return { slug, name };
+}
+
 /**
  * Validate + insert a village request. Shared by the public POST endpoint and the /manage
  * onboarding card's "I'd like to start a village" form (routes/admin.js), so both paths get
- * identical validation and spam control. Returns { ok: true } or { error: message }.
+ * identical validation and spam control. `verified` means the contact email is a signed-in
+ * session, which is the only case where a village may be created without review.
+ * Returns { error }, or { ok: true } with `created` ({ slug, name }) when the village now
+ * exists, or `similar` (an existing village's name) when that is why it waits for review.
  */
-export async function createVillageRequest(env, { slug = '', name = '', contactEmail = '', note = '' }) {
+export async function createVillageRequest(env, { slug = '', name = '', contactEmail = '', note = '', verified = false }) {
   const email = String(contactEmail).trim().toLowerCase();
   if (!EMAIL_RE.test(email)) return { error: 'Please enter a valid email address.' };
 
@@ -80,7 +113,17 @@ export async function createVillageRequest(env, { slug = '', name = '', contactE
   if (!(res?.meta?.changes ?? res?.changes ?? 0)) {
     return { error: 'A request from this email (or for this subdomain) is already waiting for review.' };
   }
-  return { ok: true };
+
+  // Rough duplicate check. A lookalike is never refused, it just waits for a Site Owner.
+  const match = similarVillage(await villageNames(env), String(name).trim(), label);
+  if (match) return { ok: true, similar: match.name };
+  // Only a proven inbox may open a village unreviewed, and only one a day per account.
+  if (!verified || await autoVillageToday(env, email)) return { ok: true };
+
+  const request = await pendingVillageRequest(env, email, label);
+  if (!request) return { ok: true };
+  const created = await openVillage(env, request);
+  return created.error ? { ok: true } : { ok: true, created };
 }
 
 /** GET /request-village - the public form (+ ?sent=1 / ?err= banners, POST-redirect-GET). */
@@ -91,22 +134,24 @@ export async function handleVillageRequestPage(request, env) {
   const sent = url.searchParams.has('sent');
   const err = url.searchParams.get('err');
 
-  return villageRequestForm(email, sent, err);
+  return villageRequestForm(email, sent, err, undefined, url.searchParams.get('like'));
 }
 
-function villageRequestForm(email, sent, err, form) {
+function villageRequestForm(email, sent, err, form, like) {
   const value = (name, max) => escapeHtml(String(form?.get(name) || '').slice(0, max));
   const textInput = 'width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;background:#fff';
   const emailField = email
     ? `<label for="email">Your email</label>
        <input id="email" name="email" type="email" value="${escapeHtml(email)}" readonly autocomplete="email">
-       <p class="muted">Using your signed-in address - a Site Owner will contact you there.</p>`
+       <p class="muted">Using your signed-in address - you will be the Village Owner.</p>`
     : `<label for="email">Your email *</label>
        <input id="email" name="email" type="email" required autocomplete="email" value="${value('email',254)}" placeholder="you@example.org">`;
 
   const body = `
     <h1>Request a village</h1>
-    ${sent ? '<div class="banner ok">Thanks - your request is in the queue. A Site Owner reviews new villages and will contact you at the email above.</div>' : ''}
+    ${sent ? `<div class="banner ok">${like
+      ? `Thanks - a village with a similar name (${escapeHtml(like)}) already exists, so a Site Owner will check your request and contact you via email.`
+      : 'Thanks - your request is in the queue. A Site Owner will review it and contact you via email.'}</div>` : ''}
     ${err ? formProblem(err, err.includes('email') ? 'email' : 'slug') : ''}
     <div class="card">
       <form method="post" action="/api/village-requests">
@@ -121,7 +166,9 @@ function villageRequestForm(email, sent, err, form) {
         <textarea id="note" name="note" rows="3" maxlength="1000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit">${value('note',1000)}</textarea>
         <button type="submit">Request this village</button>
       </form>
-      <p class="muted">New villages are approved by a Site Owner before their subdomain goes live. No account needed to ask - but signing in makes follow-up easier.</p>
+      <p class="muted">${email
+        ? 'Your village is created straight away unless one with a similar name already exists. Then a Site Owner checks it first.'
+        : 'A Site Owner reviews requests made without signing in. <a href="/manage?home=1">Sign in</a> first and your village is created straight away, unless one with a similar name already exists.'}</p>
     </div>
     <p><a href="/">← Village Hub home</a>${email ? ' · <a href="/manage">Manage</a>' : ''}</p>`;
   return new Response(layout({ title: 'Request a village', body }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -144,12 +191,17 @@ export async function handleVillageRequestCreate(request, env) {
     name: String(form.get('name') || ''),
     contactEmail: sessionEmail || String(form.get('email') || ''),
     note: String(form.get('note') || ''),
+    verified: Boolean(sessionEmail),
   });
 
   if (!result.ok && form.get('retry') === 'inline') return villageRequestForm(sessionEmail, false, result.error, form);
   if (!result.ok) return redirect(`/request-village?err=${encodeURIComponent(result.error)}`);
-  return redirect('/request-village?sent=1');
+  if (result.created) return redirect('/manage?ok=' + encodeURIComponent(createdMessage(result.created)));
+  return redirect('/request-village?sent=1' + (result.similar ? '&like=' + encodeURIComponent(result.similar) : ''));
 }
+
+/** Banner shown to the requester when their village was created automatically. */
+export const createdMessage = v => `${v.name} is now live and you are its Village Owner.`;
 
 function redirect(location) {
   return new Response(null, { status: 302, headers: { Location: location } });

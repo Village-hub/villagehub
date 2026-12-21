@@ -4,6 +4,10 @@
 INSERT OR IGNORE INTO villages (slug, name, moderation_level)
 VALUES ('tideswell', 'Tideswell', 'auto');
 
+-- Postcode district and approximate village centre for search and nearest-first ordering (0026).
+UPDATE villages SET postcode_districts = 'SK17', latitude = 53.28, longitude = -1.77
+WHERE slug = 'tideswell' AND postcode_districts = '' AND latitude IS NULL;
+
 INSERT OR IGNORE INTO categories (village_id, name, slug, sort_order) VALUES
   ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Clubs',                'clubs',               1),
   ((SELECT id FROM villages WHERE slug = 'tideswell'), 'Pubs & restaurants',   'pubs-restaurants',     2),

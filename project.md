@@ -2,7 +2,7 @@
 
 **villagehub.uk** — an open source community hub where villages get their own subdomain page (e.g. `tideswell.villagehub.uk`) linking to Facebook groups, community groups, clubs, pubs and restaurants. Self-serve: businesses and groups manage their own listings through a management section; everyone else just sees the site.
 
-**First village:** Tideswell (`tideswell.villagehub.uk`). New villages self-register and are approved by a **Site Owner** (see [roles](docs/ROLES.md)) before a subdomain is created.
+**First village:** Tideswell (`tideswell.villagehub.uk`). New villages self-register. A signed-in request is created straight away unless a similar village exists. A **Site Owner** (see [roles](docs/ROLES.md)) reviews the rest.
 
 ## Contributor handover · 17 December 2026
 

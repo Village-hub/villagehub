@@ -136,7 +136,8 @@ tokenJourney: {
   });
   const cookies = verifyRes.headers.getSetCookie?.() ?? [];
   const session = cookies.map((c) => c.split(';')[0]).find((c) => c.startsWith('vh_session='));
-  check('verify redirects (302) to /manage with session cookie', verifyRes.status === 302 && verifyRes.headers.get('location') === '/manage' && Boolean(session));
+  // A first sign-in lands on the main page (scripts/smoke-location.mjs covers later sign-ins).
+  check('first verify redirects (302) to the display name field on Manage with session cookie', verifyRes.status === 302 && verifyRes.headers.get('location') === '/manage?account=1#my-account' && Boolean(session));
 
   const dash = await fetch(`${BASE}/manage`, { headers: { cookie: session } });
   const dashHtml = await dash.text();
@@ -179,7 +180,8 @@ tokenJourney: {
         body: new URLSearchParams({ token: tokenG }),
         redirect: 'manual',
       });
-      check('token still consumable via POST after GET prefetches', post.status === 302 && post.headers.get('location') === '/');
+      // This address has no display name yet, so it lands on the name field. The supplied next URL is ignored.
+      check('token still consumable via POST after GET prefetches', post.status === 302 && post.headers.get('location') === '/manage?account=1#my-account');
     } else {
       check('GET-prefetch resilience (no token captured)', false);
     }

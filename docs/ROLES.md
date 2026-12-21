@@ -20,7 +20,7 @@ Village membership lives in `village_members`. Listing co-owners live in `listin
 
 | Action | Requested by | Approved by | Storage |
 |---|---|---|---|
-| New village / subdomain | Anyone (public form — Phase 6) | **Site Owner** (admin block on `/manage` — Phase 5) | `village_requests` (table exists; first consumer is the admin queue) |
+| New village / subdomain | Anyone (public form — Phase 6) | Automatic for a signed-in requester when no similar village exists. Otherwise **Site Owner** (admin block on `/manage` — Phase 5) | `village_requests` (table exists; first consumer is the admin queue) |
 | Business/group suggestion | Visitor or signed-in user via `/submit` | Automatic publication or Village Owner / Site Owner review according to village settings | `listings.status` |
 | New Village Owner for village X | Existing owner of X | Self-service grant — v1 only to emails that already have a `users` row (invitee must have signed in once) | `village_members.role = 'owner'` |
 | New Village Editor for village X | Existing owner of X | Self-service grant — same v1 rule; content moderation only, governance stays owner-only | `village_members.role = 'editor'` |
