@@ -97,7 +97,7 @@ function d1(sql) {
 try {
   d1(`SELECT COUNT(*) AS n FROM events`);
 } catch {
-  console.error('events table missing — run `npm run db:migrate:local` first (migration 0003_village_features.sql).');
+  console.error('events table missing - run `npm run db:migrate:local` first (migration 0003_village_features.sql).');
   process.exit(1);
 }
 
@@ -115,7 +115,7 @@ function vfetch(pathname, { host = 'smokeevents.localhost', method = 'GET', head
         path: pathname,
         method,
         headers,
-        // Node 24 calls custom lookups with all:true — must return an address array.
+        // Node 24 calls custom lookups with all:true - must return an address array.
         lookup: (_hostname, _options, callback) => callback(null, [{ address: '127.0.0.1', family: 4 }]),
       },
       (res) => {
@@ -139,7 +139,7 @@ async function signIn(email) {
     body: JSON.stringify({ email }),
   });
   const token = await freshTokens(before);
-  if (!token) throw new Error(`no magic link captured for ${email} — is ${LOG} being written?`);
+  if (!token) throw new Error(`no magic link captured for ${email} - is ${LOG} being written?`);
   // Issue #13 hardening: GET verify renders a confirmation interstitial; the token is
   // consumed by POSTing it back (form-encoded), exactly as the interstitial form does.
   const res = await fetch(`${BASE}/api/auth/verify`, {
@@ -184,7 +184,7 @@ if (!villageId) process.exit(1);
   check('second signer gets a session', Boolean(editorCookie));
   if (!editorCookie) process.exit(1);
 
-  // Grant the second identity the editor role through D1 directly — the grant endpoints
+  // Grant the second identity the editor role through D1 directly - the grant endpoints
   // are covered by smoke:phase5; here we only need the role to exist for gating checks.
   const ownerUserId = Number(d1(`SELECT id FROM users WHERE email = '${OWNER_EMAIL}'`)[0]?.id ?? 0);
   const editorUserId = Number(d1(`SELECT id FROM users WHERE email = '${EDITOR_EMAIL}'`)[0]?.id ?? 0);
@@ -263,13 +263,13 @@ if (!villageId) process.exit(1);
     const foreignId = Number(d1(`SELECT id FROM events WHERE title = 'Cross-village probe' AND village_id = ${tideswellId}`)[0]?.id ?? 0);
     check('foreign event seeded in tideswell', foreignId > 0);
 
-    // Aim smokeevents' update form at the foreign id — the scoped UPDATE must no-op.
+    // Aim smokeevents' update form at the foreign id - the scoped UPDATE must no-op.
     const hijackUpd = await postForm('/events/manage', ownerCookie, { id: String(foreignId), title: 'Hijacked?', starts_at: '2026-07-15T19:30' });
     check('cross-village update attempt still redirects (PRG)', hijackUpd.status === 302);
     const foreignAfter = d1(`SELECT title FROM events WHERE id = ${foreignId}`)[0];
     check('foreign event is untouched by the cross-village update', foreignAfter?.title === 'Cross-village probe');
 
-    // Aim smokeevents' delete form at the foreign id — the scoped DELETE must no-op.
+    // Aim smokeevents' delete form at the foreign id - the scoped DELETE must no-op.
     const hijackDel = await postForm('/events/manage', ownerCookie, { action: 'delete', id: String(foreignId) });
     check('cross-village delete attempt still redirects (PRG)', hijackDel.status === 302);
     check('foreign event survives the cross-village delete', Number(d1(`SELECT COUNT(*) AS n FROM events WHERE id = ${foreignId}`)[0]?.n ?? -1) === 1);

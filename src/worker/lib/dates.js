@@ -1,5 +1,5 @@
 /**
- * Date/time helpers — pure functions, no CF-specific APIs (EXIT_PLAN.md rule 2).
+ * Date/time helpers - pure functions, no CF-specific APIs (EXIT_PLAN.md rule 2).
  *
  * Storage convention (Decision Log 2026-12-08): events are stored UTC as
  * 'YYYY-MM-DD HH:MM:SS' (SQLite datetime() format) and displayed in the
@@ -87,7 +87,7 @@ export function ukParts(epochMs) {
  * ('YYYY-MM-DD HH:MM:SS'). These two pure helpers bridge the gap using the
  * Intl-offset technique: format an instant in Europe/London, read its wall
  * parts back, and derive the zone offset from the difference. No fixed +01:00
- * assumption — GMT/BST is handled correctly, including the March/October
+ * assumption - GMT/BST is handled correctly, including the March/October
  * transition instants (ambiguous/non-existent local times resolve
  * deterministically; village-scale precision is minutes).
  */
@@ -98,7 +98,7 @@ function ukOffsetMs(epochMs) {
   const offset = recentLondonOffset(date);
   if (offset !== null) return offset;
   const parts = londonParts(date);
-  // en-GB can render midnight as '24' with hour12:false — same guard as ukParts().
+  // en-GB can render midnight as '24' with hour12:false - same guard as ukParts().
   const wallAsUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, (+parts.hour) % 24, +parts.minute, +parts.second);
   return wallAsUtc - Math.floor(epochMs / 1000) * 1000;
 }
@@ -143,7 +143,7 @@ export function utcToUkNaive(utc) {
   return `${pad(p.year, 4)}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
 
-/** 'YYYY-MM' key (UK-local) for an epoch ms — used by the events calendar. */
+/** 'YYYY-MM' key (UK-local) for an epoch ms - used by the events calendar. */
 export function ukMonthKey(epochMs) {
   const p = ukParts(epochMs);
   return p ? `${p.year}-${String(p.month).padStart(2, '0')}` : '';
@@ -214,14 +214,14 @@ export function formatUkDateTime(utc) {
   return parts ? displayDate(parts) + ', ' + displayTime(parts) : '';
 }
 
-/** Current 'YYYY-MM' (UK-local) — default month for the calendar. */
+/** Current 'YYYY-MM' (UK-local) - default month for the calendar. */
 export function currentUkMonthKey() {
   return ukMonthKey(Date.now());
 }
 
 
 /**
- * Human label for a 'YYYY-MM' key ('2026-12' → 'December 2026') — used by the events
+ * Human label for a 'YYYY-MM' key ('2026-12' → 'December 2026') - used by the events
  * calendar's prev/next nav buttons so they never show raw keys to visitors.
  */
 export function monthKeyLabel(key) {

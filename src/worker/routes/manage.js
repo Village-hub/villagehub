@@ -1,5 +1,5 @@
 /**
- * /manage — gated management section.
+ * /manage - gated management section.
  * Phase 4: shows the signed-in user's village memberships. Phase 5 adds a Site Owner admin card
  * (village-request approval queue + Site Owner management) and per-village
  * management cards (pending listing queue, feed-post pinning/deletion, group-page
@@ -51,7 +51,7 @@ export async function handleManage(request, env) {
       ORDER BY v.name ASC`,
     [email],
   );
-  // Phase 5: Site Owner admin data — pending village-request queue + current owners.
+  // Phase 5: Site Owner admin data - pending village-request queue + current owners.
   let admin = null;
   if (await isSiteOwner(env, email)) {
     const pending = await getAll(
@@ -87,7 +87,7 @@ export async function handleManage(request, env) {
     );
   }
 
-  // Phase 5 addendum (migration 0006): listings this user OWNS as a business/group identity —
+  // Phase 5 addendum (migration 0006): listings this user OWNS as a business/group identity -
   // the owner set is self-managed, so these cards appear regardless of village role. Each row
   // carries its current co-owners and whether the caller is the primary pointer.
   let myListings = [];
@@ -136,7 +136,7 @@ export async function handleManage(request, env) {
   }
 
   // Phase 5: recent feed posts + group pages for every village this user can moderate
-  // (owner OR editor — content moderation is delegated to editors in Phase 5).
+  // (owner OR editor - content moderation is delegated to editors in Phase 5).
   const moderatable = memberships.filter((m) => m.role === 'owner' || m.role === 'editor');
   let recentPosts = [];
   let groupPages = [];
@@ -208,7 +208,7 @@ async function organisationFinder(env, url) {
 }
 
 function htmlPage(title, body) {
-  // PR-2: session-dependent HTML must never be cached (PREPROD_PLAN — /manage renders the signed-in dashboard).
+  // PR-2: session-dependent HTML must never be cached (PREPROD_PLAN - /manage renders the signed-in dashboard).
   return new Response(layout({ title, body }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
@@ -220,7 +220,7 @@ function renderLogin(url, env = {}, inbox = '') {
     destination.startsWith('/events/') && destination !== '/events/manage' ? 'Back to event' : '';
   const sent = url.searchParams.has('sent');
   const error = url.searchParams.get('error');
-  // UAT display mode (DISPLAY_MAGIC_LINKS): no verifiable email sender exists on workers.dev yet —
+  // UAT display mode (DISPLAY_MAGIC_LINKS): no verifiable email sender exists on workers.dev yet -
   // the sign-in link is rendered on the page after submitting instead of being emailed.
   const displayMode = Boolean(env.DISPLAY_MAGIC_LINKS);
   const body = `
@@ -306,10 +306,10 @@ function renderDashboard(email, memberships, env, admin, notice, owned, pendingL
 }
 
 /**
- * v0.2.0 danger zone — self-service account erasure. The card itself only offers a link to the
+ * v0.2.0 danger zone - self-service account erasure. The card itself only offers a link to the
  * typed-email interstitial (renderConfirmDelete); the destructive POST lives behind that extra
  * step so an errant click can never erase an account. Guards (last Site Owner / sole Village
- * Owner) are enforced server-side in routes/admin.js — this is just the door.
+ * Owner) are enforced server-side in routes/admin.js - this is just the door.
  */
 function renderDangerZone(email) {
   return `
@@ -339,7 +339,7 @@ function renderConfirmDelete(email, notice) {
 }
 
 /**
- * Phase 5 addendum (migration 0006): "Your listings" card — the emergent business/group-owner
+ * Phase 5 addendum (migration 0006): "Your listings" card - the emergent business/group-owner
  * identity. Any current owner of a listing manages its owner set self-serve: add co-owners,
  * remove them, or transfer primary ownership when organisers change over time. v1 rule: targets
  * must already have signed in once (same as village role grants).
@@ -366,7 +366,7 @@ function renderMyListingsCard(listings, env) {
         </nav>` : ''}
         <details><summary>Manage ownership</summary>
         <p>Co-owners must have signed in at least once. Transferring ownership hands the page to another organiser and removes your access.</p>
-        <p class="muted" style="margin:.25rem 0">Owners: ${escapeHtml(owners)}${l.is_primary ? ' — you are the primary owner' : ''}</p>
+        <p class="muted" style="margin:.25rem 0">Owners: ${escapeHtml(owners)}${l.is_primary ? ' - you are the primary owner' : ''}</p>
         ${invitation(env, l, false)}
         <form method="post" action="/api/manage/villages/${encodeURIComponent(l.village_slug)}/listings/owners" style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.25rem 0">
           <input type="hidden" name="listing_id" value="${l.id}">
@@ -387,13 +387,13 @@ function renderMyListingsCard(listings, env) {
     </section>`;
 }
 
-/** Phase 6 "What best describes you?" onboarding card — three plain server-rendered forms, no client JS. */
+/** Phase 6 "What best describes you?" onboarding card - three plain server-rendered forms, no client JS. */
 function renderOnboardingCard(roleIntent) {
-  // Labels complete the sentence frame "You told us you …" — keep them grammatical in that frame.
+  // Labels complete the sentence frame "You told us you …" - keep them grammatical in that frame.
   const labels = { resident: 'are a resident', start_village: 'would like to start a village', business_group: 'run a business or group' };
   const current = roleIntent && labels[roleIntent]
-    ? `<p class="muted">You told us you <strong>${escapeHtml(labels[roleIntent])}</strong> — change your answer below any time.</p>`
-    : '<p class="muted">Pick whichever sounds like you — it only personalises this page, and you can change it later.</p>';
+    ? `<p class="muted">You told us you <strong>${escapeHtml(labels[roleIntent])}</strong> - change your answer below any time.</p>`
+    : '<p class="muted">Pick whichever sounds like you - it only personalises this page, and you can change it later.</p>';
   const textInput = 'width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;background:#fff';
   return `
     <div class="card">
@@ -410,7 +410,7 @@ function renderOnboardingCard(roleIntent) {
       </form>
       <form method="post" action="/api/manage/onboarding" style="margin-top:.75rem;border-top:1px solid #e3ddcf;padding-top:.25rem">
         <input type="hidden" name="intent" value="start_village">
-        <p class="muted" style="margin:.5rem 0"><strong>I'd like to start a village</strong> — this creates a request in the Site Owner's approval queue:</p>
+        <p class="muted" style="margin:.5rem 0"><strong>I'd like to start a village</strong> - this creates a request in the Site Owner's approval queue:</p>
         <label for="ob-name">Village name *</label>
         <input id="ob-name" name="name" type="text" required maxlength="200" autocomplete="off" placeholder="e.g. Smoky Vale" style="${textInput}">
         <label for="ob-slug">Suggested subdomain (optional)</label>
@@ -420,11 +420,11 @@ function renderOnboardingCard(roleIntent) {
     </div>`;
 }
 
-/** Phase 5 Site Owner admin card — plain server-rendered forms, no client JS. */
+/** Phase 5 Site Owner admin card - plain server-rendered forms, no client JS. */
 function renderAdminCard(admin, notice) {
   const pendingList = admin.pending.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${admin.pending.map(r => `<li><strong>${escapeHtml(r.requested_slug)}</strong> — contact ${escapeHtml(r.contact_email)}${r.note ? ` (${escapeHtml(r.note)})` : ''} <form method="post" action="/api/manage/village-requests/${r.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/village-requests/${r.id}/reject" style="display:inline"><button type="submit" class="reject">Reject</button></form></li>`).join('\n        ')}
+        ${admin.pending.map(r => `<li><strong>${escapeHtml(r.requested_slug)}</strong> - contact ${escapeHtml(r.contact_email)}${r.note ? ` (${escapeHtml(r.note)})` : ''} <form method="post" action="/api/manage/village-requests/${r.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/village-requests/${r.id}/reject" style="display:inline"><button type="submit" class="reject">Reject</button></form></li>`).join('\n        ')}
       </ul>`
     : '<p class="muted">Nothing waiting for review.</p>';
 
@@ -456,33 +456,33 @@ function renderAdminCard(admin, notice) {
     </div>`;
 }
 
-/** Phase 5 per-village card — pending listing queue, feed-post pinning/deletion, group-page CRUD, member-role granting, moderation-level setting. */
+/** Phase 5 per-village card - pending listing queue, feed-post pinning/deletion, group-page CRUD, member-role granting, moderation-level setting. */
 function renderOwnerCard(v, pending, posts = [], groups = []) {
   const queue = pending.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${pending.map((p) => `<li><strong>${escapeHtml(p.title)}</strong>${p.description ? ` — ${escapeHtml(p.description)}` : ''}${p.url ? ` (${escapeHtml(p.url)})` : ''}${publicProfile(p)} <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/reject" style="display:inline"><button type="submit" class="reject">Reject</button></form></li>`).join('\n        ')}
+        ${pending.map((p) => `<li><strong>${escapeHtml(p.title)}</strong>${p.description ? ` - ${escapeHtml(p.description)}` : ''}${p.url ? ` (${escapeHtml(p.url)})` : ''}${publicProfile(p)} <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/listings/${p.id}/reject" style="display:inline"><button type="submit" class="reject">Reject</button></form></li>`).join('\n        ')}
       </ul>`
     : '<p class="muted">No listings waiting for review.</p>';
 
   const levels = [
-    ['auto', 'auto — new listings publish instantly'],
-    ['approve_featured_only', 'approve featured only — approval also features the listing'],
-    ['approve_all', 'approve all — every submission needs owner approval'],
+    ['auto', 'auto - new listings publish instantly'],
+    ['approve_featured_only', 'approve featured only - approval also features the listing'],
+    ['approve_all', 'approve all - every submission needs owner approval'],
   ];
   const radios = levels
     .map(([val, label]) => `<label style="display:block;margin:.15rem 0"><input type="radio" name="moderation_level" value="${val}"${v.moderation_level === val ? ' checked' : ''}> ${label}</label>`)
     .join('\n        ');
 
-  // Phase 5: recent feed posts — pin (exclusive) or delete.
+  // Phase 5: recent feed posts - pin (exclusive) or delete.
   const postList = posts.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${posts.map((p) => `<li>${p.featured ? '⭐ ' : ''}<span class="muted">${escapeHtml(p.author_email || 'Anonymous')} · ${escapeHtml(p.created_at)}</span> — <span style="white-space:pre-wrap">${escapeHtml(p.body.slice(0, 120))}${p.body.length > 120 ? '…' : ''}</span>
+        ${posts.map((p) => `<li>${p.featured ? '⭐ ' : ''}<span class="muted">${escapeHtml(p.author_email || 'Anonymous')} · ${escapeHtml(p.created_at)}</span> - <span style="white-space:pre-wrap">${escapeHtml(p.body.slice(0, 120))}${p.body.length > 120 ? '…' : ''}</span>
           <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/posts/${p.id}/${p.featured ? 'unfeature' : 'feature'}" style="display:inline"><button type="submit">${p.featured ? 'Unpin' : 'Pin'}</button></form>
           <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/posts/${p.id}/delete" style="display:inline"><button type="submit" class="reject">Delete</button></form></li>`).join('\n        ')}
       </ul>`
     : '<p class="muted">No feed posts yet.</p>';
 
-  // Phase 5: group pages — edit (inline fields) or delete.
+  // Phase 5: group pages - edit (inline fields) or delete.
   const groupList = groups.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
         ${groups.map((g) => `<li><strong>${escapeHtml(g.title)}</strong> <code class="muted">${escapeHtml(g.slug)}</code>
@@ -499,7 +499,7 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
       </ul>`
     : '<p class="muted">No group pages yet.</p>';
 
-  // Phase 5: member-role granting (owner-only endpoint — hide the forms from editors).
+  // Phase 5: member-role granting (owner-only endpoint - hide the forms from editors).
   const grantForm = v.role === 'owner' ? `
       <h3>Village members</h3>
       <p class="muted">Grant Village Owner or Editor by email. The person must have signed in at least once (v1 rule).</p>
@@ -514,7 +514,7 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
 
   return `
     <details id="manage-${escapeHtml(v.slug)}">
-      <summary>Village management — ${escapeHtml(v.name)}${pending.length ? ' · ' + pending.length + ' pending' : ''}</summary>
+      <summary>Village management - ${escapeHtml(v.name)}${pending.length ? ' · ' + pending.length + ' pending' : ''}</summary>
       <div class="card">
       <h3>Businesses, clubs and groups</h3>
       <p><a href="/manage?listings=${encodeURIComponent(v.slug)}&amp;edit=new">Create a business or club/group page</a></p>
@@ -536,7 +536,7 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
         <p style="margin-top:.75rem">
           <label for="facebook-url-${escapeHtml(v.slug)}">Facebook group or page URL</label><br>
           <input id="facebook-url-${escapeHtml(v.slug)}" name="facebook_url" type="url" value="${escapeHtml(String(v.facebook_url || ''))}" placeholder="https://www.facebook.com/yourvillagepage" pattern="https?://(www\.)?(facebook\.com|fb\.com)/.*" style="width:100%;padding:.4rem .6rem;border:1px solid #c9c2b0;border-radius:8px;margin-top:.35rem">
-          <span class="muted">Optional — shown on the village page and directory card when set.</span>
+          <span class="muted">Optional - shown on the village page and directory card when set.</span>
         </p>
         <label>Instagram profile URL (optional)
           <input type="url" name="instagram_url" maxlength="500" value="${escapeHtml(v.instagram_url || '')}" placeholder="https://www.instagram.com/yourvillage/">

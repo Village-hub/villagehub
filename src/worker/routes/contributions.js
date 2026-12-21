@@ -56,7 +56,7 @@ async function stats(env, email, url) {
       <p>We count published reviews and changes you make to them. Suggestion and edit tracking began in v0.15.</p>
     </section>
     <section class="card"><h2>Awaiting approval (${c.pending})</h2>
-      ${pending.length ? `<ul>${pending.slice(0,10).map(p => `<li>${esc(p.title)} · ${esc(p.name)} — Pending</li>`).join('')}</ul>` : '<p>No pending suggestions here.</p>'}
+      ${pending.length ? `<ul>${pending.slice(0,10).map(p => `<li>${esc(p.title)} · ${esc(p.name)} - Pending</li>`).join('')}</ul>` : '<p>No pending suggestions here.</p>'}
       ${pending.length > 10 ? `<a href="${page}&amp;before=${pending[9].id}">Older suggestions</a>` : ''}
       ${cursor ? `<a href="${page}">Latest suggestions</a>` : ''}
     </section>

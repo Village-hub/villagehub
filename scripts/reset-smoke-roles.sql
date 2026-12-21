@@ -17,7 +17,7 @@ DELETE FROM villages WHERE slug LIKE 'smoke%';
 DELETE FROM village_requests WHERE contact_email LIKE 'smoke-%@example.org' OR requested_slug LIKE 'smoke%';
 
 -- The co-owner v1 rule ("grants only to emails that already have a users row") is only testable
--- while the invitee has NOT signed in yet — and signIn() creates their users row permanently.
+-- while the invitee has NOT signed in yet - and signIn() creates their users row permanently.
 -- Wipe the five fixed roles-suite identities so every run starts from "never signed in"; they are
 -- recreated on demand by sign-in / the admin endpoints. Timestamped smoke-village-* rows are left
 -- alone: other suites own those (and deleting users that own listings could trip FK constraints).

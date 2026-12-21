@@ -11,7 +11,7 @@ export function isVillageSlug(label) {
 }
 
 /**
- * True only for absolute http(s) URLs — blocks javascript:, data:, vbscript: and other
+ * True only for absolute http(s) URLs - blocks javascript:, data:, vbscript: and other
  * script-bearing schemes that HTML escaping alone cannot neutralise inside <a href>.
  *
  * The public /submit form accepts a free-text "website link" (routes/village.js), so this is the

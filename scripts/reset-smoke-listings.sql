@@ -14,7 +14,7 @@ INSERT INTO villages (slug, name, moderation_level) VALUES ('smokemod', 'Smokemo
 DELETE FROM magic_links WHERE email IN ('smoke-modowner@example.org', 'smoke-modplain@example.org');
 
 -- Governance audit trail (migration 0009): wipe this suite's events so exact-count assertions hold.
--- Every row it writes has smokemod as village_slug or a smoke-mod* actor — one pattern covers both.
+-- Every row it writes has smokemod as village_slug or a smoke-mod* actor - one pattern covers both.
 DELETE FROM governance_events WHERE village_slug = 'smokemod' OR actor_email LIKE 'smoke-mod%@example.org';
 
 

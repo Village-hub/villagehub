@@ -39,5 +39,5 @@ DELETE FROM users WHERE email LIKE 'smoke-acct%@example.org';
 DELETE FROM village_requests WHERE contact_email LIKE 'smoke-acct%@example.org';
 
 -- Governance audit trail (migration 0009): wipe this suite's events so exact-count assertions hold.
--- Every row it writes has a smoke-acct actor — one pattern covers grant/promote/erase alike.
+-- Every row it writes has a smoke-acct actor - one pattern covers grant/promote/erase alike.
 DELETE FROM governance_events WHERE actor_email LIKE 'smoke-acct%@example.org';

@@ -85,7 +85,7 @@ function d1(sql) {
   const html = await res.text();
   check('anonymous /manage renders login form (200)', res.status === 200 && html.includes('/api/auth/request-link'));
   // Regression: a non-standard Content-Type makes browsers DOWNLOAD the page instead
-  // of rendering it — body/status checks alone won't catch that.
+  // of rendering it - body/status checks alone won't catch that.
   check('login page served as text/html', (res.headers.get('content-type') || '').startsWith('text/html'));
 }
 
@@ -121,7 +121,7 @@ tokenJourney: {
   const token = await freshTokens(before);
   check('magic link token found in dev-server.log', Boolean(token));
   if (!token) {
-    console.error(`No token captured — is ${LOG} being written? (start wrangler dev with output redirection)`);
+    console.error(`No token captured - is ${LOG} being written? (start wrangler dev with output redirection)`);
     console.error('SKIP token journey');
     break tokenJourney;
   }
@@ -154,7 +154,7 @@ tokenJourney: {
   });
   check('replaying a consumed token fails (400)', reuse.status === 400);
 
-  // --- 4b. issue #13: GET never consumes — prefetching the link leaves it usable --
+  // --- 4b. issue #13: GET never consumes - prefetching the link leaves it usable --
   {
     const homeLogin = await fetch(`${BASE}/manage?home=1`);
     check('login keeps home flag', (await homeLogin.text()).includes('/api/auth/request-link?home=1'));
@@ -171,7 +171,7 @@ tokenJourney: {
       const g1 = await fetch(`${BASE}/api/auth/verify?token=${encodeURIComponent(tokenG)}&home=1`, { redirect: 'manual' });
       const g2 = await fetch(`${BASE}/api/auth/verify?token=${encodeURIComponent(tokenG)}`, { redirect: 'manual' });
       check('GET verify renders interstitial without consuming (200 both times)', g1.status === 200 && g2.status === 200);
-      // The deliberate POST still works afterwards — the token survived the prefetch.
+      // The deliberate POST still works afterwards - the token survived the prefetch.
       check('confirmation keeps home flag', (await g1.text()).includes('/api/auth/verify?home=1'));
       const post = await fetch(`${BASE}/api/auth/verify?home=1&next=https://example.org`, {
         method: 'POST',

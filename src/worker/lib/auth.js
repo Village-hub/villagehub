@@ -1,7 +1,7 @@
 /**
  * Magic-link tokens + stateless HMAC session cookies (Phase 3).
  *
- * Uses only Web Crypto (crypto.subtle / crypto.getRandomValues) — no CF-specific
+ * Uses only Web Crypto (crypto.subtle / crypto.getRandomValues) - no CF-specific
  * APIs, so this module works unchanged on any host providing global Web Crypto
  * (Node >= 18 has it). See EXIT_PLAN.md rules 2 & 4.
  */
@@ -47,7 +47,7 @@ export function newMagicLinkToken() {
 }
 
 /**
- * Consume a magic-link token — atomically single-use.
+ * Consume a magic-link token - atomically single-use.
  * Returns the email on success, or null if invalid / expired / already used.
  */
 export async function consumeMagicLinkToken(env, token) {
@@ -96,7 +96,7 @@ async function importHmacKey(secret) {
 function requireSecret(env) {
   if (!env.SESSION_SECRET) {
     throw new Error(
-      'SESSION_SECRET is not set — add it to .dev.vars locally, or run `wrangler secret put SESSION_SECRET` in production',
+      'SESSION_SECRET is not set - add it to .dev.vars locally, or run `wrangler secret put SESSION_SECRET` in production',
     );
   }
   return env.SESSION_SECRET;
@@ -104,7 +104,7 @@ function requireSecret(env) {
 
 /**
  * Sign a session value: base64url(JSON{email,uid,exp}).hexHMAC. Returns {value, maxAgeSeconds}.
- * The uid binds the cookie to its users row (fleet review 2026-12-11 — High): verifySession
+ * The uid binds the cookie to its users row (fleet review 2026-12-11 - High): verifySession
  * rejects any cookie whose identity has been deleted, so account erasure invalidates sessions
  * immediately instead of leaving a stale session.
  */
@@ -179,7 +179,7 @@ export function parseCookies(header) {
       try {
         out[name] = decodeURIComponent(part.slice(idx + 1).trim());
       } catch {
-        /* malformed escape — treat this cookie as absent */
+        /* malformed escape - treat this cookie as absent */
       }
     }
   }

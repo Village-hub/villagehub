@@ -8,7 +8,7 @@
  *   node scripts/smoke-account-delete.mjs      (or: npm run smoke:account-delete)
  *
  * The script ensures SITE_OWNER_EMAILS is present in .dev.vars itself. If the running
- * wrangler dev did not hot-reload that change, it says so and exits — restart once, re-run.
+ * wrangler dev did not hot-reload that change, it says so and exits - restart once, re-run.
  * Deterministic across runs: scripts/reset-smoke-account-delete.sql wipes smoke-acct% state first.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -31,7 +31,7 @@ const PORT = Number(base.port || (base.protocol === 'https:' ? 443 : 80));
 // Fixed smoke identities (all match the reset SQL's LIKE 'smoke-acct%@example.org' pattern).
 const OWNER_EMAIL = 'smoke-acctowner@example.org'; // bootstrapped via SITE_OWNER_EMAILS env allowlist
 const VILLAGER_EMAIL = 'smoke-acctvillager@example.org'; // seeded as sole Village Owner of smokeacctdel, then deleted
-const PLAIN_EMAIL = 'smoke-acctplain@example.org'; // no governance roles — the happy-path deletion target
+const PLAIN_EMAIL = 'smoke-acctplain@example.org'; // no governance roles - the happy-path deletion target
 const COOWNER_EMAIL = 'smoke-acctcoowner@example.org'; // promoted mid-run: Site Owner, village co-owner, listing co-owner
 
 let pass = 0;
@@ -103,13 +103,13 @@ function d1(sql) {
 try {
   d1(`SELECT is_site_owner FROM users LIMIT 1`);
 } catch {
-  console.error('users.is_site_owner missing — run `npm run db:migrate:local` first (migration 0004_roles.sql).');
+  console.error('users.is_site_owner missing - run `npm run db:migrate:local` first (migration 0004_roles.sql).');
   process.exit(1);
 }
 try {
   d1(`SELECT COUNT(*) AS n FROM listing_owners`);
 } catch {
-  console.error('listing_owners table missing — run `npm run db:migrate:local` first (migration 0006_listing_owners.sql).');
+  console.error('listing_owners table missing - run `npm run db:migrate:local` first (migration 0006_listing_owners.sql).');
   process.exit(1);
 }
 
@@ -138,7 +138,7 @@ async function signIn(email) {
     body: JSON.stringify({ email }),
   });
   const token = await freshTokens(before);
-  if (!token) throw new Error(`no magic link captured for ${email} — is ${LOG} being written?`);
+  if (!token) throw new Error(`no magic link captured for ${email} - is ${LOG} being written?`);
   // Issue #13 hardening: GET verify renders a confirmation interstitial; the token is
   // consumed by POSTing it back (form-encoded), exactly as the interstitial form does.
   const res = await fetch(`${BASE}/api/auth/verify`, {
@@ -178,7 +178,7 @@ function vfetch(pathname, { host = VILLAGE_HOST, method = 'GET', headers = {}, b
         path: pathname,
         method,
         headers,
-        // Node 24 calls custom lookups with all:true — must return an address array.
+        // Node 24 calls custom lookups with all:true - must return an address array.
         lookup: (_hostname, _options, callback) => callback(null, [{ address: '127.0.0.1', family: 4 }]),
       },
       (res) => {
@@ -249,7 +249,7 @@ check('all smoke identities have users rows', [villagerUserId, plainUserId, coow
 // --- 4. sole-Village-Owner guard (Guard 2): refuse, then pass once a co-owner exists ----
 {
   // Seed VILLAGER as the village's only owner and PLAIN as an editor (editor rows must NOT
-  // block deletion — Guard 2 counts role='owner' rows only). Also seed an attribution post.
+  // block deletion - Guard 2 counts role='owner' rows only). Also seed an attribution post.
   execSync(`npx wrangler d1 execute village-hub-db --local --command "INSERT INTO village_members (village_id, user_id, role) VALUES (${villageId}, ${villagerUserId}, 'owner'), (${villageId}, ${plainUserId}, 'editor')"`, { stdio: 'ignore' });
   execSync(`npx wrangler d1 execute village-hub-db --local --command "INSERT INTO posts (village_id, author_email, body, featured) VALUES (${villageId}, '${VILLAGER_EMAIL}', 'attribution retention probe', 0)"`, { stdio: 'ignore' });
   check('seeded sole-Village-Owner membership + editor row + attribution post', Number(d1(`SELECT COUNT(*) AS n FROM village_members WHERE village_id = ${villageId}`)[0]?.n ?? -1) === 2);
@@ -265,7 +265,7 @@ check('all smoke identities have users rows', [villagerUserId, plainUserId, coow
   const del = await postForm('/api/manage/account/delete', villagerCookie, { confirm_email: VILLAGER_EMAIL });
   check('deletion succeeds once another Village Owner exists', del.status === 200 && del.text.includes('Account deleted'));
   // Governance audit trail (migration 0009): the erasure event rides in the SAME atomic batch as
-  // the deletes — it must exist exactly once, naming the erased identity.
+  // the deletes - it must exist exactly once, naming the erased identity.
   const evErased = d1(`SELECT actor_email, target_type, target_id FROM governance_events WHERE action = 'account_erased' AND actor_email = '${VILLAGER_EMAIL}'`);
   check('erasure writes a governance_events row in the same batch (actor + users.id)', evErased.length === 1 && evErased[0].target_type === 'account' && String(evErased[0].target_id) === String(villagerUserId));
   check('success response clears the session cookie (Max-Age=0)', del.setCookie.some((c) => c.startsWith('vh_session=') && /Max-Age=0/i.test(c)));
@@ -275,7 +275,7 @@ check('all smoke identities have users rows', [villagerUserId, plainUserId, coow
   check('attribution retained: post still shows the deleted author email (Decision ②)', d1(`SELECT body FROM posts WHERE author_email = '${VILLAGER_EMAIL}'`).length === 1);
 
   // Fleet review 2026-12-11 (High): sessions are bound to their users row, so the just-cleared
-  // cookie must behave as anonymous everywhere — in particular it must NOT resurrect the erased
+  // cookie must behave as anonymous everywhere - in particular it must NOT resurrect the erased
   // identity.
   const ghostHome = await vfetch('/', { headers: { cookie: villagerCookie } });
   check('stale cookie is treated as anonymous on the village page (no "Signed in as")', ghostHome.status === 200 && !(await ghostHome.text()).includes('Signed in as'));
@@ -314,7 +314,7 @@ check('all smoke identities have users rows', [villagerUserId, plainUserId, coow
 }
 // --- 6. last-Site-Owner guard (Guard 1) + successful Site Owner self-deletion --------
 {
-  // The guard counts ALL flagged users — a real local-dev Site Owner (e.g. the developer's own
+  // The guard counts ALL flagged users - a real local-dev Site Owner (e.g. the developer's own
   // email in SITE_OWNER_EMAILS, flagged by ensureSiteOwner at sign-in) would make OWNER_EMAIL
   // never "the last". Snapshot non-smoke-acct flags, clear them for this one check, then restore
   // exactly so real state is preserved (same pattern as smoke-roles.mjs §5).

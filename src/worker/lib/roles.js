@@ -9,7 +9,7 @@
  *   - Village Owner: per village (village_members.role = 'owner'). Granted through request approval
  *     or an explicit grant by a Site Owner or existing Village Owner.
  *
- * Plain SQL through lib/db.js only — no CF-specific APIs (EXIT_PLAN.md rules 1 & 2).
+ * Plain SQL through lib/db.js only - no CF-specific APIs (EXIT_PLAN.md rules 1 & 2).
  */
 import { getFirst, run, saveVillageRole } from './db.js';
 import { upsertUser } from './auth.js';
@@ -50,7 +50,7 @@ export async function isSiteOwner(env, email) {
 
 /**
  * Grant a per-village membership role ('owner' | 'editor') to an email. v1 rule
- * (project.md approval matrix): grants go only to emails that already have a users row —
+ * (project.md approval matrix): grants go only to emails that already have a users row -
  * the invitee must have signed in once. The approve path satisfies this itself via
  * upsertUser before calling here; the grant-owner/grant-editor endpoints check first.
  */
@@ -99,7 +99,7 @@ export async function canModerateVillage(env, email, villageId) {
 
 /**
  * Is this email one of the current owners of a listing (listing_owners, migration 0006)?
- * Listing ownership is the emergent business/group identity — unlike village roles it is
+ * Listing ownership is the emergent business/group identity - unlike village roles it is
  * self-managed: any current owner can add/remove co-owners from /manage, so organisers can
  * pass ownership on when they change over time. Village Owner/Site Owner keep a governance
  * override (routes/admin.js), mirroring the listing approve/reject guard.

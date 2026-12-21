@@ -1,5 +1,5 @@
 /**
- * Email sending seam — EXIT_PLAN.md rule 6. Provider-agnostic interface:
+ * Email sending seam - EXIT_PLAN.md rule 6. Provider-agnostic interface:
  *   sendMail(env, { to, subject, text }, hostname)
  *
  * Provider selection (first match wins):
@@ -11,7 +11,7 @@
  * change to this file only; nothing else in the app knows about it.
  */
 
-/** PR-2: provider fetch timeout — a hung Brevo/Resend call must not pin the Worker request. */
+/** PR-2: provider fetch timeout - a hung Brevo/Resend call must not pin the Worker request. */
 const MAIL_TIMEOUT_MS = 10000;
 
 export async function sendMail(env, message, hostname) {
