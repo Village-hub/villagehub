@@ -130,14 +130,13 @@ summary { cursor:pointer; }
 .quick-add { padding:.25rem .8rem; border-radius:8px; background:#fbe6bf; }
 #my-account, #village-admin, #site-admin { scroll-margin-top:1rem; }
 .month-nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; margin:1rem 0; }
-.agenda { display:none; }
+#agenda { scroll-margin-top:6rem; }
 .calendar-event { display:block; margin-top:.25rem; padding:.35rem; background:#eef6e8; color:#2d4a22; border-radius:4px; overflow-wrap:anywhere; }
 .event-summary { overflow-wrap:anywhere; }
 .event-summary h3, .event-summary p { margin:.25rem 0; }
 .event-summary a, .month-nav a { display:flex; align-items:center; min-height:44px; }
 .month-nav a { justify-content:center; gap:.3rem; }
 @media(max-width: 760px) {
-  .agenda { display:block; }
   .calendar-grid { display:none; }
   .month-nav strong { order:-1; width:100%; text-align:center; }
   .month-nav a { text-align:center; flex:1; }

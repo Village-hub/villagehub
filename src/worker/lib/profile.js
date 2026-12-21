@@ -216,16 +216,6 @@ function scheduleAt({ hours = {}, exceptions = [] }, { date, local, weekday }) {
   return { today, override, upcoming, active, local, date };
 }
 
-// Share one London clock across this request's directory, never across requests.
-export function openBusinessAt({ date, local }, schedule) {
-  if (!schedule) return false;
-  const [availability, today, exceptions] = JSON.parse(schedule);
-  if (availability && availability !== 'regular') return false;
-  // Validated overrides never overlap. A closure also replaces regular hours.
-  const override = exceptions?.find(e => e.from <= date && e.until >= date);
-  return isActive(override || today, local);
-}
-
 function nextMeeting(profile, now) {
   // Use UK noon for subsequent calendar days to avoid DST boundary skips.
   const current = scheduleAt(profile, scheduleClock(now));

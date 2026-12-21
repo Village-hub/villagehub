@@ -29,7 +29,7 @@ function render() {
   const current = revision;
   const frame = crop(photo.width, photo.height, +zoom.value, x, y);
   const { source } = frame;
-  const width = panel ? Math.min(640, frame.width) : frame.width;
+  const width = panel ? Math.min(256, frame.width) : frame.width;
   const height = width * 9 / 16;
   canvas.width = width;
   canvas.height = height;
@@ -41,7 +41,7 @@ function render() {
   status.textContent = 'Compressing…';
   timer = setTimeout(async () => {
     try {
-      const blob = await compress(canvas);
+      const blob = await compress(canvas, panel ? 40000 : 250000);
       if (current !== revision) return;
       ready = blob;
       if (publish) publish.disabled = false;

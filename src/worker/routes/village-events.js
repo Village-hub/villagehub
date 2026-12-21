@@ -2,10 +2,10 @@
  * Village calendar, event detail, ICS feeds, and event management routes.
  */
 import { occurrences, shiftSeries } from '../lib/recurrence.js';
-import { publicEvent, upcoming, calendarEvents, eventOrganisers, saveEvent, managedEvents, deleteEvent, seriesDates } from '../lib/db.js';
+import { publicEvent, upcoming, calendarPage, saveEvent, managedEvents, deleteEvent, seriesDates } from '../lib/db.js';
 import { escapeHtml } from '../lib/html.js';
 import { saveControl } from './residents.js';
-import { discoveryWindow, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
+import { londonMidnights, discoveryWindow, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
 import { buildEventIcs, buildCalendarIcs } from '../lib/ics.js';
 import {
   getSessionEmail,
@@ -26,12 +26,13 @@ export function calendarSelection(requested, now) {
   const month = parseMonthKey(requested) && requested >= '1900-01' && requested <= '9998-12' ? requested : current;
   const parsed = parseMonthKey(month);
   const next = shiftMonthKey(month, 1);
-  const until = ukLocalToUtc(next + '-01T00:00');
-  return { current, month, parsed, today, next, until, from: ukLocalToUtc(month + '-01T00:00') };
+  const boundaries = londonMidnights(month);
+  return { current, month, parsed, today, next, boundaries, from: boundaries[0], until: boundaries.at(-1) };
 }
 
-export function villageCalendar({ current, month, parsed, today, next }, events, later) {
+export function villageCalendar({ current, month, parsed, today, next }, counts, events, later) {
   const label = monthKeyLabel(month);
+  const totals = new Map(counts.map(row => [row.day, row.count]));
   const days = new Map();
   for (const event of events) {
     const date = ukParts(parseUtc(event.starts_at));
@@ -41,10 +42,12 @@ export function villageCalendar({ current, month, parsed, today, next }, events,
   }
   function cell(day) {
     if (!day) return '<td></td>';
-    const items = days.get(day);
+    const count = totals.get(day);
+    const destination = days.get(day)?.length === count ? '#day-' + day :
+      '/events?month=' + month + '&amp;day=' + day + '#agenda';
     const mark = month === current && day === today.day ? ' aria-current="date"' : '';
-    return `<td${mark}>${items
-      ? `<a href="#day-${day}" aria-label="${day} ${label}, ${items.length} event${items.length === 1 ? '' : 's'}">${day}</a>`
+    return `<td${mark}>${count
+      ? `<a href="${destination}" aria-label="${day} ${label}, ${count} event${count === 1 ? '' : 's'}">${day}</a>`
       : `<span>${day}</span>`}</td>`;
   }
   return `<aside class="card diary" id="calendar" aria-label="Events calendar">
@@ -59,6 +62,7 @@ export function villageCalendar({ current, month, parsed, today, next }, events,
       <tbody>${monthGrid(parsed.year, parsed.month).map(week => `<tr>${week.map(d => cell(d?.day)).join('')}</tr>`).join('')}</tbody>
     </table>
     ${month !== current ? '<a href="/#calendar">Back to this month</a>' : ''}
+    ${counts.reduce((n, row) => n + row.count, 0) > events.length ? '<p>Showing six events. Choose a date or open the full calendar for more.</p>' : ''}
     ${[...days].map(([day, items]) => `<div id="day-${day}">${items.map(e =>
       `<p><a href="/events/${e.id}">${escapeHtml(e.title)}</a><br>${formatEventWhen(e.starts_at)}${e.location ? ' · ' + escapeHtml(e.location) : ''}${hostedBy(e)}</p>`).join('')}</div>`).join('') || '<p>No events this month.</p>'}
     ${later.length ? `<h3>Coming up</h3>${later.map(e => `<p><a href="/events/${e.id}">${escapeHtml(e.title)}</a><br>${formatEventWhen(e.starts_at)}</p>`).join('')}` : ''}
@@ -76,10 +80,12 @@ function calendarDescription(event) {
 
 const periods = {today: 'Today', tomorrow: 'Tomorrow', weekend: 'This weekend', upcoming: 'Upcoming (30 days)'};
 
-function calendarQuery(month, organiser, range) {
+function calendarQuery(month, organiser, range, day, page) {
   const query = new URLSearchParams({ month });
   if (Number.isSafeInteger(organiser) && organiser > 0) query.set('listing_id', organiser);
   if (Object.hasOwn(periods, range)) query.set('range', range);
+  if (day) query.set('day', day);
+  if (page > 1) query.set('agendaPage', page);
   return '?' + escapeHtml(query.toString());
 }
 
@@ -90,25 +96,43 @@ function eventTimes(event) {
   return start + ' – ' + (sameDay ? formatUkTime(event.ends_at) : formatEventWhen(event.ends_at));
 }
 
+function dateNumber(url, name, max) {
+  const value = Number(url.searchParams.get(name));
+  return Number.isInteger(value) && value > 0 && value <= max ? value : 0;
+}
+
 export async function handleEventsRoute(request, env, village, url) {
   const current = currentUkMonthKey();
   const monthKey = url.searchParams.get('month') || current;
   const parsed = parseMonthKey(monthKey);
-  if (!parsed) return redirect('/events'); // bad param → default month
+  if (!parsed || monthKey < '1900-01' || monthKey > '9998-12') return redirect('/events'); // bad param → default month
 
   const email = await getSessionEmail(request, env);
   const canManageEvents = Boolean(await publisherAccess(env, village.id, email));
 
-  const choices = await eventOrganisers(env, village.id);
   const selected = Number(url.searchParams.get('listing_id')) || null;
-  if (selected && !choices.some(l => l.id === selected)) return redirect('/events');
+  if (selected && (!Number.isSafeInteger(selected) || selected < 1)) return redirect('/events');
   const filter = selected ? '&amp;listing_id=' + selected : '';
   const range = url.searchParams.get('range');
   const window = discoveryWindow(range);
-  const context = calendarQuery(monthKey, selected, range);
+  const boundaries = window ? null : londonMidnights(monthKey);
+  const day = window ? 0 : dateNumber(url, 'day', boundaries.length - 1);
+  const [from, until] = window || (day ? boundaries.slice(day-1, day+1) : [boundaries[0], boundaries.at(-1)]);
+  const page = dateNumber(url, 'agendaPage', 99999) || 1;
+  const size = 10;
+  const { choices, items: events, more, counts } = await calendarPage(env, village.id, selected,
+    from, until, boundaries, (page-1)*size, size);
+  if (selected && !choices.some(l => l.id === selected)) return redirect('/events');
+  const link = n => calendarQuery(monthKey, selected, range, day, n);
+  const context = link(page);
+  const pager = page > 1 || more ? `<nav class="manage-nav" aria-label="Event pages">
+    ${page > 1 ? `<a href="/events${link(page-1)}#agenda">Previous events</a>` : ''}
+    <span>Page ${page}</span>
+    ${more ? `<a href="/events${link(page+1)}#agenda">Next events</a>` : ''}
+  </nav>` : '';
   const agenda = items => {
     if (!items.length) return `<p>No events ${window ? 'in this period' : 'this month'}${selected ? ' for this organiser' : ''}.</p>
-      ${selected ? `<p><a href="/events${calendarQuery(monthKey, null, range)}">Show all organisers</a></p>` : ''}
+      ${selected ? `<p><a href="/events${calendarQuery(monthKey, null, range, day)}">Show all organisers</a></p>` : ''}
       ${range !== 'upcoming' ? `<p><a href="/events${calendarQuery(monthKey, selected, 'upcoming')}">See the next 30 days</a></p>` : ''}`;
     return items.map(e => `<article class="card event-summary">
       <strong>${eventTimes(e)}</strong>
@@ -124,30 +148,16 @@ export async function handleEventsRoute(request, env, village, url) {
   const choose = choices.length ? `<form method="get" action="/events">
     <input type="hidden" name="month" value="${escapeHtml(monthKey)}">
     ${window ? `<input type="hidden" name="range" value="${range}">` : ''}
+    ${day ? `<input type="hidden" name="day" value="${day}">` : ''}
     ${organiserSelect(choices, selected, 'All organisers')}
     <button>Filter calendar</button></form>` : '';
   if (window) {
-    const items = await calendarEvents(env, village.id, selected, ...window);
     return htmlPage(periods[range], `<a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>${filters}${choose}
       <h2 id="calendar-results">${periods[range]}</h2>
-      ${agenda(items)}
+      <div id="agenda">${agenda(events)}${pager}</div>
       <a href="/">Village home</a>`);
   }
-  const midnight = month => ukLocalToUtc(month + '-01T00:00');
-  const events = await calendarEvents(env, village.id, selected, midnight(monthKey), midnight(shiftMonthKey(monthKey, 1)));
-
-  // Group by day for the calendar grid.
-  const byDay = new Map();
-  for (const e of events) {
-    const ms = parseUtc(e.starts_at);
-    if (Number.isNaN(ms)) continue;
-    const p = ukParts(ms);
-    if (!p || p.year !== parsed.year || p.month !== parsed.month) continue;
-    const key = `${parsed.year}-${String(parsed.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
-    if (!byDay.has(key)) byDay.set(key, []);
-    byDay.get(key).push(e);
-  }
-
+  const totals = new Map(counts.map(row => [row.day, row.count]));
   const weeks = monthGrid(parsed.year, parsed.month);
   const prevMonth = shiftMonthKey(monthKey, -1);
   const nextMonth = shiftMonthKey(monthKey, +1);
@@ -161,11 +171,10 @@ export async function handleEventsRoute(request, env, village, url) {
         ${weeks.map(week => `
         <tr>${week.map(cell => {
           if (!cell) return '<td style="padding:.4rem;border:1px solid #e3ddcf;background:#faf6ee"></td>';
-          const key = `${parsed.year}-${String(parsed.month).padStart(2, '0')}-${String(cell.day).padStart(2, '0')}`;
-          const dayEvents = byDay.get(key) || [];
+          const total = totals.get(cell.day);
           return `<td style="padding:.4rem;border:1px solid #e3ddcf;vertical-align:top;min-width:80px">
             <div style="font-weight:600;font-size:.9rem;color:#2d4a22">${cell.day}</div>
-            ${dayEvents.map(e => `<a class="calendar-event" href="/events/${e.id}${context}">${formatUkTime(e.starts_at)}<br>${escapeHtml(e.title)}${hostedBy(e)}</a>`).join('')}
+            ${total ? `<a class="calendar-event" href="/events${calendarQuery(monthKey, selected, null, cell.day)}#agenda">${total} event${total === 1 ? '' : 's'}</a>` : ''}
           </td>`;
         }).join('')}</tr>`).join('\n        ')}
       </tbody>
@@ -181,9 +190,11 @@ export async function handleEventsRoute(request, env, village, url) {
       <a href="/events?month=${nextMonth}${filter}" class="btn" aria-label="Next month, ${escapeHtml(monthKeyLabel(nextMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem">${escapeHtml(monthKeyLabel(nextMonth))} <span aria-hidden="true">→</span></a>
     </nav>
     ${monthKey !== current ? `<p><a href="/events?month=${current}${filter}">Back to this month</a></p>` : ''}
-    <div class="agenda"><h2 class="sr-only">${escapeHtml(monthLabel)}</h2>${events.length ? agenda(events) : ''}</div>
-    ${events.length ? '' : agenda(events)}
     <div class="table-scroll calendar-grid" role="region" aria-label="Monthly calendar" tabindex="0">${calendarHtml}</div>
+    <section id="agenda" tabindex="-1"><h2>${day ? day + ' ' : ''}${escapeHtml(monthLabel)}</h2>
+      ${day ? `<p><a href="/events${calendarQuery(monthKey, selected)}#agenda">Show the whole month</a></p>` : ''}
+      <div class="agenda">${agenda(events)}</div>${pager}
+    </section>
     <p style="margin-top:1.5rem"><a href="/">← Village home</a>${canManageEvents ? ` · <a href="/events/manage">Manage events</a>` : ''} · <a href="/privacy">Privacy</a></p>`;
 
   return htmlPage(`${village.name} events`, body);
@@ -200,7 +211,8 @@ export async function handleEventDetailRoute(request, env, village, url, path) {
   const canManageEvents = canPublishAs(await publisherAccess(env, village.id, email), event.listing_id);
   const month = url.searchParams.get('month');
   const back = calendarQuery(parseMonthKey(month) ? month : utcToUkNaive(event.starts_at).slice(0, 7),
-    Number(url.searchParams.get('listing_id')), url.searchParams.get('range'));
+    Number(url.searchParams.get('listing_id')), url.searchParams.get('range'),
+    dateNumber(url, 'day', 31), dateNumber(url, 'agendaPage', 99999));
 
   const body = `
     <a class="back-link" href="/events${back}#calendar-results">← Back to calendar</a>

@@ -1,7 +1,6 @@
 import { getSessionEmail } from '../lib/auth.js';
-import { hitRateLimit } from '../lib/rate-limit.js';
-import { coverRecord, beginCover, changeCover } from '../lib/db.js';
-import { isListingOwner, isSiteOwner, isVillageOwner } from '../lib/roles.js';
+import { coverRecord, beginCover, countCoverUpload, changeCover } from '../lib/db.js';
+import { isSiteOwner, isVillageOwner } from '../lib/roles.js';
 import { GOVERNANCE_ACTIONS, recordGovernanceEvent } from '../lib/governance.js';
 import { readImage, validCover } from '../lib/cover-image.js';
 import { saveCover, readCover, discardCover } from '../lib/storage.js';
@@ -22,7 +21,8 @@ export async function handleCover(request, env, slug, id) {
     ? slugFromHostname(url.hostname, env) === slug
     : url.hostname === uatHost;
   if (!matchingHost || !env.COVERS || !env.decodeCover || !Number.isSafeInteger(id)) return unavailable();
-  const listing = await coverRecord(env, id, slug);
+  const email = request.method === 'GET' ? null : await getSessionEmail(request, env);
+  const listing = await coverRecord(env, id, slug, email);
   if (!listing) return unavailable();
   const previous = listing.cover_key;
   if (request.method === 'GET') {
@@ -35,9 +35,8 @@ export async function handleCover(request, env, slug, id) {
   }
   if (!['POST', 'DELETE'].includes(request.method)) return problem(405, 'Unsupported method.');
   if (request.headers.get('origin') !== url.origin) return problem(403, 'Use the listing page.');
-  const email = await getSessionEmail(request, env);
   const remove = request.method === 'DELETE';
-  if (!email || (!await isListingOwner(env, email, id) &&
+  if (!email || (!listing.owns &&
       !(remove && await canRemoveCover(env, email, listing.village_id)))) {
     return problem(403, 'You cannot change this cover.');
   }
@@ -53,12 +52,11 @@ export async function handleCover(request, env, slug, id) {
       return problem(400, 'Describe the picture and confirm permission to publish.');
     }
     if (!await beginCover(env, id, slug, email)) return problem(429, 'Wait ten seconds before trying again.');
-    if (!(await hitRateLimit(env, 'cover:' + slug, 60)).allowed ||
-        !(await hitRateLimit(env, 'cover-global', 200, 'day')).allowed) {
+    if (!await countCoverUpload(env, slug)) {
       return problem(429, 'Upload limit reached. Please try later.');
     }
     const bytes = await readImage(request);
-    if (!await validCover(bytes, env.decodeCover)) return problem(400, 'Choose a valid 16:9 photo up to 250 KB.');
+    if (!await validCover(bytes, env.decodeCover)) return problem(400, 'Choose the photo again to resize it to 256 × 144 and 40 KB or less.');
     key = await saveCover(env, bytes);
     if (!key) return problem(503, 'Photo storage is temporarily unavailable.');
   }
@@ -85,7 +83,7 @@ export async function listingCover(env, village, id, email, { ownsPage, editing 
   if (!owner && (ownsPage || !key || !await canRemoveCover(env, email, record.village_id))) return image;
   return image + `<details ${owner ? 'open ' : ''}id="cover" data-api="${api}" data-version="${key || 'none'}">
     <summary>${owner ? (key ? 'Change cover photo' : 'Add cover photo') : 'Moderate cover photo'}</summary>
-    <p>${production ? 'Use a photo you have permission to publish.' : 'UAT only · Use a test image you have permission to publish.'} The crop (up to 640 × 360) and description are public until replaced or removed.</p>
+    <p>${production ? 'Use a photo you have permission to publish.' : 'UAT only · Use a test image you have permission to publish.'} The crop (up to 256 × 144) and description are public until replaced or removed.</p>
     ${key ? '<button type="button" id="delete-cover" class="reject">Remove published cover</button>' : ''}
     ${owner ? `<p><label>Choose a JPEG, PNG or WebP up to 8 MB
       <input type="file" accept="image/jpeg,image/png,image/webp" style="max-width:100%"></label></p>
