@@ -146,9 +146,9 @@ async function signedIdentity(env, value) {
   }
 }
 
-// Upload admission and publication both verify the ID and email in the
+// Cover admission, publication and removal verify the ID and email in the
 // ownership query. Never treat these claims alone as a session.
-export function coverUploadClaims(request, env) {
+export function coverClaims(request, env) {
   return signedIdentity(env, parseCookies(request.headers.get('cookie') || '')[SESSION_COOKIE]);
 }
 

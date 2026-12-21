@@ -12,11 +12,13 @@ export function coverBudget(env) {
   return getFirst(env, 'SELECT bytes, writes, reads, enabled FROM cover_budget WHERE id = 1');
 }
 
+const reserveWrite = `UPDATE cover_budget SET writes = writes + 1, bytes = bytes + ?
+  WHERE id = 1 AND enabled = 1 AND writes < 500000 AND bytes <= 5000000000 - ?`;
+
 export async function reserveCover(env, bytes = 0) {
   if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 250000) return false;
   const result = bytes
-    ? await run(env, `UPDATE cover_budget SET writes = writes + 1, bytes = bytes + ?
-        WHERE id = 1 AND enabled = 1 AND writes < 500000 AND bytes <= 5000000000 - ?`, [bytes, bytes])
+    ? await run(env, reserveWrite, [bytes, bytes])
     : await run(env, `UPDATE cover_budget SET reads = reads + 1
         WHERE id = 1 AND enabled = 1 AND reads < 5000000`);
   return result.meta.changes === 1;
@@ -37,7 +39,8 @@ export function coverRecord(env, id, slug, email = null) {
 const liveOwner = `EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON o.user_id = u.id
   WHERE o.listing_id = listings.id AND u.id = ? AND u.email = ?)`;
 
-export async function beginCover(env, id, slug, { uid, email }, previous, now = Date.now()) {
+export async function beginCover(env, id, slug, { uid, email }, previous, bytes, now = Date.now()) {
+  if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 250000) return 'storage';
   const iso = new Date(now).toISOString();
   const second = Math.floor(now / 1000);
   const hourly = ['cover:' + slug, iso.slice(0, 13)];
@@ -45,34 +48,52 @@ export async function beginCover(env, id, slug, { uid, email }, previous, now = 
     AND (cover_attempt IS NULL OR cover_attempt <= ?)`;
   const params = [id, slug, uid, email, previous, second-10];
   const upsert = ' ON CONFLICT(bucket,window_key) DO UPDATE SET count=count+1 RETURNING count';
-  const [local, daily, attempt] = await batch(env, [
+  const [local, daily, budget, attempt] = await batch(env, [
     { sql: `INSERT INTO rate_limits(bucket,window_key,count)
         SELECT ?,?,1 FROM listings WHERE ${allowed}` + upsert, params: [...hourly, ...params] },
     { sql: `INSERT INTO rate_limits(bucket,window_key,count)
         SELECT 'cover-global',?,1 FROM listings WHERE ${allowed}
         AND (SELECT count FROM rate_limits WHERE bucket=? AND window_key=?) <= 60` + upsert,
       params: [iso.slice(0, 10), ...params, ...hourly] },
+    // Check the same owner/version/cooldown and both post-increment limits
+    // before spending a reservation. Invalid frame headers pass zero bytes.
+    { sql: reserveWrite + `
+        AND ? > 0 AND EXISTS (SELECT 1 FROM listings WHERE ${allowed})
+        AND (SELECT count FROM rate_limits WHERE bucket=? AND window_key=?) <= 60
+        AND (SELECT count FROM rate_limits WHERE bucket='cover-global' AND window_key=?) <= 150
+        RETURNING id`, params: [bytes, bytes, bytes, ...params, ...hourly, iso.slice(0, 10)] },
     { sql: `UPDATE listings SET cover_attempt=? WHERE ${allowed} RETURNING id`, params: [second, ...params] },
   ]);
   if (!attempt.results.length) return 'blocked';
-  return local.results[0]?.count <= 60 && daily.results[0]?.count <= 150 ? 'allowed' : 'limited';
+  if (!(local.results[0]?.count <= 60 && daily.results[0]?.count <= 150)) return 'limited';
+  return bytes && !budget.results.length ? 'storage' : 'allowed';
 }
 
 
-export async function changeCover(env, id, slug, email, previous, key, alt, claims) {
-  if (key) {
-    const saved = await run(env, `UPDATE listings SET cover_key=?, cover_alt=?
-      WHERE ${liveCover} AND cover_key IS ? AND ${liveOwner}`,
-      [key, alt, id, slug, previous, claims.uid, claims.email]);
-    return saved.meta.changes === 1;
-  }
-  const result = await run(env, `UPDATE listings SET cover_key = NULL, cover_alt = NULL
-    WHERE ${liveCover} AND cover_key IS ? AND (${coverOwner}
-      OR (EXISTS (SELECT 1 FROM users u WHERE u.email = ?
-        AND (u.is_site_owner = 1 OR EXISTS (SELECT 1 FROM village_members vm
-          WHERE vm.user_id = u.id AND vm.village_id = listings.village_id AND vm.role = 'owner')))))`,
-    [id, slug, previous, email, email]);
-  return result.meta.changes === 1;
+export async function publishCover(env, id, slug, { uid, email }, previous, key, alt) {
+  const saved = await run(env, `UPDATE listings SET cover_key=?, cover_alt=?
+    WHERE ${liveCover} AND cover_key IS ? AND ${liveOwner}`,
+    [key, alt, id, slug, previous, uid, email]);
+  return saved.meta.changes === 1;
+}
+
+// Authorise and log the exact version being removed in a single transaction.
+// No audit entry for stale keys, missing accounts or unauthorised requests.
+export async function removeCover(env, id, slug, { uid, email }, previous, action) {
+  if (!previous) return false;
+  const allowed = `${liveCover} AND cover_key=? AND EXISTS (
+    SELECT 1 FROM users u WHERE u.id=? AND u.email=? AND (u.is_site_owner=1
+      OR EXISTS (SELECT 1 FROM village_members vm WHERE vm.user_id=u.id
+        AND vm.village_id=listings.village_id AND vm.role='owner')
+      OR EXISTS (SELECT 1 FROM listing_owners o WHERE o.user_id=u.id AND o.listing_id=listings.id)))`;
+  const params = [id, slug, previous, uid, email];
+  const [, removed] = await batch(env, [
+    { sql: `INSERT INTO governance_events(actor_email,action,target_type,target_id,village_slug,detail)
+        SELECT ?,?,'listing',?,?,''
+        FROM listings WHERE ${allowed}`, params: [email, action, String(id), slug, ...params] },
+    { sql: `UPDATE listings SET cover_key=NULL,cover_alt=NULL WHERE ${allowed} RETURNING id`, params },
+  ]);
+  return removed.results.length === 1;
 }
 
 export function residentErasure(userId) {
