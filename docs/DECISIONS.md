@@ -61,6 +61,12 @@ Use aggregate metrics and live diagnostics first. Stored request metadata could 
 - A first sign-in lands on the main page. A person icon there shows the session, with Sign out and, for an account that belongs to no village, Find My Village. That page joins the chosen village and makes it home through resident membership (`village_residents.is_home`), so there is one home village model. Choosing stays optional because most villages are not listed yet. It is immediate and grants no role.
 - When the host reports a rough location, the directory lists nearer villages first while browsing. It never claims to know where someone lives and stores nothing. The location comes from the visitor's internet provider and is often a nearby town, so it only orders the list. Other hosts keep the alphabetical order. See the [exit plan](../EXIT_PLAN.md#rough-visitor-location).
 
+### 2026-12-21 · County paths replace village subdomains in v0.16.0
+
+- Each village will have one address at `villagehub.uk/<county>/<village>`. Subdomains stop being offered. `tideswell.villagehub.uk` redirects permanently during the transition.
+- Subdomains cannot scale to many villages with the same name. They also split search ranking, risk a separate web-filter rating per village and need domain-wide cookies. UAT already serves villages from paths, so one routing mode replaces two.
+- Having both would keep the wildcard DNS and cookie handling for a short address only uniquely named villages could use. The work is listed in the [release checklist](ROADMAP.md#v0160---county-paths-for-villages) and starts after v0.15.0 sign-off.
+
 ### 2026-12-21 · Display names and open panels
 
 - A sign-in with no claim or task lands on the display name field in Manage until the account has a name. The account menu on the main page shows that name and never the email address.

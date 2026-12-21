@@ -3,6 +3,14 @@
 How code travels from idea to production, and the exact commands for each deploy.
 Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
+## v0.15.0 release checks
+
+Check the migration ledger, then apply through `0026_village_location.sql` before deploying the candidate. 0026 adds three columns to `villages` and is additive. For rollback, restore the previous Worker and leave the columns in place.
+
+After applying 0026, a Site Owner or Village Owner sets each village's postcode districts and centre point in Manage. Until then, postcode search finds nothing for that village and it keeps its alphabetical place in the list. Nearer-first ordering relies on the rough location Cloudflare reports and needs no setup.
+
+New villages requested by a signed-in account are now created without review unless a similar name exists. Check Site administration for the requests that still wait. Follow the user checks under [Finding a village and signing in](ROADMAP.md#finding-a-village-and-signing-in) before sign-off. `package.json`, the lockfile and `VERSION` already read 0.15.0, so the release tag is `v0.15.0`.
+
 ## v0.12.0 beta checks
 
 Apply 0018 (village pins) then 0019 (pin order) before deploying the candidate. Check the migration ledger first. Both changes are additive. Existing pins start in listing ID order. For rollback, restore the previous Worker and preserve both columns.
@@ -46,7 +54,7 @@ The checked-in `wrangler.jsonc` and default npm commands always target local dev
 
 ## Optional GitHub contribution counts
 
-Apply through 0025 before deploying the v0.15 Worker with account-based review names. Village statistics and display names require no external service. GitHub linking stays off without both optional secrets and is unavailable in display-link mode.
+Apply through 0026 before deploying the v0.15 Worker. 0025 supports account-based review names and 0026 adds village postcode districts and centre points. Village statistics and display names require no external service. GitHub linking stays off without both optional secrets and is unavailable in display-link mode.
 
 If enabled, use a dedicated GitHub OAuth app per environment with the HTTPS apex callback `/manage?github_callback=1`. Set `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` using the target's secret procedure. Never reuse production credentials for testing. The [GitHub web flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) uses a single-use, session-bound state and PKCE. Only public access is accepted. No token is persisted. Test consent, cancellation, refresh, unlink and provider-side revocation with a test identity before enabling real accounts.
 
