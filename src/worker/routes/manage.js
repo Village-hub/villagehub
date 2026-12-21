@@ -21,7 +21,8 @@ import { listingPage } from './listings.js';
 import { residentPanel, savedPage } from './residents.js';
 import { contributions } from './contributions.js';
 import { villageDomain, villageHref } from '../lib/village.js';
-import { onboardingVillages, findOrganisations, coverBudget, accountProfile } from '../lib/db.js';
+import { onboardingVillages, findOrganisations, coverBudget, accountProfile, directoryVillages, homeVillage } from '../lib/db.js';
+import { approximateLocation, nearestFirst, postcodeDistrict, reordered, villageLocationForm } from '../lib/location.js';
 
 export async function handleManage(request, env) {
   const url = new URL(request.url);
@@ -33,6 +34,7 @@ export async function handleManage(request, env) {
     console.error('session_verification_failed:manage');
   }
   if (!email) return renderLogin(url, env, cookies.vh_inbox);
+  if (url.searchParams.get('home-village') === '1') return homeVillagePage(request, env, email, url);
   if (url.searchParams.get('contributions') === '1' || url.searchParams.get('github_callback') === '1') {
     return contributions(request, env, email, url, cookies[SESSION_COOKIE], htmlPage);
   }
@@ -43,7 +45,8 @@ export async function handleManage(request, env) {
   // Phase 4: list the villages this user belongs to (membership rows join via users.email).
   const memberships = await getAll(
     env,
-    `SELECT v.slug, v.name, v.moderation_level, v.facebook_url, v.instagram_url, v.content_json, vm.role
+    `SELECT v.slug, v.name, v.moderation_level, v.facebook_url, v.instagram_url, v.content_json,
+            v.postcode_districts, v.latitude, v.longitude, vm.role
        FROM village_members vm
        JOIN users u ON u.id = vm.user_id
        JOIN villages v ON v.id = vm.village_id
@@ -207,6 +210,52 @@ async function organisationFinder(env, url) {
     </form>${results}`);
 }
 
+/**
+ * /manage?home-village=1 - Find My Village: join a village and make it home, change it or
+ * remove the home choice. Search by name or postcode. Without a search, nearer villages come
+ * first when the host offers a rough location. Uses resident membership (routes/residents.js).
+ */
+async function homeVillagePage(request, env, email, url) {
+  const q = String(url.searchParams.get('q') || '').trim().slice(0, 100);
+  const current = await homeVillage(env, email);
+  const found = await directoryVillages(env, q, postcodeDistrict(q));
+  const villages = q ? found : nearestFirst(found, approximateLocation(request));
+  const err = url.searchParams.get('err');
+  const choices = villages.map(v => `<li class="listing-row">
+      <form method="post" action="/api/manage/home-village">
+        <input type="hidden" name="village" value="${escapeHtml(v.slug)}">
+        <strong>${escapeHtml(v.name)}</strong>
+        ${current?.slug === v.slug ? '<span class="muted">· your home village</span>'
+          : `<button type="submit">Choose ${escapeHtml(v.name)}</button>`}
+      </form></li>`).join('');
+  const none = q
+    ? `<p>No villages match “${escapeHtml(q)}”. Try the village name or the first half of your postcode.</p>`
+    : '<p>No villages have joined yet.</p>';
+  return htmlPage('Choose your village', `
+    <h1>Choose your village</h1>
+    <p>Pick the village you live in to join it and make it your home village. Only the number of residents is public. It gives you no extra permissions, and you can change or remove it at any time.</p>
+    ${err ? `<div class="banner err">${escapeHtml(err)}</div>` : ''}
+    ${current ? `<div class="banner ok">Your home village is <strong>${escapeHtml(current.name)}</strong>.</div>` : ''}
+    <form method="get" action="/manage" class="card" role="search">
+      <input type="hidden" name="home-village" value="1">
+      <label for="village-search">Village name or postcode</label>
+      <input id="village-search" name="q" type="search" maxlength="100" autocomplete="off" value="${escapeHtml(q)}" placeholder="Tideswell or SK17" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem">
+      <button type="submit">Search</button>
+      ${q ? '<a href="/manage?home-village=1">Show all villages</a>' : ''}
+    </form>
+    <section class="card">
+      <h2 style="margin-top:0">${q ? 'Matching villages' : 'Villages'}</h2>
+      ${!q && reordered(found, villages) ? '<p class="muted">Nearer villages are listed first, based on the rough area of your internet connection. We do not store it.</p>' : ''}
+      ${choices ? `<ul style="list-style:none;padding:0;margin:0">${choices}</ul>` : none}
+    </section>
+    <section class="card">
+      <h2 style="margin-top:0">Village not listed?</h2>
+      <p><a href="/request-village">Add your village</a>. It is created straight away unless one with a similar name already exists.</p>
+      ${current ? `<form method="post" action="/api/manage/home-village"><input type="hidden" name="village" value=""><button type="submit" class="reject">Remove my home village</button></form>` : ''}
+    </section>
+    <p><a href="/manage">${current ? 'Back to Manage' : 'Skip for now'}</a></p>`);
+}
+
 function htmlPage(title, body) {
   // PR-2: session-dependent HTML must never be cached (PREPROD_PLAN - /manage renders the signed-in dashboard).
   return new Response(layout({ title, body }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -287,11 +336,11 @@ function renderDashboard(email, memberships, env, admin, notice, owned, pendingL
     <div class="manage-sections">
       ${listingCards}
       ${residentCard}
-      ${listingAdmin ? `<details id="village-admin"><summary>Manage listings, pins and reviews · ${queues.reduce((n, v) => n + v.pending + v.requests, 0)} pending listings and claims</summary>${listingAdmin}</details>` : ''}
+      ${listingAdmin ? `<details id="village-admin" open><summary>Manage listings, pins and reviews · ${queues.reduce((n, v) => n + v.pending + v.requests, 0)} pending listings and claims</summary>${listingAdmin}</details>` : ''}
       ${ownerCards}
-      ${adminCard ? `<details id="site-admin"><summary>Site administration</summary>${adminCard}</details>` : ''}
-      ${pendingClaims ? `<details id="my-claims"><summary>Claims awaiting review (${claims.length})</summary>${pendingClaims}</details>` : ''}
-      <details id="my-account"${accountOpen ? ' open' : ''}><summary>My account</summary>
+      ${adminCard ? `<details id="site-admin" open><summary>Site administration</summary>${adminCard}</details>` : ''}
+      ${pendingClaims ? `<details id="my-claims" open><summary>Claims awaiting review (${claims.length})</summary>${pendingClaims}</details>` : ''}
+      <details id="my-account" open><summary>My account</summary>
         <form class="card" action="/api/manage/account/display-name" method="post">
           <label for="display-name">Display name</label>
           <input id="display-name" name="display_name" autocomplete="nickname" maxlength="40" value="${escapeHtml(profile.display_name || '')}" aria-describedby="name-help">
@@ -410,12 +459,12 @@ function renderOnboardingCard(roleIntent) {
       </form>
       <form method="post" action="/api/manage/onboarding" style="margin-top:.75rem;border-top:1px solid #e3ddcf;padding-top:.25rem">
         <input type="hidden" name="intent" value="start_village">
-        <p class="muted" style="margin:.5rem 0"><strong>I'd like to start a village</strong> - this creates a request in the Site Owner's approval queue:</p>
+        <p class="muted" style="margin:.5rem 0"><strong>I'd like to start a village</strong> - it is created straight away unless one with a similar name already exists:</p>
         <label for="ob-name">Village name *</label>
         <input id="ob-name" name="name" type="text" required maxlength="200" autocomplete="off" placeholder="e.g. Smoky Vale" style="${textInput}">
         <label for="ob-slug">Suggested subdomain (optional)</label>
         <input id="ob-slug" name="slug" type="text" maxlength="63" autocomplete="off" placeholder="leave blank to use the village name" style="${textInput}">
-        <button type="submit">Request my village</button>
+        <button type="submit">Create my village</button>
       </form>
     </div>`;
 }
@@ -513,7 +562,7 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
       </form>` : '';
 
   return `
-    <details id="manage-${escapeHtml(v.slug)}">
+    <details id="manage-${escapeHtml(v.slug)}" open>
       <summary>Village management - ${escapeHtml(v.name)}${pending.length ? ' · ' + pending.length + ' pending' : ''}</summary>
       <div class="card">
       <h3>Businesses, clubs and groups</h3>
@@ -527,6 +576,7 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
       ${groups.length ? `<h3>Existing standalone group pages</h3>${groupList}` : ''}
       ${grantForm}
       ${villageContentForm(v)}
+      ${v.role === 'owner' ? villageLocationForm(v) : ''}
       <h3>Moderation level</h3>
       <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/settings">
         <fieldset>

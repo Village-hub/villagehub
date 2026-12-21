@@ -15,10 +15,10 @@
 - Promote uat to main by PR only after UAT sign-off. Production deployment requires explicit approval.
 - Keep UAT and production Cloudflare accounts, D1 databases and secrets separate. Verify the target account and database before remote changes.
 
-## Handover · 16 December 2026
+## Handover · 21 December 2026
 
 - Village Hub is an AGPL community directory. After v0.10.0, follow `docs/BETA.md` for Tideswell testing with friends and real business listings. Continue 0.x development during beta from v0.11.0. Defer v1.0.0 until after beta and explicit launch approval.
-- Production and UAT run v0.12.0 on schema 0019. Follow docs/ROADMAP.md for v0.13.0. Keep resident joins separate from management roles. Plan a full-width directory beneath the feed and calendar. Verify the migration ledger before deployment and preserve both permanent branches.
+- v0.14.0 is the latest tagged release. UAT carries v0.15.0 on schema 0026, with #157 as its final change. Sign-off checks are in docs/ROADMAP.md and docs/DEPLOYMENT.md. v0.16.0 replaces village subdomains with county paths at `villagehub.uk/<county>/<village>`. Keep resident joins separate from management roles. Verify the migration ledger before deployment and preserve both permanent branches.
 - Read the dashboard in `project.md`, relevant phase in `docs/PHASES.md` and latest decisions in `docs/DECISIONS.md`, Tracks B/C in `docs/PREPROD_PLAN.md` and the matching section of `docs/DEPLOYMENT.md`. Some checkboxes, migration numbers and suite counts predate #41. Check current code, tags, migrations and CI before planning. Update the dashboard when completing a phase item.
 - Already implemented through migration `0010` are directory search, village pages, listings and moderation, onboarding, roles, account deletion, group pages, posts, events, RSS/ICS, abuse controls, governance audit, privacy and discovery routes. Facebook settings and host validation already shipped.
 

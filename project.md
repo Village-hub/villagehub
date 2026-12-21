@@ -2,11 +2,11 @@
 
 **villagehub.uk** — an open source community hub where villages get their own subdomain page (e.g. `tideswell.villagehub.uk`) linking to Facebook groups, community groups, clubs, pubs and restaurants. Self-serve: businesses and groups manage their own listings through a management section; everyone else just sees the site.
 
-**First village:** Tideswell (`tideswell.villagehub.uk`). New villages self-register and are approved by a **Site Owner** (see [roles](docs/ROLES.md)) before a subdomain is created.
+**First village:** Tideswell (`tideswell.villagehub.uk`). New villages self-register. A signed-in request is created straight away unless a similar village exists. A **Site Owner** (see [roles](docs/ROLES.md)) reviews the rest.
 
-## Contributor handover · 17 December 2026
+## Contributor handover · 21 December 2026
 
-[v0.13.0 beta](docs/ROADMAP.md#v0130--resident-membership-and-village-layout) includes resident membership, private saves, the wider directory and listing covers. Apply migrations 0020 and 0021 and verify the private production R2 binding during promotion.
+v0.14.0 is the latest tagged release. [v0.15.0](docs/ROADMAP.md#v0150--resident-reviews-and-contributions) is complete on UAT once #157 merges and is waiting for sign-off. Apply migrations through 0026 before promoting it and verify the private production R2 binding. [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) is next and replaces village subdomains with county paths.
 
 ### Start here
 
@@ -25,7 +25,8 @@ Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only be
 | v0.11.0–v0.12.0 | Released during the [Tideswell beta](docs/BETA.md). Includes linked listings, feeds, recurring events, owner tools, pins and village discovery. |
 | v0.13.0 | Resident membership, home village, personalised updates, favourites and saved events. Wider directory and one moderated cover per business or group. |
 | [v0.14.0](docs/ROADMAP.md#v0140--easier-business-and-group-management) | Clear navigation between villages, public pages and management. Easier page and cover editing, optional facilities and features, business availability options (regular hours, Call anytime or No fixed hours), recurring group meetings and usability testing with older residents. Display names and retrospective village review remain planned. |
-| [v0.15.0](docs/ROADMAP.md#v0150--resident-reviews-and-contributions) | UAT `f0a8815` on schema 0025 includes reviews, contributions, saved items, accessible navigation, sign-in returns, form recovery, D1 pagination, bounded calendars and 640 × 360 covers. [UAT CPU tests](docs/PERFORMANCE.md) are paused after #154. First requests and uploads still need headroom. #155 moves moderation navigation to Manage and simplifies sharing. Optional GitHub verification remains open. |
+| [v0.15.0](docs/ROADMAP.md#v0150--resident-reviews-and-contributions) | UAT `f0a8815` on schema 0025 includes reviews, contributions, saved items, accessible navigation, sign-in returns, form recovery, D1 pagination, bounded calendars and 640 × 360 covers. [UAT CPU tests](docs/PERFORMANCE.md) are paused after #154. First requests and uploads still need headroom. #155 moves moderation navigation to Manage and simplifies sharing. Optional GitHub verification remains open. #156 replaces long dashes with plain hyphens. #157 is the final change on schema 0026: postcode search, nearer villages first, Find My Village, an account menu with display names, and automatic creation of new villages unless a similar one exists. |
+| [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) | Planned. One address per village at `villagehub.uk/<county>/<village>`, county pages and a permanent redirect from `tideswell.villagehub.uk`. Village subdomains are retired. |
 | v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
 
 **Later backlog** · Explore optional logos beside business and group names on village directory cards, separate from cover photos. Consider images for posts and events and a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.

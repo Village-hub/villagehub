@@ -119,3 +119,14 @@ for (let day = Date.UTC(2024, 0, 1); day < Date.UTC(2030, 0, 1); day += 86400000
     }, new Date(instant).toISOString());
   }
 }
+
+// Similar-name check for new villages: lookalikes wait for review, different places do not.
+const { similarNames, similarVillage } = await import('../src/worker/lib/similar.js');
+for (const [a, b, expected] of [
+  ['Tideswell', 'tideswell', true], ['Tideswell', 'Tideswel', true], ['Tideswell', 'The Village of Tideswell', true],
+  ['Tideswell', 'Tideswell Moor', true], ["St Mary's", 'Saint Marys', true],
+  ['Tideswell', 'Litton', false], ['Eyam', 'Elam', false], ['Great Hucklow', 'Little Hucklow', false], ['', 'Tideswell', false],
+]) assert.equal(similarNames(a, b), expected, `${a} / ${b}`);
+const known = [{ slug: 'tideswell', name: 'Tideswell' }];
+assert.equal(similarVillage(known, 'New Place', 'tideswell-2')?.slug, 'tideswell');
+assert.equal(similarVillage(known, 'Bakewell', 'bakewell'), null);

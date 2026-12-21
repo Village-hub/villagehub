@@ -28,15 +28,31 @@ for (const button of document.querySelectorAll('button[data-copy-hours]')) {
   button.hidden = false;
 }
 
-// Remember open panels within this tab. Never persist form data or account details.
+// Close the account menu on a click elsewhere or on Escape. It still opens and closes from
+// its own icon without JavaScript.
+for (const accountMenu of document.querySelectorAll('details.account-menu')) {
+  document.addEventListener('click', (event) => {
+    if (accountMenu.open && !accountMenu.contains(event.target)) accountMenu.open = false;
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !accountMenu.open) return;
+    accountMenu.open = false;
+    accountMenu.querySelector('summary').focus();
+  });
+}
+
+// Manage panels start open. Remember the ones closed within this tab, unless the link points
+// at that panel. Never persist form data or account details.
 const sections = document.querySelectorAll('.manage-sections details[id]');
 for (const section of sections) {
   const key = 'manage:' + section.id;
-  try { section.open = section.open || sessionStorage.getItem(key) === 'open'; } catch {}
+  try {
+    if (sessionStorage.getItem(key) === 'closed' && location.hash !== '#' + section.id) section.open = false;
+  } catch {}
   section.addEventListener('toggle', () => {
     try {
-      if (section.open) sessionStorage.setItem(key, 'open');
-      else sessionStorage.removeItem(key);
+      if (section.open) sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key, 'closed');
     } catch {}
   });
 }

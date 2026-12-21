@@ -70,7 +70,7 @@ assert.match(await (await fetchPreview(magic.pathname + magic.search)).text(), /
 const confirmed = await fetchPreview('/hill/api/auth/verify?home=1', {
   method: 'POST', headers: { origin: preview }, body: new URLSearchParams({ token: magic.searchParams.get('token') }),
 });
-assert.equal(confirmed.headers.get('Location'), '/hill/');
+assert.equal(confirmed.headers.get('Location'), '/hill/manage?account=1#my-account');
 assert.ok(confirmed.headers.has('Set-Cookie'));
 assert.equal((await fetchPreview('/absent')).status, 404);
 const session = await createSession(env, 'club@example.org', 1);
@@ -367,7 +367,8 @@ for (const [task, destination] of [
   const result = await fetchPreview(verify.pathname + query, {
     method: 'POST', headers: { origin: preview }, body: new URLSearchParams({ token: verify.searchParams.get('token') }),
   });
-  assert.equal(result.headers.get('location'), '/hill' + destination);
+  // No address here has a display name. Without a valid task, sign-in lands on the name field.
+  assert.equal(result.headers.get('location'), '/hill' + (valid ? destination : '/manage?account=1#my-account'));
   const expired = await fetchPreview(verify.pathname + verify.search);
   assert.equal(expired.status, 400);
   assert.ok((await expired.text()).includes('href="/hill/manage' + (valid ? query : '') + '"'));

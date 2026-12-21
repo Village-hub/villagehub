@@ -228,6 +228,92 @@ export function saveVillageSettings(env, id, level, facebook, instagram) {
     instagram_url = COALESCE(?, instagram_url) WHERE id = ?`, [level, facebook, instagram, id]);
 }
 
+export function saveVillageLocation(env, id, districts, latitude, longitude) {
+  return run(env, 'UPDATE villages SET postcode_districts = ?, latitude = ?, longitude = ? WHERE id = ?',
+    [districts, latitude, longitude, id]);
+}
+
+/** Every village's name and subdomain, suspended ones included, for the similar-name check. */
+export function villageNames(env) {
+  return getAll(env, 'SELECT slug, name FROM villages');
+}
+
+/** True when this account already had a village created automatically in the last day. */
+export async function autoVillageToday(env, email) {
+  const row = await getFirst(env, `SELECT COUNT(*) AS n FROM village_requests
+    WHERE contact_email = ? AND status = 'approved' AND reviewed_by = 'automatic'
+      AND reviewed_at > datetime('now', '-1 day')`, [email]);
+  return (row?.n ?? 0) > 0;
+}
+
+/** The pending request a person has just made, if it is still waiting. */
+export function pendingVillageRequest(env, email, slug) {
+  return getFirst(env, `SELECT * FROM village_requests
+    WHERE status = 'pending' AND contact_email = ? AND requested_slug = ?`, [email, slug]);
+}
+
+/**
+ * Turn a pending request into a live village with its starter categories. Returns the new
+ * village, or null when the subdomain is taken (the unique slug also stops a double submit).
+ */
+export async function openRequestedVillage(env, request, name, reviewer) {
+  const slug = request.requested_slug;
+  if (await getFirst(env, 'SELECT id FROM villages WHERE slug = ?', [slug])) return null;
+  try {
+    await createApprovedVillage(env, slug, name);
+  } catch {
+    return null;
+  }
+  await run(env, `UPDATE village_requests SET status = 'approved', reviewed_by = ?, reviewed_at = datetime('now')
+    WHERE id = ? AND status = 'pending'`, [reviewer, request.id]);
+  return getFirst(env, 'SELECT id, slug, name FROM villages WHERE slug = ?', [slug]);
+}
+
+/**
+ * Active villages with published-listing counts, ordered by name. A search term matches the
+ * name or slug (literal LIKE). A postcode district also matches villages that cover it.
+ */
+export function directoryVillages(env, term = '', district = '') {
+  const like = `%${String(term).replace(/[%_\\]/g, c => '\\' + c)}%`;
+  return getAll(env, `SELECT v.slug, v.name, v.latitude, v.longitude, COUNT(l.id) AS listing_count
+    FROM villages v
+    LEFT JOIN listings l ON l.village_id = v.id AND l.status = 'published' AND l.archived_at IS NULL
+    WHERE v.status = 'active' AND (? = '' OR v.name LIKE ? ESCAPE '\\' OR v.slug LIKE ? ESCAPE '\\'
+      OR (? <> '' AND instr(',' || v.postcode_districts || ',', ',' || ? || ',') > 0))
+    GROUP BY v.id, v.slug, v.name
+    ORDER BY v.name ASC`, [term, like, like, district, district]);
+}
+
+/** The account's home village (a joined village marked as home), or null. Active villages only. */
+export function homeVillage(env, email) {
+  return getFirst(env, `SELECT v.slug, v.name FROM village_residents r
+    JOIN users u ON u.id = r.user_id JOIN villages v ON v.id = r.village_id
+    WHERE u.email = ? AND r.is_home = 1 AND v.status = 'active'`, [email]);
+}
+
+/** True when the account has joined, or holds an owner or editor role in, any active village. */
+export async function hasVillage(env, email) {
+  const row = await getFirst(env, `SELECT 1 AS member FROM users u WHERE u.email = ? AND (
+      EXISTS (SELECT 1 FROM village_residents r JOIN villages v ON v.id = r.village_id
+        WHERE r.user_id = u.id AND v.status = 'active')
+      OR EXISTS (SELECT 1 FROM village_members m JOIN villages v ON v.id = m.village_id
+        WHERE m.user_id = u.id AND v.status = 'active'))`, [email]);
+  return Boolean(row);
+}
+
+/** Join an active village and make it the account's home. Returns true when it is now home. */
+export async function setHomeVillage(env, email, slug) {
+  await changeResidence(env, email, slug, 'join');
+  const result = await changeResidence(env, email, slug, 'home');
+  return Boolean(result?.meta?.changes);
+}
+
+/** Clear the home choice. The account stays joined to the village. */
+export function clearHomeVillage(env, email) {
+  return run(env, `UPDATE village_residents SET is_home = 0
+    WHERE is_home = 1 AND user_id = (SELECT id FROM users WHERE email = ?)`, [email]);
+}
+
 const directorySource = `FROM listings l
   LEFT JOIN categories c ON c.id=l.category_id AND c.village_id=l.village_id
   WHERE l.village_id=? AND l.status='published' AND l.archived_at IS NULL`;
@@ -886,6 +972,7 @@ export function registryVillage(env, slug) {
 
 export function registryRows(env) {
   return getAll(env, `SELECT v.id, v.name, v.slug, v.status, v.moderation_level, v.created_at,
+    v.postcode_districts, v.latitude, v.longitude,
     (SELECT count(*) FROM village_members WHERE village_id = v.id) AS members,
     (SELECT count(*) FROM listings WHERE village_id = v.id) AS listings,
     (SELECT count(*) FROM posts WHERE village_id = v.id) AS posts,

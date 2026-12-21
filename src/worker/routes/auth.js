@@ -9,7 +9,7 @@
  * POST /api/auth/verify - consume token, set session cookie, return to the same host.
  * POST /api/auth/logout - clear session cookie (form posts from /manage).
  */
-import { reserveLink, pruneLinkHistory } from '../lib/db.js';
+import { reserveLink, pruneLinkHistory, accountProfile } from '../lib/db.js';
 import {
   newMagicLinkToken, sha256Hex,
   consumeMagicLinkToken,
@@ -160,9 +160,13 @@ export async function handleVerify(request, env) {
   const secure = url.protocol === 'https:'; // local dev over http:// gets a non-Secure cookie so it sticks
   // Domain-scoped cookie on the main domain + subdomains → one sign-in works everywhere (pure string logic).
   const domain = cookieDomainFor(url.hostname, env);
+  // Until the account has a display name, a sign-in with no claim or task lands on the name
+  // field in Manage. This covers every first sign-in. A claim or task keeps its own destination.
+  const named = (await accountProfile(env, email))?.display_name;
+  const destination = loginDestination(url);
   return new Response(null, {
     status: 302,
-    headers: { Location: loginDestination(url), 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure, domain }) },
+    headers: { Location: !named && ['/', '/manage'].includes(destination) ? '/manage?account=1#my-account' : destination, 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure, domain }) },
   });
 }
 

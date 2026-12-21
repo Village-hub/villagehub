@@ -14,17 +14,18 @@
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
 import { registryAction } from './registry.js';
 import { listingAction } from './listings.js';
-import { createApprovedVillage, decideListing, residentErasure, setDisplayName } from '../lib/db.js';
+import { decideListing, residentErasure, setDisplayName } from '../lib/db.js';
 import { residentAction } from './residents.js';
 import { notifyListingDecision, notifyClosedClaims } from '../lib/review-mail.js';
 import { parseVillageContent } from '../lib/village-content.js';
-import { getFirst, getAll, run, batch, changeListingOwners, assignFirstOwner, eraseClaimData, registryVillage, saveVillageSettings, saveVillageContent } from '../lib/db.js';
+import { getFirst, getAll, run, batch, changeListingOwners, assignFirstOwner, eraseClaimData, registryVillage, saveVillageSettings, saveVillageContent, saveVillageLocation, setHomeVillage, clearHomeVillage, homeVillage } from '../lib/db.js';
+import { parseDistricts, parseCoordinates } from '../lib/location.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
 import { EMAIL_RE, SLUG_RE, isVillageSlug, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { GOVERNANCE_ACTIONS as GA, governanceEvent, recordGovernanceEvent } from '../lib/governance.js';
 import { cookieDomainFor } from '../lib/village.js';
 import { layout, redirect } from '../lib/html.js';
-import { createVillageRequest } from './village-requests.js';
+import { createVillageRequest, openVillage, createdMessage } from './village-requests.js';
 
 function fail(message) {
   return redirect(`/manage?err=${encodeURIComponent(message)}`);
@@ -58,6 +59,21 @@ export async function handleAdminAction(request, env) {
     return redirect('/manage?account=1&ok=Display+name+saved.');
   }
   if (segs[0] === 'residents') return residentAction(env, email, segs.slice(1), form);
+
+  // POST /api/manage/home-village - join a village and make it home, or clear the home choice.
+  // Uses resident membership, so it grants no role and never touches village_members.
+  if (segs[0] === 'home-village' && segs.length === 1) {
+    const back = message => redirect('/manage?home-village=1&err=' + encodeURIComponent(message));
+    const slug = String(form.get('village') || '').trim().toLowerCase();
+    if (!slug) {
+      await clearHomeVillage(env, email);
+      return redirect('/manage?ok=' + encodeURIComponent('Your home village has been removed.'));
+    }
+    if (!isVillageSlug(slug)) return back('Choose a village from the list.');
+    if (!(await setHomeVillage(env, email, slug))) return back('That village is not available. Choose another from the list.');
+    const chosen = await homeVillage(env, email);
+    return redirect('/manage?ok=' + encodeURIComponent(`${chosen?.name || slug} is now your home village.`));
+  }
   if (segs[0] === 'registry' && segs.length === 2) return registryAction(env, email, segs[1], form);
   if (segs[0] === 'villages' && segs[1]) {
     const target = await registryVillage(env, segs[1].trim().toLowerCase());
@@ -88,25 +104,9 @@ export async function handleAdminAction(request, env) {
     }
 
     // approve: create the village, make the requester its Village Owner, stamp the audit columns.
-    const slug = String(reqRow.requested_slug || '').trim().toLowerCase();
-    if (!isVillageSlug(slug)) return fail('Requested slug is not a valid subdomain label.');
-    const existing = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
-    if (existing) return fail(`A village with the slug "${slug}" already exists.`);
-
-    const name = String(reqRow.requested_name || '').trim() || titleCase(slug.replace(/-/g, ' '));
-    await createApprovedVillage(env, slug, name);
-    const village = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
-    await grantVillageRole(env, reqRow.contact_email, village.id, 'owner');
-    await run(
-      env,
-      `UPDATE village_requests SET status = 'approved', reviewed_by = ?, reviewed_at = datetime('now') WHERE id = ?`,
-      [email, id],
-    );
-    // Governance audit trail (migration 0009): the approval created a real village, so it gets
-    // its slug here. The requester's owner membership is recorded as part of this same event
-    // (detail) rather than a second row - one governed act, one audit line.
-    await recordGovernanceEvent(env, email, GA.villageRequestApproved, { targetType: 'village_request', targetId: String(id), villageSlug: slug, detail: `created village; ${reqRow.contact_email} is Village Owner` });
-    return redirect('/manage?ok=' + encodeURIComponent(`Approved "${name}" - ${reqRow.contact_email} is now its Village Owner.`));
+    const made = await openVillage(env, reqRow, email);
+    if (made.error) return fail(made.error);
+    return redirect('/manage?ok=' + encodeURIComponent(`Approved "${made.name}" - ${reqRow.contact_email} is now its Village Owner.`));
   }
 
   // POST /api/manage/site-owners (action=add|remove) - Site Owner management.
@@ -372,12 +372,20 @@ export async function handleAdminAction(request, env) {
   }
 
   // POST /api/manage/villages/:slug/settings - Village Owner moderation-level setting.
-  if (segs[0] === 'villages' && segs.length === 3 && ['settings', 'content'].includes(segs[2])) {
+  if (segs[0] === 'villages' && segs.length === 3 && ['settings', 'content', 'location'].includes(segs[2])) {
     const slug = String(segs[1] || '').trim().toLowerCase();
     const village = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
     if (!village) return fail(`No village with the slug "${slug}".`);
     if (!(await isVillageOwner(env, email, village.id)) && !(await isSiteOwner(env, email))) {
       return fail('Only an owner of that village (or a Site Owner) can change its settings.');
+    }
+    if (segs[2] === 'location') {
+      const { districts, error } = parseDistricts(form.get('postcode_districts'));
+      if (error) return fail(error);
+      const point = parseCoordinates(form.get('latitude'), form.get('longitude'));
+      if (point.error) return fail(point.error);
+      await saveVillageLocation(env, village.id, districts, point.latitude, point.longitude);
+      return redirect('/manage?ok=' + encodeURIComponent(`Updated the postcode and location for ${slug}.`));
     }
     if (segs[2] === 'content') {
       const { content, error } = parseVillageContent(form);
@@ -414,10 +422,14 @@ export async function handleAdminAction(request, env) {
         name: String(form.get('name') || ''),
         contactEmail: email,
         note: String(form.get('note') || ''),
+        verified: true,
       });
       if (!result.ok) return fail(result.error);
       await run(env, `UPDATE users SET role_intent = 'start_village' WHERE email = ?`, [email]);
-      return redirect('/manage?ok=' + encodeURIComponent("Thanks! Your village request is in the Site Owner's approval queue."));
+      const message = result.created ? createdMessage(result.created)
+        : result.similar ? `Thanks - a village with a similar name (${result.similar}) already exists, so a Site Owner will check your request and contact you via email.`
+        : 'Thanks - your request is in the queue. A Site Owner will review it and contact you via email.';
+      return redirect('/manage?ok=' + encodeURIComponent(message));
     }
 
     await run(env, `UPDATE users SET role_intent = ? WHERE email = ?`, [intent, email]);
@@ -515,8 +527,4 @@ export async function handleAdminAction(request, env) {
   }
 
   return fail('Unknown admin action.');
-}
-
-function titleCase(text) {
-  return text.replace(/(^|\s|-)([a-z])/g, (_, sep, ch) => sep + ch.toUpperCase());
 }

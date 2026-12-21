@@ -70,7 +70,7 @@ export async function residentPanel(env, email, url) {
   const [villages, saved] = await Promise.all([joinedVillages(env, email), savedItems(env, email)]);
   const directory = url.hostname.endsWith('.localhost') || ['localhost', '127.0.0.1'].includes(url.hostname)
     ? `${url.protocol}//localhost${url.port ? ':' + url.port : ''}` : 'https://' + villageDomain(env);
-  return `<details id="residents"${url.searchParams.has('residents') ? ' open' : ''}>
+  return `<details id="residents" open>
     <summary>My villages and saved items</summary><div class="card">
       <h2>Joined villages</h2>
       <p><a href="${esc(directory)}/#villages">Find a village</a> and choose Join village on its page. Only the count is public.</p>

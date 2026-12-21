@@ -50,6 +50,8 @@
 --   group_pages    id, village_id FK CASCADE, slug, title, about, meets, activities, contacts,
 --                    how_to_join, sort_order, UNIQUE (village_id, slug) — structured optional fields
 --   listings.kind  TEXT CHECK ('business'|'group') DEFAULT 'business' — Phase 5 signup-flow branching
+--   villages.postcode_districts TEXT DEFAULT '' (comma-separated outward codes), latitude, longitude REAL NULL -
+--                    postcode search and nearest-first ordering (0026)
 --   listings.pin_order INTEGER DEFAULT 0 — order within the village's pinned links (0019)
 --   village_residents (user_id, village_id, is_home) — voluntary joins, one optional home (0020)
 --   listing_reviews (id, listing_id, user_id, display_name, rating, body, updated_at, revision, reported, hidden) — one per resident and listing (0023)

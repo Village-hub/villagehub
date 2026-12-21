@@ -12,7 +12,36 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 - [ ] **Next** — test a familiar village feed, directory, listing pages, events and saved items with older and less confident users (UX06–12).
 - [ ] **Then** — simplify publishing and moderation, apply the review criteria below and trial optional features (UX13–18).
 
+## v0.16.0 - County paths for villages
+
+Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one address at `villagehub.uk/<county>/<village>`, for example `villagehub.uk/derbyshire/tideswell`. Village subdomains are retired. Start after v0.15.0 is signed off. Nothing is built yet.
+
+- [ ] Decide what a county is. Ceremonial counties are suggested for England because residents recognise them and they rarely change. Agree the equivalent for Scotland, Wales and Northern Ireland, and whether the list is fixed.
+- [ ] Decide how two villages with the same name in one county are told apart, such as a parish or nearby town in the name.
+- [ ] Add a county to `villages` and `village_requests` with an additive migration. Make the village name unique within its county. Add a county field to the request form and the similar-name check.
+- [ ] Serve villages from paths on the main host. Reuse the path handling in `lib/uat.js` so UAT and production share one routing mode. Keep county names and reserved words such as `manage` and `api` from clashing.
+- [ ] Update `villageHref` and every absolute link: emails, RSS, ICS, canonical and Open Graph tags and the sitemap. Split the sitemap by county before it nears 50,000 addresses.
+- [ ] Add county pages at `/<county>` and make the main page search plus a county index.
+- [ ] Use a host-only session cookie. Existing sessions need one fresh sign-in.
+- [ ] Redirect `tideswell.villagehub.uk` permanently to its new address, including feeds and calendar links. This is one fixed rule for the transition, with no subdomains for new villages. Remove the wildcard DNS once traffic stops.
+- [ ] Update the smoke suites that address villages by host, and the privacy notice, exit plan and deployment guide.
+
 ## v0.15.0 — Resident reviews and contributions
+
+### Finding a village and signing in
+
+[PR #157](https://github.com/Village-hub/villagehub/pull/157) · The final change for v0.15.0. Apply migration 0026 before the Worker. Local evidence is the full smoke run on Node 24, including `node scripts/smoke-location.mjs`. [PR #156](https://github.com/Village-hub/villagehub/pull/156) replaced long dashes with plain hyphens in site code, tests and seed data.
+
+- [x] Search the directory by village name or postcode district. List nearer villages first while browsing when the host reports a rough location, without storing it.
+- [x] Offer Find My Village to signed-in accounts that belong to no village. Choosing a village joins it and makes it home through resident membership.
+- [x] Show a person icon on the main page when signed in, with the display name, Manage and Sign out. Never show the email address there.
+- [x] Send a sign-in with no claim or task to the display name field in Manage until the account has a name. Start the main Manage panels open.
+- [x] Create a signed-in person's requested village straight away and make them its Village Owner. Keep Site Owner review when a similar village exists, the requester is not signed in, or the account already created a village that day.
+- [ ] On UAT, set Tideswell's postcode district and centre point as a Site Owner. Search by a full postcode, by `SK17` and by name. Check a postcode with no village shows the hint.
+- [ ] On UAT, sign in with a new address. Check it lands on the display name field, the account menu shows the name after saving, and the menu closes on a click elsewhere and on Escape. Repeat without JavaScript.
+- [ ] On UAT, use Find My Village to choose, change and remove a home village. Check My villages agrees and no management role is granted.
+- [ ] On UAT, request a new village while signed in and check it opens at once with its starter categories and one owner. Request a lookalike name and a second village the same day, and check both wait in Site administration. Request one signed out and check it waits too.
+- [ ] Check the Manage panels start open, a closed panel stays closed in that tab and a link to a panel still opens it.
 
 ### Easier everyday tasks
 
@@ -34,7 +63,7 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 - [x] Batch sign-in checks, restore 640 × 360 covers and reduce homepage startup work (#150–152). [UAT results](PERFORMANCE.md#uat-retest--cb8e64c).
 - [x] Investigate first requests separately from cover uploads (#153–154). [Results and remaining spikes](PERFORMANCE.md#uat-retest--9e2b2b5). Performance testing is paused for small-scale beta.
 - [x] Move review navigation into Manage and place one Share control at the top of feed cards and listing pages (#155). Keep flagging separate from moderation.
-- [ ] Review village routing before wider rollout. Assess a target of 100,000 villages against the current subdomain arrangement and path-based options. Check DNS, TLS, tenant isolation, cookie scope, sign-in returns, existing links, canonical URLs, feeds and redirects. This is a design concern, not a measured capacity limit. No routing change agreed yet.
+- [x] Review village routing before wider rollout. Reviewed against a target of 100,000 villages. County paths replace subdomains in [v0.16.0](#v0160---county-paths-for-villages).
 
 - [ ] On UAT, open an event from the phone agenda or desktop calendar. Check that Back to calendar restores the month, organiser and date filter. Try an empty month and add one event to a personal calendar.
 

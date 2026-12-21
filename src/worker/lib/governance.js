@@ -16,6 +16,7 @@ import { run } from './db.js';
 export const GOVERNANCE_ACTIONS = Object.freeze({
   villageRequestApproved: 'village_request_approved',
   villageRequestRejected: 'village_request_rejected',
+  villageAutoCreated: 'village_auto_created',
   siteOwnerAdded: 'site_owner_added',
   siteOwnerRemoved: 'site_owner_removed',
   villageRoleGranted: 'village_role_granted',

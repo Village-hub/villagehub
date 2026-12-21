@@ -62,7 +62,8 @@ async function signIn(name, claim = '') {
   assert.ok(preview.includes('action="/api/auth/verify' + claim + '"'));
   const token = new URL(link, base).searchParams.get('token');
   const verified = await post('/api/auth/verify' + claim, '', { token });
-  assert.equal(verified.headers.get('location'), '/manage' + claim);
+  // Without a claim, an account with no display name lands on the name field in Manage.
+  assert.ok(['/manage' + claim, claim ? '' : '/manage?account=1#my-account'].includes(verified.headers.get('location')));
   return verified.headers.get('set-cookie').split(';')[0];
 }
 
@@ -71,10 +72,10 @@ const site = await signIn('site');
 const editor = await signIn('editor');
 const panel = '/manage?listings=smokeorg';
 const ownerDashboard = await get('/manage', admin);
-assert.ok(ownerDashboard.includes('<details id="village-admin">') && ownerDashboard.includes('<details id="my-account">'));
+assert.ok(ownerDashboard.includes('<details id="village-admin" open>') && ownerDashboard.includes('<details id="my-account" open>'));
 assert.ok(ownerDashboard.includes(panel + '&amp;edit=new') && !ownerDashboard.includes('id="site-admin"'));
 assert.ok(ownerDashboard.includes('Create a business or club/group page') && !ownerDashboard.includes('Add a group page'));
-assert.ok((await get('/manage', site)).includes('<details id="site-admin">'));
+assert.ok((await get('/manage', site)).includes('<details id="site-admin" open>'));
 assert.ok(!(await get('/manage', editor)).includes(panel + '&amp;edit=new'));
 const form = await get(panel + '&edit=new', admin);
 const category = form.match(/value="(\d+)">Societies/)[1];

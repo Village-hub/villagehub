@@ -2,6 +2,7 @@ import { escapeHtml as esc } from '../lib/html.js';
 import { applyRegistryChange, registryVillage } from '../lib/db.js';
 import { isSiteOwner } from '../lib/roles.js';
 import { GOVERNANCE_ACTIONS as GA, governanceEvent } from '../lib/governance.js';
+import { villageLocationForm } from '../lib/location.js';
 
 const levels = new Map([
   ['approve_all', 'Review all submissions'],
@@ -23,7 +24,7 @@ export function registry(rows) {
           <label for="level-${v.id}">Listing moderation</label>
           <select name="level" id="level-${v.id}">${[...levels].map(([key, label]) =>
             `<option value="${key}"${v.moderation_level === key ? ' selected' : ''}>${label}</option>`).join('')}</select>
-          <button name="action" value="moderation">Save moderation</button></form>`}
+          <button name="action" value="moderation">Save moderation</button></form>${villageLocationForm(v)}`}
         <form method="post" action="${action}">
           ${suspended ? '<button name="action" value="resume">Restore village</button>' :
             `<details style="margin-top:1rem"><summary>Suspend village</summary>
