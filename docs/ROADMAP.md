@@ -28,6 +28,8 @@ Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one add
 
 ## v0.15.0 — Resident reviews and contributions
 
+Signed off on UAT on 21 December 2026 and promoted to `main`. Boxes left open below were not recorded individually at sign-off. Carry any that still matter into the beta checks.
+
 ### Finding a village and signing in
 
 [PR #157](https://github.com/Village-hub/villagehub/pull/157) · The final code change for v0.15.0. [PR #158](https://github.com/Village-hub/villagehub/pull/158) is the final PR and shares agent guidance between Codex and Claude Code. Apply migration 0026 before the Worker. Local evidence is the full smoke run on Node 24, including `node scripts/smoke-location.mjs`. [PR #156](https://github.com/Village-hub/villagehub/pull/156) replaced long dashes with plain hyphens in site code, tests and seed data.
