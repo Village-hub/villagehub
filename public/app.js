@@ -44,27 +44,28 @@ for (const section of sections) {
 // Share only the public permalink provided by the server. Never copy the current
 // location, which may include search terms or private sign-in parameters.
 for (const link of document.querySelectorAll('a[data-share]')) {
-  if (link.origin !== location.origin) continue;
+  if (link.origin !== location.origin || !(navigator.share || navigator.clipboard?.writeText)) continue;
+  const url = link.href;
   const status = document.createElement('span');
   status.setAttribute('role', 'status');
-  function addButton(label, action) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = label;
-    button.addEventListener('click', async () => {
-      status.textContent = '';
-      try {
-        await action();
-      } catch (error) {
-        if (error.name !== 'AbortError') status.textContent = 'Use the link to copy its address.';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Share';
+  button.addEventListener('click', async () => {
+    status.textContent = '';
+    try {
+      if (navigator.share) {
+        await navigator.share({ url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        status.textContent = 'Link copied';
       }
-    });
-    link.parentElement.append(' ', button);
-  }
-  if (navigator.clipboard?.writeText) addButton('Copy link', async () => {
-    await navigator.clipboard.writeText(link.href);
-    status.textContent = 'Link copied';
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        status.textContent = 'Copy this address: ';
+        status.append(link);
+      }
+    }
   });
-  if (navigator.share) addButton('Share', () => navigator.share({ url: link.href }));
-  link.parentElement.append(' ', status);
+  link.replaceWith(button, status);
 }

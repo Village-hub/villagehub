@@ -57,16 +57,17 @@ export function activityCards(items, village, preview = false) {
         <div><strong>${p.publisher
           ? `<a href="/listings/${p.listing_id}">${escapeHtml(publisher)}</a>`
           : escapeHtml(publisher)}</strong>
-          <div class="post-date">${event ? 'Event posted' : 'Update'} · ${formatEventWhen(p.created_at)}</div>
+          ${p.featured ? '<span class="pinned">📌 Pinned</span>' : ''}
+          <div class="post-date">${event ? 'Event posted' : 'Update'} · ${event ? formatEventWhen(p.created_at) : `<a href="${path}">${formatEventWhen(p.created_at)}</a>`}</div>
         </div>
-        ${p.featured ? '<span class="pinned">📌 Pinned</span>' : ''}
+        ${shareLink(path, event ? 'Event' : 'Post')}
       </header>
       ${event ? `<div class="event-preview">
         <strong><a href="${path}">${escapeHtml(p.body)}</a></strong>
         <div>${formatEventWhen(p.starts_at)}</div>
         ${p.location ? `<div>${escapeHtml(p.location)}</div>` : ''}
       </div>` : `<p class="post-text">${escapeHtml(text)}</p>`}
-      ${shareLink(path, event ? 'Event' : 'Post', event ? 'View event' : shortened ? 'Read full update' : 'Post link')}
+      ${shortened ? `<a href="${path}">Read full update</a>` : ''}
     </article>`;
   }).join('');
 }
