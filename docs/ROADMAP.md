@@ -28,11 +28,11 @@ Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one add
 
 ## v0.15.0 — Resident reviews and contributions
 
-Signed off on UAT on 21 December 2026 and promoted to `main`. Boxes left open below were not recorded individually at sign-off. Carry any that still matter into the beta checks.
+Signed off on UAT on 21 December 2026 at `ca3650b`. The first promotion merged into `main`, but [production deployment stopped](https://github.com/Village-hub/villagehub/actions/runs/50803963239) before migrations. Boxes left open below were not recorded individually at sign-off. Carry any that still matter into the beta checks.
 
 ### Finding a village and signing in
 
-[PR #157](https://github.com/Village-hub/villagehub/pull/157) · The final code change for v0.15.0. [PR #158](https://github.com/Village-hub/villagehub/pull/158) is the final PR and shares agent guidance between Codex and Claude Code. Apply migration 0026 before the Worker. Local evidence is the full smoke run on Node 24, including `node scripts/smoke-location.mjs`. [PR #156](https://github.com/Village-hub/villagehub/pull/156) replaced long dashes with plain hyphens in site code, tests and seed data.
+[PR #157](https://github.com/Village-hub/villagehub/pull/157) · The final code change for v0.15.0. [PR #158](https://github.com/Village-hub/villagehub/pull/158) shares agent guidance between Codex and Claude Code. Apply migration 0026 before the Worker. Local evidence is the full smoke run on Node 24, including `node scripts/smoke-location.mjs`. [PR #156](https://github.com/Village-hub/villagehub/pull/156) replaced long dashes with plain hyphens in site code, tests and seed data.
 
 - [x] Search the directory by village name or postcode district. List nearer villages first while browsing when the host reports a rough location, without storing it.
 - [x] Offer Find My Village to signed-in accounts that belong to no village. Choosing a village joins it and makes it home through resident membership.
