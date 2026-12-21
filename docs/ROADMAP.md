@@ -29,7 +29,9 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 - [ ] Check the 44px sheep logo on desktop and mobile and the matching browser icons. Verify private Saved items from My villages, Manage and a saved listing or event, including removal and suspended villages.
 
 - [ ] Verify visible filters, result counts and retention of **Businesses open now** across feed pages on UAT.
-- [x] Measure the directory, calendar and cover uploads on UAT after [PR #146](https://github.com/Village-hub/villagehub/pull/146). The [large-village CPU test](PERFORMANCE.md#uat-scale-test--0150) found requests over 10 ms. Keep performance sign-off open until the fixes are retested.
+- [x] Measure the directory, calendar and cover uploads on UAT after [PR #146](https://github.com/Village-hub/villagehub/pull/146). The [large-village CPU test](PERFORMANCE.md#uat-scale-test--0150) found requests over 10 ms.
+- [x] Move directory pagination to D1, bound calendar work, batch listing reads and reduce cover decode size (#148 and #149). [Retested on UAT](PERFORMANCE.md#uat-retest--2503f52).
+- [ ] Resolve first homepage, sign-in and upload peaks before performance sign-off. Check photo quality at desktop size.
 
 - [ ] On UAT, open an event from the phone agenda or desktop calendar. Check that Back to calendar restores the month, organiser and date filter. Try an empty month and add one event to a personal calendar.
 

@@ -1,8 +1,25 @@
 # Workers performance and page speed backlog
 
-[Release checklist](ROADMAP.md) · [UAT deployment 1429dc1](https://github.com/Village-hub/villagehub/actions/runs/50690554092) · 20 December 2026
+[Release checklist](ROADMAP.md) · [Baseline deployment 1429dc1](https://github.com/Village-hub/villagehub/actions/runs/50690554092) · 20 December 2026
 
 **The large-village test missed the CPU target.** [Cloudflare’s Workers limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) specify 10 ms of CPU time per HTTP request. Occasional overruns can succeed. Time waiting for database or network responses is excluded.
+
+## UAT retest · 2503f52
+
+[Deployment](https://github.com/Village-hub/villagehub/actions/runs/50760575341) after [#148](https://github.com/Village-hub/villagehub/pull/148) and [#149](https://github.com/Village-hub/villagehub/pull/149), Worker 46ee9e67-e84b-4e71-9e09-3c329ee3f9f8, schema 0025. Same pacing and fixtures as the baseline below, with smaller valid uploads. All 244 traces matched. Five reached or exceeded 10 ms. All requests returned expected results. Cleanup verified in D1.
+
+| Large village, CPU ms | Requests | p50 | p95 | Peak |
+|---|---:|---:|---:|---:|
+| Home | 20 | 2 | 4 | 13 |
+| Open now | 20 | 2 | 4 | 4 |
+| Calendar | 20 | 2 | 4 | 4 |
+| No matches | 20 | 2 | 4 | 4 |
+| Last page | 5 | 3 | 3 | 3 |
+| Signed-in home | 5 | 3 | 5 | 5 |
+
+The other 21 large-village requests peaked at 4 ms, including the first listing, moderation, saves and feeds. Only the first homepage hit exceeded budget in this 111-request run. In the 120 smaller-calendar requests the peaks were 11, 6 and 7 ms for 5, 100 and 500 businesses respectively. The 11 ms hit was also the first homepage request. Isolate startup was not independently measured.
+
+The separate 13-request cover journey included a sign-in request at 11 ms. Five valid uploads took 18, 10, 7, 4 and 5 ms in order. The same simple image took 18 then 5 ms. Invalid input returned 400 at 7 ms and five deletions peaked at 6 ms. New WebP covers are limited to 192 × 108 and 22,000 bytes, down from 640 × 360. Existing covers remain unchanged. This changes the workload and can reduce sharpness. The intermediate 256 × 144 build also missed the target.
 
 ## UAT scale test · 0.15.0
 
@@ -43,9 +60,9 @@ Across all three exercises, 22 of 244 traced requests reached or exceeded 10 ms.
 
 ### Follow-up before wider rollout
 
-- [ ] Bound the directory query before returning rows to the Worker, including sparse Open now results, last-page clamping and literal Unicode search. [#146](https://github.com/Village-hub/villagehub/pull/146) narrowed the fields returned. The Worker still receives all published rows.
-- [ ] Bound the events rendered on the homepage and paginate busy agendas. Recheck first requests, signed-in pages and the standalone listing.
-- [ ] Profile upload authorisation and decoding separately. Keep full server validation, permission and metadata checks. Retest with ordinary photos and noisy images before choosing a smaller client size.
+- [x] Apply directory filters and pagination in D1, bound homepage events and paginate agendas. Retest listing and signed-in paths.
+- [ ] Profile first homepage and sign-in hits separately from repeated requests. Repeat across isolates.
+- [ ] Profile upload authorisation and decoding separately. Keep full server validation, permission and metadata checks. Retest with ordinary photos and noisy images and check desktop sharpness before release.
 - [ ] Repeat on the candidate build before release. This exercise measured paced requests on UAT. Production hostname routing, guaranteed cold starts, concurrency, browser paint times and individual D1 timings remain unverified.
 
 ## Earlier local measurements · 386e01f
