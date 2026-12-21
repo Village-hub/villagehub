@@ -70,8 +70,7 @@ export async function residentPanel(env, email, url) {
   const [villages, saved] = await Promise.all([joinedVillages(env, email), savedItems(env, email)]);
   const directory = url.hostname.endsWith('.localhost') || ['localhost', '127.0.0.1'].includes(url.hostname)
     ? `${url.protocol}//localhost${url.port ? ':' + url.port : ''}` : 'https://' + villageDomain(env);
-  return `<details id="residents" open>
-    <summary>My villages and saved items</summary><div class="card">
+  return `<div class="card" id="residents">
       <h2>Joined villages</h2>
       <p><a href="${esc(directory)}/#villages">Find a village</a> and choose Join village on its page. Only the count is public.</p>
       ${villages.length ? '<p>Leaving clears your home choice for that village and keeps your saved items and management roles.</p>' : ''}
@@ -80,10 +79,10 @@ export async function residentPanel(env, email, url) {
           ${v.is_home ? '<strong>Home village</strong>' : form('home/' + encodeURIComponent(v.slug), 'Make home', 'dashboard')}` :
           `<span>${esc(v.name)} · Unavailable</span>`}
         ${form('leave/' + encodeURIComponent(v.slug), 'Leave village', 'dashboard')}</div>`).join('')}
-      <h2>Favourites and saved events</h2>
+      <h2>Favourites and saved events</h2><a href="/manage?saved=1">Saved items</a>
       ${savedRows(saved, url, env, 'dashboard') ||
         '<p>Save a business, group or event from its page to find it here.</p>'}
-    </div></details>`;
+    </div>`;
 }
 
 export async function residentHome(env, email, url) {

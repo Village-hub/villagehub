@@ -190,7 +190,7 @@ if (!ownerCookie) process.exit(1);
   const vh = await vfetch('/', { headers: { cookie: ownerCookie } });
   check('village page greets the signed-in owner', vh.status === 200 && (await vh.text()).includes('Signed in as'));
 
-  const dashHtml = await (await fetch(`${BASE}/manage`, { headers: { cookie: ownerCookie } })).text();
+  const dashHtml = await (await fetch(`${BASE}/manage?section=village`, { headers: { cookie: ownerCookie } })).text();
   check('/manage shows the Village management card for smokemod', dashHtml.includes('Village management') && dashHtml.includes('smokemod'));
   check('moderation-level form reflects current setting (auto checked)', /value="auto"[^>]*checked/.test(dashHtml));
 }
@@ -281,7 +281,7 @@ let idB = null;
   idA = Number(rows.find((r) => r.title === titleA)?.id ?? 0) || null;
   idB = Number(rows.find((r) => r.title === titleB)?.id ?? 0) || null;
 
-  const dashHtml = await (await fetch(`${BASE}/manage`, { headers: { cookie: ownerCookie } })).text();
+  const dashHtml = await (await fetch(`${BASE}/manage?section=village`, { headers: { cookie: ownerCookie } })).text();
   check('owner queue lists both pending submissions', dashHtml.includes(titleA) && dashHtml.includes(titleB));
 }
 

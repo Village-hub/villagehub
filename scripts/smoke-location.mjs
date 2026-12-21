@@ -162,7 +162,7 @@ assert.ok(!(await page('/', other)).includes('Find My Village'));
 db.exec('DELETE FROM village_members');
 assert.equal(home('other@example.org'), null);
 assert.ok(!(await page('/')).includes('· Home'));
-assert.ok((await page('/manage', resident)).includes('<strong>Home village</strong>'));
+assert.ok((await page('/manage?residents=1', resident)).includes('<strong>Home village</strong>'));
 assert.ok((await page('/manage?home-village=1', resident)).includes('Your home village is <strong>Tideswell</strong>'));
 
 const signedOutAgain = await call('/api/auth/logout', { ...other, form: {} });
@@ -191,19 +191,30 @@ assert.equal(home('resident@example.org'), null);
 
 // Only a village owner or Site Owner can set a village's postcode and location.
 const site = await signIn('site@example.org');
+const account = await page('/manage', site);
+assert.match(account, /aria-current="page">My account/);
+assert.match(account, /section=village">Village admin/);
+assert.match(account, /section=site">Site admin/);
+assert.doesNotMatch(account, /Village registry|Site Owner admin|Manage listings|Joined villages/);
+const registry = await page('/manage?section=site', site);
+assert.match(registry, /aria-current="page">Site admin/);
+assert.match(registry, /Village registry/);
+assert.doesNotMatch(registry, /Danger zone|Manage listings|Joined villages/);
+assert.doesNotMatch(await page('/manage?section=site', resident), /Site admin|Village admin|Village registry/);
+assert.match(await page('/manage?section=unknown', site), /aria-current="page">My account/);
 const locate = (who, form) => call('/api/manage/villages/ashford/location', { ...who, form });
 const location = () => db.prepare("SELECT postcode_districts AS d, latitude AS lat, longitude AS lon FROM villages WHERE slug = 'ashford'").get();
 const details = { postcode_districts: 'de45, sk17', latitude: '53.2242', longitude: '-1.7081' };
 assert.match((await locate(resident, details)).headers.get('location'), /^\/manage\?err=/);
 assert.deepEqual({ ...location() }, { d: '', lat: null, lon: null });
-assert.match((await locate(site, details)).headers.get('location'), /^\/manage\?ok=/);
+assert.match((await locate(site, { ...details, section: 'site' })).headers.get('location'), /^\/manage\?ok=.*&section=site$/);
 assert.deepEqual({ ...location() }, { d: 'DE45,SK17', lat: 53.224, lon: -1.708 });
 assert.deepEqual(cards(await page('/?q=SK17')), ['Ashford in the Water', 'Tideswell']);
 for (const bad of [{ ...details, postcode_districts: 'DE45 1AB' }, { ...details, latitude: '' }, { ...details, longitude: '-74' }]) {
   assert.match((await locate(site, bad)).headers.get('location'), /^\/manage\?err=/);
 }
 assert.deepEqual({ ...location() }, { d: 'DE45,SK17', lat: 53.224, lon: -1.708 });
-assert.ok((await page('/manage', site)).includes('action="/api/manage/villages/ashford/location"'));
+assert.ok(registry.includes('action="/api/manage/villages/ashford/location"'));
 assert.match((await locate(site, { postcode_districts: '', latitude: '', longitude: '' })).headers.get('location'), /^\/manage\?ok=/);
 assert.deepEqual({ ...location() }, { d: '', lat: null, lon: null });
 

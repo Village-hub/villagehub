@@ -111,13 +111,13 @@ assert.match(publicPage, /href="\/hill\/manage\?listings=hill&amp;edit=1">Manage
 assert.doesNotMatch(publicPage, /type="file"|Add cover photo/);
 assert.doesNotMatch(await (await get('/hill/listings/1', other)).text(), /Manage page|type="file"/);
 const edit = '/hill/manage?listings=hill&edit=1';
-const dashboard = await (await get('/manage', owner)).text();
+const dashboard = await (await get('/manage?section=business', owner)).text();
 assert.match(dashboard, /<section class="card" id="owned-pages">/);
 assert.match(dashboard, /href="\/hill\/manage\?listings=hill&amp;edit=1">Manage page/);
 assert.match(dashboard, /href="\/hill\/listings\/2">View public page/);
 const editing = await (await get(edit, owner)).text();
 assert.match(editing, /href="\/hill\/listings\/1">View public page/);
-assert.match(editing, /href="\/hill\/manage#owned-pages">My businesses and groups/);
+assert.match(editing, /href="\/hill\/manage\?section=business#owned-pages">My businesses and groups/);
 assert.match(editing, /href="\/hill\/manage\?listings=hill&amp;edit=1&amp;tab=cover"/);
 assert.match(await (await get(edit + '&tab=cover', owner)).text(), /Add cover photo/);
 assert.match(await (await get('/hill/manage?listings=hill&edit=2&tab=cover', co)).text(), /Add cover photo/);

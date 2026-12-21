@@ -35,7 +35,7 @@ function githubPanel(env, url, c) {
     <form method="post" action="${page}"><button name="action" value="link">${c.login ? 'Refresh from GitHub' : 'Link GitHub'}</button></form>`;
 }
 
-async function stats(env, email, url) {
+export async function contributionPanel(env, email, url) {
   const cursor = Number(url.searchParams.get('before'));
   const { counts: c, pending } = await contributionStats(env, email,
     Number.isSafeInteger(cursor) && cursor > 0 ? cursor : Number.MAX_SAFE_INTEGER);
@@ -46,7 +46,7 @@ async function stats(env, email, url) {
   ];
   const total = categories.reduce((sum, [, count]) => sum + count, 0);
   const result = url.searchParams.get('result');
-  return `<h1>My contributions</h1>
+  return `<h2>My contributions</h2>
     <p>Only you can see this breakdown.</p>
     ${Object.hasOwn(messages, result) ? `<p role="status">${messages[result]}</p>` : ''}
     <section class="card"><h2>${total} ${total === 1 ? 'contribution' : 'contributions'} in total</h2>
@@ -60,8 +60,7 @@ async function stats(env, email, url) {
       ${pending.length > 10 ? `<a href="${page}&amp;before=${pending[9].id}">Older suggestions</a>` : ''}
       ${cursor ? `<a href="${page}">Latest suggestions</a>` : ''}
     </section>
-    <section class="card"><h2>GitHub</h2>${githubPanel(env, url, c)}</section>
-    <p><a href="/manage">Back to Manage</a></p>`;
+    <section class="card"><h2>GitHub</h2>${githubPanel(env, url, c)}</section>`;
 }
 
 async function githubJson(url, options) {
@@ -106,9 +105,6 @@ async function sync(env, email, url, session) {
 }
 
 export async function contributions(request, env, email, url, session, htmlPage) {
-  if (!url.searchParams.has('github_callback') && request.method !== 'POST') {
-    return htmlPage('My contributions', await stats(env, email, url));
-  }
   try {
     if (request.method === 'GET' && enabled(env) && url.origin === origin(env)) {
       return await sync(env, email, url, session);

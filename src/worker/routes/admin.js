@@ -27,8 +27,12 @@ import { cookieDomainFor } from '../lib/village.js';
 import { layout, redirect } from '../lib/html.js';
 import { createVillageRequest, openVillage, createdMessage } from './village-requests.js';
 
-function fail(message) {
-  return redirect(`/manage?err=${encodeURIComponent(message)}`);
+function settingsSection(segs, form) {
+  if (['site-owners', 'village-requests'].includes(segs[0])) return 'site';
+  if (segs[0] !== 'villages') return '';
+  if (form.get('section') === 'site') return 'site';
+  if (segs[2] === 'listings' && ['owners', 'claim'].includes(segs[3])) return 'business';
+  return 'village';
 }
 
 /** Deletion-specific failure: bounce back to the typed-email interstitial with an err banner. */
@@ -37,6 +41,10 @@ function failDelete(message) {
 }
 
 export async function handleAdminAction(request, env) {
+  let section = '';
+  const back = (key, message) => redirect('/manage?' + key + '=' + encodeURIComponent(message) +
+    (section ? '&section=' + section : ''));
+  const fail = message => back('err', message);
   if (request.method !== 'POST') return fail('Method not allowed.');
   const url = new URL(request.url);
   const email = await getSessionEmail(request, env);
@@ -58,21 +66,22 @@ export async function handleAdminAction(request, env) {
     await setDisplayName(env, email, value.trim());
     return redirect('/manage?account=1&ok=Display+name+saved.');
   }
+  section = settingsSection(segs, form);
   if (segs[0] === 'residents') return residentAction(env, email, segs.slice(1), form);
 
   // POST /api/manage/home-village - join a village and make it home, or clear the home choice.
   // Uses resident membership, so it grants no role and never touches village_members.
   if (segs[0] === 'home-village' && segs.length === 1) {
-    const back = message => redirect('/manage?home-village=1&err=' + encodeURIComponent(message));
+    const homeError = message => redirect('/manage?home-village=1&err=' + encodeURIComponent(message));
     const slug = String(form.get('village') || '').trim().toLowerCase();
     if (!slug) {
       await clearHomeVillage(env, email);
-      return redirect('/manage?ok=' + encodeURIComponent('Your home village has been removed.'));
+      return back('ok', 'Your home village has been removed.');
     }
-    if (!isVillageSlug(slug)) return back('Choose a village from the list.');
-    if (!(await setHomeVillage(env, email, slug))) return back('That village is not available. Choose another from the list.');
+    if (!isVillageSlug(slug)) return homeError('Choose a village from the list.');
+    if (!(await setHomeVillage(env, email, slug))) return homeError('That village is not available. Choose another from the list.');
     const chosen = await homeVillage(env, email);
-    return redirect('/manage?ok=' + encodeURIComponent(`${chosen?.name || slug} is now your home village.`));
+    return back('ok', `${chosen?.name || slug} is now your home village.`);
   }
   if (segs[0] === 'registry' && segs.length === 2) return registryAction(env, email, segs[1], form);
   if (segs[0] === 'villages' && segs[1]) {
@@ -100,13 +109,13 @@ export async function handleAdminAction(request, env) {
       // Governance audit trail (migration 0009): who rejected which request. target_id is the
       // request's own id; village_slug stays '' - no village exists yet for a rejection.
       await recordGovernanceEvent(env, email, GA.villageRequestRejected, { targetType: 'village_request', targetId: String(id), detail: `contact ${reqRow.contact_email}` });
-      return redirect('/manage?ok=' + encodeURIComponent(`Rejected village request #${id}.`));
+      return back('ok', `Rejected village request #${id}.`);
     }
 
     // approve: create the village, make the requester its Village Owner, stamp the audit columns.
     const made = await openVillage(env, reqRow, email);
     if (made.error) return fail(made.error);
-    return redirect('/manage?ok=' + encodeURIComponent(`Approved "${made.name}" - ${reqRow.contact_email} is now its Village Owner.`));
+    return back('ok', `Approved "${made.name}" - ${reqRow.contact_email} is now its Village Owner.`);
   }
 
   // POST /api/manage/site-owners (action=add|remove) - Site Owner management.
@@ -122,7 +131,7 @@ export async function handleAdminAction(request, env) {
       // Governance audit trail (migration 0009): closes the accountability-trail concern flagged
       // in Decision Log 2026-12-08. target_id '' - the users row may not exist yet for a ghost add.
       await recordGovernanceEvent(env, email, GA.siteOwnerAdded, { targetType: 'user', detail: target });
-      return redirect('/manage?ok=' + encodeURIComponent(`${target} is now a Site Owner.`));
+      return back('ok', `${target} is now a Site Owner.`);
     }
     if (action === 'remove') {
       const targetRow = await getFirst(env, `SELECT id FROM users WHERE email = ? AND is_site_owner = 1`, [target]);
@@ -136,7 +145,7 @@ export async function handleAdminAction(request, env) {
       await run(env, `UPDATE users SET is_site_owner = 0 WHERE email = ?`, [target]);
       // Governance audit trail (migration 0009).
       await recordGovernanceEvent(env, email, GA.siteOwnerRemoved, { targetType: 'user', detail: target });
-      return redirect('/manage?ok=' + encodeURIComponent(`${target} is no longer a Site Owner.`));
+      return back('ok', `${target} is no longer a Site Owner.`);
     }
     return fail('Unknown site-owner action.');
   }
@@ -161,7 +170,7 @@ export async function handleAdminAction(request, env) {
     // editor-grant is a self-serve consequence of an owner-mediated act, not an appointment -
     // deliberately unrecorded here to keep the trail about governance decisions.
     await recordGovernanceEvent(env, email, GA.villageRoleGranted, { targetType: 'user', villageSlug: slug, detail: `${role} → ${target}` });
-    return redirect('/manage?ok=' + encodeURIComponent(`${target} is now a Village ${role} of ${slug}.`));
+    return back('ok', `${target} is now a Village ${role} of ${slug}.`);
   }
 
   // POST /api/manage/villages/:slug/groups - Village Owner group-page CRUD (create/update/delete).
@@ -189,7 +198,7 @@ export async function handleAdminAction(request, env) {
         [village.id, gSlug, title, String(form.get('about') || ''), String(form.get('meets') || ''),
          String(form.get('activities') || ''), String(form.get('contacts') || ''), String(form.get('how_to_join') || '')],
       );
-      return redirect('/manage?ok=' + encodeURIComponent(`Created group page "${title}" in ${slug}.`));
+      return back('ok', `Created group page "${title}" in ${slug}.`);
     }
 
     if (!Number.isInteger(id)) return fail('Unknown admin action.');
@@ -198,7 +207,7 @@ export async function handleAdminAction(request, env) {
 
     if (String(form.get('_action') || '') === 'delete') {
       await run(env, `DELETE FROM group_pages WHERE id = ?`, [id]);
-      return redirect('/manage?ok=' + encodeURIComponent(`Deleted group page #${id} in ${slug}.`));
+      return back('ok', `Deleted group page #${id} in ${slug}.`);
     }
 
     // update (POST /api/manage/villages/:slug/groups/:id)
@@ -210,7 +219,7 @@ export async function handleAdminAction(request, env) {
       [title, String(form.get('about') || ''), String(form.get('meets') || ''), String(form.get('activities') || ''),
        String(form.get('contacts') || ''), String(form.get('how_to_join') || ''), id],
     );
-    return redirect('/manage?ok=' + encodeURIComponent(`Updated group page "${title}" in ${slug}.`));
+    return back('ok', `Updated group page "${title}" in ${slug}.`);
   }
 
   // POST /api/manage/villages/:slug/posts/:id/feature|unfeature|delete - Village Owner feed moderation.
@@ -233,13 +242,13 @@ export async function handleAdminAction(request, env) {
       // Governance audit trail (migration 0009): the post row is gone, so the surviving record of
       // the deletion lives here - actor, target post id and the author's email as detail.
       await recordGovernanceEvent(env, email, GA.postDeleted, { targetType: 'post', targetId: String(id), villageSlug: slug, detail: `author ${post.author_email}` });
-      return redirect('/manage?ok=' + encodeURIComponent(`Deleted feed post #${id} in ${slug}.`));
+      return back('ok', `Deleted feed post #${id} in ${slug}.`);
     }
     // feature: pinning is exclusive - one featured post drives the village summary block.
     const featured = action === 'feature' ? 1 : 0;
     if (featured) await run(env, `UPDATE posts SET featured = 0 WHERE village_id = ?`, [village.id]);
     await run(env, `UPDATE posts SET featured = ? WHERE id = ?`, [featured, id]);
-    return redirect('/manage?ok=' + encodeURIComponent(featured ? `Pinned feed post #${id} in ${slug}.` : `Unpinned feed post #${id} in ${slug}.`));
+    return back('ok', featured ? `Pinned feed post #${id} in ${slug}.` : `Unpinned feed post #${id} in ${slug}.`);
   }
 
   if (segs[0] === 'villages' && segs[2] === 'listings') {
@@ -273,7 +282,7 @@ export async function handleAdminAction(request, env) {
     if (!assignment) return fail('Listing unavailable.');
     await recordGovernanceEvent(env, email, GA.listingClaimed, { targetType: 'listing', targetId: id, villageSlug: slug });
     await notifyClosedClaims(env, id, assignment);
-    return redirect('/manage?ok=' + encodeURIComponent(`Claim recorded for listing #${id} in ${slug} - you are now its listed owner.`));
+    return back('ok', `Claim recorded for listing #${id} in ${slug} - you are now its listed owner.`);
   }
 
   // POST /api/manage/villages/:slug/listings/owners (action=add|remove|transfer) - listing
@@ -311,14 +320,14 @@ export async function handleAdminAction(request, env) {
       if (!assignment) return fail('Listing unavailable.');
       await recordGovernanceEvent(env, email, GA.listingClaimed, { targetType: 'listing', targetId: id, villageSlug: slug });
       await notifyClosedClaims(env, id, assignment);
-      return redirect('/manage?ok=' + encodeURIComponent('Listing owner appointed.'));
+      return back('ok', 'Listing owner appointed.');
     }
 
     if (action === 'add') {
       if (!await changeListingOwners(env, listing, email, targetRow.id, action)) {
         return fail('Already an owner or the listing has changed.');
       }
-      return redirect('/manage?ok=' + encodeURIComponent(`${target} is now an owner of listing #${id} in ${slug}.`));
+      return back('ok', `${target} is now an owner of listing #${id} in ${slug}.`);
     }
 
     if (action === 'remove') {
@@ -327,7 +336,7 @@ export async function handleAdminAction(request, env) {
       if (!await changeListingOwners(env, listing, email, targetRow.id, action)) {
         return fail('Cannot remove the last owner of that listing or change a stale listing. Refresh and check the owners.');
       }
-      return redirect('/manage?ok=' + encodeURIComponent(`${target} is no longer an owner of listing #${id} in ${slug}.`));
+      return back('ok', `${target} is no longer an owner of listing #${id} in ${slug}.`);
     }
 
     // action === 'transfer': primary ownership moves to the target and the old primary is demoted
@@ -340,7 +349,7 @@ export async function handleAdminAction(request, env) {
     if (!await changeListingOwners(env, listing, email, targetRow.id, action)) {
       return fail('Choose a different primary owner or refresh the listing before transferring.');
     }
-    return redirect('/manage?ok=' + encodeURIComponent(`Primary ownership of listing #${id} in ${slug} transferred to ${target}.`));
+    return back('ok', `Primary ownership of listing #${id} in ${slug} transferred to ${target}.`);
   }
 
   // POST /api/manage/villages/:slug/listings/:id/approve|reject - Village Owner listing queue.
@@ -368,7 +377,7 @@ export async function handleAdminAction(request, env) {
       { targetType: 'listing', targetId: String(id), villageSlug: slug });
     const sent = await notifyListingDecision(env, village, id, approved);
     const message = `${approved ? 'Approved' : 'Rejected'} listing #${id} in ${slug}${feature ? ' (featured)' : ''}.`;
-    return redirect('/manage?ok=' + encodeURIComponent(sent ? message : message + ' Some notifications could not be confirmed.'));
+    return back('ok', sent ? message : message + ' Some notifications could not be confirmed.');
   }
 
   // POST /api/manage/villages/:slug/settings - Village Owner moderation-level setting.
@@ -385,13 +394,13 @@ export async function handleAdminAction(request, env) {
       const point = parseCoordinates(form.get('latitude'), form.get('longitude'));
       if (point.error) return fail(point.error);
       await saveVillageLocation(env, village.id, districts, point.latitude, point.longitude);
-      return redirect('/manage?ok=' + encodeURIComponent(`Updated the postcode and location for ${slug}.`));
+      return back('ok', `Updated the postcode and location for ${slug}.`);
     }
     if (segs[2] === 'content') {
       const { content, error } = parseVillageContent(form);
       if (error) return fail(error);
       await saveVillageContent(env, village.id, content);
-      return redirect('/manage?ok=' + encodeURIComponent(`Updated public details for ${slug}.`));
+      return back('ok', `Updated public details for ${slug}.`);
     }
     const level = String(form.get('moderation_level') || '');
     if (!['auto', 'approve_featured_only', 'approve_all'].includes(level)) return fail('Unknown moderation level.');
@@ -407,7 +416,7 @@ export async function handleAdminAction(request, env) {
     const okMsg = fbRaw
       ? `${slug} now uses "${level}" moderation and links its Facebook page.`
       : `${slug} now uses "${level}" moderation.`;
-    return redirect('/manage?ok=' + encodeURIComponent(okMsg));
+    return back('ok', okMsg);
   }
 
   // POST /api/manage/onboarding - "What best describes you?" role-intent capture (Phase 6).
@@ -429,12 +438,12 @@ export async function handleAdminAction(request, env) {
       const message = result.created ? createdMessage(result.created)
         : result.similar ? `Thanks - a village with a similar name (${result.similar}) already exists, so a Site Owner will check your request and contact you via email.`
         : 'Thanks - your request is in the queue. A Site Owner will review it and contact you via email.';
-      return redirect('/manage?ok=' + encodeURIComponent(message));
+      return back('ok', message);
     }
 
     await run(env, `UPDATE users SET role_intent = ? WHERE email = ?`, [intent, email]);
     if (intent === 'resident') {
-      return redirect('/manage?ok=' + encodeURIComponent('Saved - you are set up as a resident. Choose Join village on a village page to follow it.'));
+      return back('ok', 'Saved - you are set up as a resident. Choose Join village on a village page to follow it.');
     }
     return redirect('/manage?organisation=1');
   }
