@@ -52,7 +52,7 @@ export async function beginCover(env, id, slug, email, previous, now = Date.now(
     { sql: `UPDATE listings SET cover_attempt=? WHERE ${allowed} RETURNING id`, params: [second, ...params] },
   ]);
   if (!attempt.results.length) return 'blocked';
-  return local.results[0]?.count <= 60 && daily.results[0]?.count <= 200 ? 'allowed' : 'limited';
+  return local.results[0]?.count <= 60 && daily.results[0]?.count <= 150 ? 'allowed' : 'limited';
 }
 
 
@@ -87,6 +87,9 @@ const reviewNavigation = `EXISTS(SELECT 1 FROM users u WHERE u.email=? AND (u.is
   OR EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role='owner')))`;
 
 function residentStatusQuery(villageId, email) {
+  if (!email) return {
+    sql: 'SELECT COUNT(*) AS total FROM village_residents WHERE village_id=?', params: [villageId],
+  };
   return { sql: `SELECT COUNT(*) AS total, ${reviewNavigation} AS moderator,
     EXISTS(SELECT 1 FROM users u WHERE u.email=? AND (
       EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role='owner')
@@ -1008,4 +1011,46 @@ export function saveGithubStats(env, email, claim, user, merged, issues, reviewe
 
 export function unlinkGithub(env, email) {
   return run(env, 'DELETE FROM contribution_github WHERE user_id=(SELECT id FROM users WHERE email=?)', [email]);
+}
+
+// One transaction keeps simultaneous requests for one mailbox from both
+// passing cooldown. IP denials must not spend the site's email allowance.
+export async function reserveLink(env, email, hash, expiry, ip, hourly, daily, now = Date.now()) {
+  const iso = new Date(now).toISOString();
+  const hour = iso.slice(0, 13), day = iso.slice(0, 10);
+  const bucket = 'link-ip:' + ip;
+  const increment = ' ON CONFLICT(bucket,window_key) DO UPDATE SET count=count+1 RETURNING count';
+  const queries = [];
+  const guards = [];
+  const params = [];
+  if (ip && hourly > 0) {
+    queries.push({ sql: 'INSERT INTO rate_limits(bucket,window_key,count) VALUES (?,?,1)' + increment,
+      params: [bucket, hour] });
+    guards.push('(SELECT count FROM rate_limits WHERE bucket=? AND window_key=?) <= ?');
+    params.push(bucket, hour, hourly);
+  }
+  if (daily > 0) {
+    queries.push({ sql: "INSERT INTO rate_limits(bucket,window_key,count) SELECT 'link-global',?,1 WHERE " +
+      (guards[0] || '1') + increment, params: [day, ...params] });
+    guards.push("(SELECT count FROM rate_limits WHERE bucket='link-global' AND window_key=?) <= ?");
+    params.push(day, daily);
+  }
+  guards.push("NOT EXISTS (SELECT 1 FROM magic_links WHERE email=? AND created_at > datetime('now','-60 seconds'))");
+  queries.push({ sql: 'INSERT INTO magic_links(email,token_hash,expires_at) SELECT ?,?,datetime(\'now\',?) WHERE ' +
+    guards.join(' AND ') + ' RETURNING id', params: [email, hash, expiry, ...params, email] });
+  const rows = await batch(env, queries);
+  if (ip && hourly > 0 && rows.shift().results[0].count > hourly) return 'ip';
+  if (daily > 0 && rows.shift().results[0].count > daily) return 'global';
+  return rows[0].results.length ? 'ok' : 'recent';
+}
+
+// Keep recently consumed rows until the mailbox cooldown ends.
+export function pruneLinkHistory(env) {
+  return batch(env, [
+    { sql: `DELETE FROM magic_links WHERE id IN (SELECT id FROM magic_links
+        WHERE (used_at IS NOT NULL AND created_at <= datetime('now','-60 seconds'))
+          OR expires_at < datetime('now') LIMIT 500)` },
+    { sql: `DELETE FROM rate_limits WHERE rowid IN (SELECT rowid FROM rate_limits
+        WHERE window_key < date('now') LIMIT 500)` },
+  ]);
 }

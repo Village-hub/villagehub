@@ -65,7 +65,7 @@ export async function handleCover(request, env, slug, id) {
     }
     if (attempt !== 'allowed') return problem(429, 'Upload limit reached. Please try later.');
     const bytes = await readImage(request);
-    if (!await validCover(bytes, env.decodeCover)) return problem(400, 'Choose the photo again to resize it to 192 × 108 and 22 KB or less.');
+    if (!await validCover(bytes, env.decodeCover)) return problem(400, 'Choose the photo again to resize it to 640 × 360 and 250 KB or less.');
     key = await saveCover(env, bytes);
     if (!key) return problem(503, 'Photo storage is temporarily unavailable.');
   }
@@ -92,7 +92,7 @@ export async function listingCover(env, village, id, email, { ownsPage, editing 
   if (!owner && (ownsPage || !key || !(moderator ?? await canRemoveCover(env, email, record.village_id)))) return image;
   return image + `<details ${owner ? 'open ' : ''}id="cover" data-api="${api}" data-version="${key || 'none'}">
     <summary>${owner ? (key ? 'Change cover photo' : 'Add cover photo') : 'Moderate cover photo'}</summary>
-    <p>${production ? 'Use a photo you have permission to publish.' : 'UAT only · Use a test image you have permission to publish.'} The crop (up to 192 × 108) and description are public until replaced or removed.</p>
+    <p>${production ? 'Use a photo you have permission to publish.' : 'UAT only · Use a test image you have permission to publish.'} The crop (up to 640 × 360) and description are public until replaced or removed.</p>
     ${key ? '<button type="button" id="delete-cover" class="reject">Remove published cover</button>' : ''}
     ${owner ? `<p><label>Choose a JPEG, PNG or WebP up to 8 MB
       <input type="file" accept="image/jpeg,image/png,image/webp" style="max-width:100%"></label></p>

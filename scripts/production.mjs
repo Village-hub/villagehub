@@ -20,7 +20,8 @@ export function productionConfig(env) {
   }
   return {
     name: 'village-hub-production', account_id: account,
-    main: './src/worker/entry.js', compatibility_date: base.compatibility_date, assets: base.assets,
+    minify: base.minify, main: './src/worker/entry.js', compatibility_date: base.compatibility_date, assets: base.assets,
+    images: { binding: 'IMAGES' },
     r2_buckets: [{ binding: 'COVERS', bucket_name: 'village-hub-production-covers' }],
     workers_dev: false, preview_urls: false,
     vars: {

@@ -42,37 +42,8 @@ export async function sha256Hex(text) {
   return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text))));
 }
 
-/** Generate a fresh 256-bit random token, store its hash in D1, return the raw token. */
-export async function createMagicLinkToken(env, email) {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  const token = bytesToB64Url(bytes);
-  await run(
-    env,
-    `INSERT INTO magic_links (email, token_hash, expires_at) VALUES (?, ?, datetime('now', ?))`,
-    [email, await sha256Hex(token), `+${MAGIC_LINK_TTL_MINUTES} minutes`],
-  );
-  return token;
-}
-
-/**
- * Opportunistic hygiene (PREPROD_PLAN PR-3a): drop dead magic-link rows — used tokens and
- * expired ones — so the table can't grow unbounded under real traffic. Bounded via the
- * portable `id IN (SELECT … LIMIT n)` form (plain `DELETE … LIMIT` is not standard SQLite).
- * Piggybacked on the request-link path, which rate limiting already caps at ~200/day
- * site-wide, so no throttle machinery is needed. Accepted minor behaviour: purging used rows
- * could let a fast consumer re-request within the 60s per-email cooldown in a rare race —
- * harmless (worst case one extra unused row for an already-authenticated user).
- */
-export async function purgeExpiredMagicLinks(env) {
-  await run(
-    env,
-    `DELETE FROM magic_links WHERE id IN (
-       SELECT id FROM magic_links
-        WHERE used_at IS NOT NULL OR expires_at < datetime('now')
-        LIMIT 500
-     )`,
-  );
+export function newMagicLinkToken() {
+  return bytesToB64Url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
 /**

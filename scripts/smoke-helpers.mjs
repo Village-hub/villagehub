@@ -3,7 +3,7 @@ import { invitation } from '../src/worker/lib/invitations.js';
 import { readFileSync } from 'node:fs';
 import worker from '../src/worker/index.js';
 import { buildCalendarIcs, buildEventIcs, escapeIcsText } from '../src/worker/lib/ics.js';
-import { monthGrid, ukLocalToUtc, utcToUkNaive } from '../src/worker/lib/dates.js';
+import { ukParts, monthGrid, ukLocalToUtc, utcToUkNaive } from '../src/worker/lib/dates.js';
 import { EMAIL_RE, isVillageSlug } from '../src/worker/lib/validate.js';
 import { slugFromHostname } from '../src/worker/lib/village.js';
 
@@ -102,3 +102,20 @@ assert.ok(parseProfile(split).error);
 split.set('fromDate_1','2027-06-21');
 split.set('second_0','11:00');
 assert.ok(parseProfile(split).error);
+
+// Check every day, both sides of the UK clock changes, summer midnight
+// rollover and a year of Intl fallback on each side of the shortcut.
+const londonCheck = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit',
+  weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+for (let day = Date.UTC(2024, 0, 1); day < Date.UTC(2030, 0, 1); day += 86400000) {
+  for (const minute of [59, 60, 1380]) {
+    const instant = day + minute * 60000;
+    const expected = Object.fromEntries(londonCheck.formatToParts(instant).map(p => [p.type, p.value]));
+    assert.deepEqual(ukParts(instant), {
+      year: +expected.year, month: +expected.month, day: +expected.day,
+      weekday: expected.weekday, hour: +expected.hour, minute: +expected.minute,
+    }, new Date(instant).toISOString());
+  }
+}
