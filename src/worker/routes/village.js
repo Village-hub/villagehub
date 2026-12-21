@@ -15,8 +15,8 @@ import { parseUtc } from '../lib/dates.js';
 import { scheduleClock, listingOverview } from '../lib/profile.js';
 import { ratingLink } from '../lib/ratings.js';
 import { listingCover } from './covers.js';
-import { listingReviews, moderationPage, reviewAction } from './reviews.js';
-import { getFirst, publicListing, publicPosts, publicPostById, villageHomeData } from '../lib/db.js';
+import { reviewPageNumber, listingReviews, moderationPage, reviewAction } from './reviews.js';
+import { getFirst, listingPageData, publicPostById, villageHomeData } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
 import { hubHome, pageTrail, PageTemplate } from '../lib/navigation.js';
@@ -25,8 +25,6 @@ import { isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { slugFromHostname, villageDomain } from '../lib/village.js';
 import {
   getSessionEmail,
-  publisherAccess,
-  canPublishAs,
   claimLink,
   shareLink,
   activityCards,
@@ -295,15 +293,14 @@ function shortSummary(text) {
 }
 
 async function renderListingPage(env, village, id, email, url) {
-  const listing = await publicListing(env, village.id, id);
+  const page = reviewPageNumber(url);
+  const { listing, posts, rows, viewer } = await listingPageData(env, village.id, id, email, page);
   if (!listing) return missingPage('Listing');
   const profile = listingOverview(listing);
-  const [posts, reviews] = await Promise.all([
-    publicPosts(env, village.id, 20, id), listingReviews(env, village, id, email, url),
-  ]);
+  const reviews = listingReviews(village, id, email, url, page, rows, viewer);
   // Listing timelines put the next scheduled event first, ahead of past activity.
   const next = listing.kind === 'group' && parseUtc(posts[0]?.starts_at) >= Date.now() ? posts.shift() : null;
-  const publish = canPublishAs(await publisherAccess(env, village.id, email), id);
+  const publish = viewer?.owns || viewer?.village_owner;
   const { ownsPage } = reviews;
   return htmlPage(`${listing.title} · ${village.name}`, `
     ${pageTrail([[village.hubHome, 'Village Hub'], ['/', village.name], ['/#directory', 'Directory']], listing.title)}
@@ -321,11 +318,11 @@ async function renderListingPage(env, village, id, email, url) {
         ${profile.overview ? `<div class="place-meta">${profile.overview}</div>` : ''}
         <div class="place-actions">
           ${profile.actions}
-          ${await saveControl(env, email, 'listing', id)}
+          ${await saveControl(env, email, 'listing', id, Boolean(viewer?.saved))}
         </div>
         ${shareLink('/listings/' + id, 'Listing')}
       </div>
-      ${await listingCover(env, village, id, email, { ownsPage })}
+      ${await listingCover(env, village, id, email, { ownsPage, listing, moderator: Boolean(viewer?.moderator) })}
     </article>
     <nav class="place-tabs" aria-label="On this page">
       <a href="#about">About</a><a href="#updates">Updates &amp; events</a><a href="#reviews">Reviews</a>

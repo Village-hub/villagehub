@@ -39,9 +39,9 @@ export function joinControl(village, email, { joined, total, moderator }) {
   </div>`;
 }
 
-export async function saveControl(env, email, type, id) {
+export async function saveControl(env, email, type, id, knownSaved) {
   if (!email) return `<a id="bookmark" href="/manage?task=${type}-${id}">Sign in to save${type === 'event' ? ' this event' : ''}</a>`;
-  const saved = await isSaved(env, email, type, id);
+  const saved = knownSaved ?? await isSaved(env, email, type, id);
   const label = type === 'event' ? (saved ? 'Remove saved event' : 'Save event') :
     (saved ? 'Remove from favourites' : 'Add to favourites');
   return `<div id="bookmark">${form((saved ? 'remove' : 'save') + '/' + type + '/' + id, label)}
