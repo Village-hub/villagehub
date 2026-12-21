@@ -19,13 +19,13 @@ This is the single source of guidance for coding agents. `CLAUDE.md` imports it,
 - Use plain hyphens in new code, tests, seed data and docs, never em or en dashes (#156).
 - Commit with the contributor's personal GitHub identity and private noreply address. Check the author email before pushing to this public repo.
 - Run targeted local checks for the affected behaviour. Use the PR smoke suites for broader coverage and report any checks skipped. Run a full `node scripts/run-smoke.mjs` against a disposable copy, database and port, never against a server someone is using.
-- Promote uat to main by PR only after UAT sign-off. Production deployment requires explicit approval.
+- Anyone can propose a PR into uat or a promotion from uat to main. All require passing smoke checks. Organisation owners can merge to uat independently. Other writers need an independent approval. Only Village-hub organisation owners can merge to main, after UAT sign-off and explicit production approval.
 - Keep UAT and production Cloudflare accounts, D1 databases and secrets separate. Verify the target account and database before remote changes.
 
 ## Handover · 21 December 2026
 
 - Village Hub is an AGPL community directory. After v0.10.0, follow `docs/BETA.md` for Tideswell testing with friends and real business listings. Continue 0.x development during beta from v0.11.0. Defer v1.0.0 until after beta and explicit launch approval.
-- v0.15.0 was signed off on UAT on 21 December 2026 on schema 0026. The first promotion (#160) merged but failed the production release-owner check. Verify live status and GitHub Releases separately. #157 was its final code change and #158 added the shared agent guidance in this file and `CLAUDE.md`. Release checks are in docs/DEPLOYMENT.md. v0.16.0 is next and replaces village subdomains with county paths at `villagehub.uk/<county>/<village>`. Keep resident joins separate from management roles. Verify the migration ledger before deployment and preserve both permanent branches.
+- v0.15.0 shipped to production at ac5149d on schema 0026 via #162. UAT starts v0.16.0 with the organisation-owner guard. Release checks are in docs/DEPLOYMENT.md. The planned routing work replaces village subdomains with county paths at `villagehub.uk/<county>/<village>`. Keep resident joins separate from management roles. Verify the migration ledger before deployment and preserve both permanent branches.
 - Read the dashboard in `project.md`, relevant phase in `docs/PHASES.md` and latest decisions in `docs/DECISIONS.md`, Tracks B/C in `docs/PREPROD_PLAN.md` and the matching section of `docs/DEPLOYMENT.md`. Some checkboxes, migration numbers and suite counts predate #41. Check current code, tags, migrations and CI before planning. Update the dashboard when completing a phase item.
 - Already implemented through migration `0010` are directory search, village pages, listings and moderation, onboarding, roles, account deletion, group pages, posts, events, RSS/ICS, abuse controls, governance audit, privacy and discovery routes. Facebook settings and host validation already shipped.
 

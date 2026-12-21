@@ -5,7 +5,7 @@ Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision 
 
 ## v0.15.0 release checks
 
-Signed off on UAT on 21 December 2026. Production runs v0.14.0 on schema 0022, so this release applies 0023 to 0026. All four only add tables, columns, indexes and triggers.
+Signed off on UAT on 21 December 2026. Production moved from v0.14.0 to v0.15.0 through #162 at ac5149d. The workflow verified the encrypted backup and applied migrations 0023 to 0026. All four only add tables, columns, indexes and triggers.
 
 Check the migration ledger, then apply through `0026_village_location.sql` before deploying the candidate. 0026 adds three columns to `villages` and is additive. For rollback, restore the previous Worker and leave the columns in place.
 
@@ -210,11 +210,13 @@ Record the commit, CI run, UAT deployment ID, migration state, tester and date f
 
 Leave the repository variable `PRODUCTION_DEPLOY_ENABLED` unset until the following controls have been reviewed. The manual procedure remains available. Use one deployment path per release.
 
-1. Protect `main` against direct pushes. Require the CI smoke check and a reviewed promotion from this repository's permanent `uat` branch. Use a merge commit to preserve the candidate revision.
+1. Protect `main` against direct pushes. Require the CI smoke check and a promotion from this repository's permanent `uat` branch. Use a merge commit to preserve the candidate revision.
 2. Restrict the GitHub production environment to the main branch. Store PRODUCTION_CLOUDFLARE_API_TOKEN there with the verified PRODUCTION_DATABASE_ID, PRODUCTION_ACCOUNT_ID and UAT_ACCOUNT_ID variables. Store BACKUP_PUBLIC_KEY as an environment variable. Set the BACKUP_REPO_TOKEN environment secret to a fine-grained token with Contents read/write on the private backup repository alone.
-3. After UAT sign-off the release owner (GitHub user ID 22677773) merges the same-repository uat → main PR using a merge commit. This merge authorises deployment. No second environment approval is required. Check the migration and rollback plan beforehand.
+3. Anyone may open the same-repository uat to main promotion. After UAT sign-off and explicit production approval, a Village-hub organisation owner merges it using a merge commit. That merge triggers deployment. The GitHub owner override applies only to the update restriction. It cannot skip PRs or required smoke checks.
+   - From v0.16, GitHub enforces owner membership at merge time. Ruleset 30123060 restricts main updates and only OrganisationAdmin can bypass it via PR. Rule 30123046 requires a PR and merge commit. Rule 30123069 requires the GitHub Actions smoke check on both branches. Rule 30123062 requires an independent approval on uat with an owner-only PR exception. Writers still need repository write access.
+   - The read-only workflow token cannot inspect private membership or the bypass list. The guard verifies the effective main update rule and its audited revision, the merger's numeric ID against the push actor and the triggering account on retries. If the ruleset changes, review its full bypass list and revision with owner access before updating the pin and tests. Never broaden the bypass to all repository admins. For a retry use the original merging account.
 4. Set PRODUCTION_DEPLOY_ENABLED=true at repository level after setup. Push CI reruns the smoke suites. Production requires the current main SHA, matching merged PR, release owner, identical UAT tree and verified production binding. Manual and PR runs cannot deploy.
-5. The job checks migration history, verifies the encrypted backup, applies outstanding migrations, verifies the ledger, deploys and probes the public site. Investigate failures before retrying. For retries verify the current main revision and backup evidence. If the release-owner check failed, rerunning the job cannot change who merged the PR. Review the next UAT change, verify its exact tree and renew sign-off. The authorised release owner must merge a fresh promotion PR. Keep the failed merge in history and leave the guard enabled.
+5. The job checks migration history, verifies the encrypted backup, applies outstanding migrations, verifies the ledger, deploys and probes the public site. Investigate failures before retrying. For retries verify the current main revision and backup evidence. If the release-owner check failed, rerunning the job cannot change who merged the PR. Review the next UAT change, verify its exact tree and renew sign-off. An organisation owner must merge a fresh promotion PR. Keep the failed merge in history and leave the guard enabled.
 6. Record the Worker version and commit, verify real sign-in and publish the tag and release notes. Disable the deployment switch to pause future deployments. The separate schedule switch controls daily backups.
 
 ## Initial production setup and recovery

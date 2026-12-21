@@ -2,7 +2,7 @@
 
 **Beta** · [Latest published release](https://github.com/Village-hub/villagehub/releases/latest) · [Live Worker version](https://villagehub.uk/api/health)
 
-[v0.15.0](docs/ROADMAP.md#v0150--resident-reviews-and-contributions) passed UAT on 21 December 2026. It adds reviews, contributions, postcode search, Find My Village and automatic village creation. [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) is next and will move villages from subdomains to county paths. Collect feedback in person using the [beta guide](docs/BETA.md).
+[v0.15.0](docs/ROADMAP.md#v0150--resident-reviews-and-contributions) was released on 21 December 2026. It adds reviews, contributions, postcode search, Find My Village and automatic village creation. [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) is next and will move villages from subdomains to county paths. Collect feedback in person using the [beta guide](docs/BETA.md).
 
 Village Hub is an open-source community directory. Anyone can browse [the villages](https://villagehub.uk/), read local news and events, and find businesses and groups. [Tideswell](https://tideswell.villagehub.uk/) is the first village.
 
