@@ -16,6 +16,8 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ### Easier everyday tasks
 
+[PR #145](https://github.com/Village-hub/villagehub/pull/145) · Implemented larger text and controls, clearer back links, passwordless sign-in guidance, task-specific sign-in returns and linked form errors. Local Edge checks covered eight pages at 320–1366px, keyboard focus and forced colours. UAT confirmed the listing save return, expired-link recovery, visible village search label and retained listing and village-request entries. Complete the following user checks before sign-off.
+
 - [ ] Check larger text, 44px controls, keyboard focus and visible search labels on a phone and at 200% zoom. Try the links back to the directory and calendar.
 - [ ] Test sign-in from a review, saved item and event. Check the wrong-address and expired-link paths and confirm that joining returns to the review without granting management access.
 - [ ] Check that listing and village request errors link back to the problem and preserve the information entered. Repeat without JavaScript.
@@ -26,7 +28,13 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 - [ ] Check the 44px sheep logo on desktop and mobile and the matching browser icons. Verify private Saved items from My villages, Manage and a saved listing or event, including removal and suspended villages.
 
-- [ ] Verify visible filters, result counts and retention of **Businesses open now** across feed pages on UAT. Measure Worker CPU with a busy directory after reusing London date formatters and one clock per search.
+- [ ] Verify visible filters, result counts and retention of **Businesses open now** across feed pages on UAT.
+- [x] Measure the directory, calendar and cover uploads on UAT after [PR #146](https://github.com/Village-hub/villagehub/pull/146). The [large-village CPU test](PERFORMANCE.md#uat-scale-test--0150) found requests over 10 ms.
+- [x] Move directory pagination to D1, bound calendar work, batch listing reads and reduce cover decode size (#148 and #149). [Retested on UAT](PERFORMANCE.md#uat-retest--2503f52).
+- [x] Batch sign-in checks, restore 640 × 360 covers and reduce homepage startup work (#150–152). [UAT results](PERFORMANCE.md#uat-retest--cb8e64c).
+- [x] Investigate first requests separately from cover uploads (#153–154). [Results and remaining spikes](PERFORMANCE.md#uat-retest--9e2b2b5). Performance testing is paused for small-scale beta.
+- [x] Move review navigation into Manage and place one Share control at the top of feed cards and listing pages (#155). Keep flagging separate from moderation.
+- [ ] Review village routing before wider rollout. Assess a target of 100,000 villages against the current subdomain arrangement and path-based options. Check DNS, TLS, tenant isolation, cookie scope, sign-in returns, existing links, canonical URLs, feeds and redirects. This is a design concern, not a measured capacity limit. No routing change agreed yet.
 
 - [ ] On UAT, open an event from the phone agenda or desktop calendar. Check that Back to calendar restores the month, organiser and date filter. Try an empty month and add one event to a personal calendar.
 
