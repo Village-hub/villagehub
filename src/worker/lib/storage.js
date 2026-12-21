@@ -1,8 +1,7 @@
 import { reserveCover } from './db.js';
 
-// Only this adapter touches the private R2 binding. Deny on missing/exhausted budget.
-export async function saveCover(env, bytes) {
-  if (!bytes.length || !await reserveCover(env, bytes.length)) return null;
+// beginCover reserves the exact write in D1 before validation and storage.
+export async function saveReservedCover(env, bytes) {
   const key = crypto.randomUUID() + '.webp';
   await env.COVERS.put(key, bytes, { httpMetadata: { contentType: 'image/webp' } });
   return key;
