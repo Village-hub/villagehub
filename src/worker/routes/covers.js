@@ -1,7 +1,6 @@
 import { getSessionEmail } from '../lib/auth.js';
-import { hitRateLimit } from '../lib/rate-limit.js';
 import { coverRecord, beginCover, changeCover } from '../lib/db.js';
-import { isListingOwner, isSiteOwner, isVillageOwner } from '../lib/roles.js';
+import { isSiteOwner, isVillageOwner } from '../lib/roles.js';
 import { GOVERNANCE_ACTIONS, recordGovernanceEvent } from '../lib/governance.js';
 import { readImage, validCover } from '../lib/cover-image.js';
 import { saveCover, readCover, discardCover } from '../lib/storage.js';
@@ -22,10 +21,9 @@ export async function handleCover(request, env, slug, id) {
     ? slugFromHostname(url.hostname, env) === slug
     : url.hostname === uatHost;
   if (!matchingHost || !env.COVERS || !env.decodeCover || !Number.isSafeInteger(id)) return unavailable();
-  const listing = await coverRecord(env, id, slug);
-  if (!listing) return unavailable();
-  const previous = listing.cover_key;
+  const email = request.method === 'GET' ? null : await getSessionEmail(request, env);
   if (request.method === 'GET') {
+    const previous = (await coverRecord(env, id, slug))?.cover_key;
     if (!previous || url.searchParams.get('v') !== previous) return unavailable();
     const tag = '"' + previous + '"';
     const headers = { 'Content-Type': 'image/webp', ETag: tag, 'Cache-Control': 'private, no-cache' };
@@ -35,16 +33,21 @@ export async function handleCover(request, env, slug, id) {
   }
   if (!['POST', 'DELETE'].includes(request.method)) return problem(405, 'Unsupported method.');
   if (request.headers.get('origin') !== url.origin) return problem(403, 'Use the listing page.');
-  const email = await getSessionEmail(request, env);
   const remove = request.method === 'DELETE';
-  if (!email || (!await isListingOwner(env, email, id) &&
-      !(remove && await canRemoveCover(env, email, listing.village_id)))) {
-    return problem(403, 'You cannot change this cover.');
-  }
-  if (remove && !previous) return unavailable();
+  const forbidden = () => problem(403, 'You cannot change this cover.');
+  if (!email) return forbidden();
   const conflict = () => problem(409, 'The listing changed. Reload and try again.');
-  if (request.headers.get('x-cover-version') !== (previous || 'none')) return conflict();
+  const version = request.headers.get('x-cover-version');
+  if (!version) return conflict();
+  const previous = version === 'none' ? null : version;
   let key = null, alt = null;
+  if (remove) {
+    const listing = await coverRecord(env, id, slug, email);
+    if (!listing) return unavailable();
+    if (!listing.owns && !await canRemoveCover(env, email, listing.village_id)) return forbidden();
+    if (!listing.cover_key) return unavailable();
+    if (listing.cover_key !== previous) return conflict();
+  }
   if (!remove) {
     try {
       alt = decodeURIComponent(request.headers.get('x-cover-alt') || '').trim();
@@ -52,13 +55,17 @@ export async function handleCover(request, env, slug, id) {
     if (!alt || alt.length > 200 || /[\x00-\x1f]/.test(alt) || request.headers.get('x-cover-rights') !== 'yes') {
       return problem(400, 'Describe the picture and confirm permission to publish.');
     }
-    if (!await beginCover(env, id, slug, email)) return problem(429, 'Wait ten seconds before trying again.');
-    if (!(await hitRateLimit(env, 'cover:' + slug, 60)).allowed ||
-        !(await hitRateLimit(env, 'cover-global', 200, 'day')).allowed) {
-      return problem(429, 'Upload limit reached. Please try later.');
+    const attempt = await beginCover(env, id, slug, email, previous);
+    if (attempt === 'blocked') {
+      const listing = await coverRecord(env, id, slug, email);
+      if (!listing) return unavailable();
+      if (!listing.owns) return forbidden();
+      if (listing.cover_key !== previous) return conflict();
+      return problem(429, 'Wait ten seconds before trying again.');
     }
+    if (attempt !== 'allowed') return problem(429, 'Upload limit reached. Please try later.');
     const bytes = await readImage(request);
-    if (!await validCover(bytes, env.decodeCover)) return problem(400, 'Choose a valid 16:9 photo up to 250 KB.');
+    if (!await validCover(bytes, env.decodeCover)) return problem(400, 'Choose the photo again to resize it to 192 × 108 and 22 KB or less.');
     key = await saveCover(env, bytes);
     if (!key) return problem(503, 'Photo storage is temporarily unavailable.');
   }
@@ -72,20 +79,20 @@ export async function handleCover(request, env, slug, id) {
   return new Response(null, { status: 204 });
 }
 
-export async function listingCover(env, village, id, email, { ownsPage, editing = false }) {
+export async function listingCover(env, village, id, email, { ownsPage, editing = false, listing, moderator }) {
   const production = env.DEPLOYMENT_ENV === 'production';
   if (!env.COVERS || !env.decodeCover || (!production && !env.previewSlug)) return '';
-  const record = await coverRecord(env, id, village.slug);
+  const record = listing ?? await coverRecord(env, id, village.slug);
   if (!record) return '';
   const api = '/api/covers/' + village.slug + '/' + id;
   const key = record.cover_key;
   const image = key ? `<img src="${api}?v=${encodeURIComponent(key)}" alt="${escapeHtml(record.cover_alt)}"
     width="640" height="360" style="width:100%;height:auto;border-radius:10px">` : '';
   const owner = editing && ownsPage;
-  if (!owner && (ownsPage || !key || !await canRemoveCover(env, email, record.village_id))) return image;
+  if (!owner && (ownsPage || !key || !(moderator ?? await canRemoveCover(env, email, record.village_id)))) return image;
   return image + `<details ${owner ? 'open ' : ''}id="cover" data-api="${api}" data-version="${key || 'none'}">
     <summary>${owner ? (key ? 'Change cover photo' : 'Add cover photo') : 'Moderate cover photo'}</summary>
-    <p>${production ? 'Use a photo you have permission to publish.' : 'UAT only · Use a test image you have permission to publish.'} The crop (up to 640 × 360) and description are public until replaced or removed.</p>
+    <p>${production ? 'Use a photo you have permission to publish.' : 'UAT only · Use a test image you have permission to publish.'} The crop (up to 192 × 108) and description are public until replaced or removed.</p>
     ${key ? '<button type="button" id="delete-cover" class="reject">Remove published cover</button>' : ''}
     ${owner ? `<p><label>Choose a JPEG, PNG or WebP up to 8 MB
       <input type="file" accept="image/jpeg,image/png,image/webp" style="max-width:100%"></label></p>

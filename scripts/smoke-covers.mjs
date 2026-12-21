@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import decode, { init } from '@jsquash/webp/decode.js';
 import worker from '../src/worker/index.js';
 import { createSession } from '../src/worker/lib/auth.js';
-import { reserveCover } from '../src/worker/lib/db.js';
+import { reserveCover, beginCover } from '../src/worker/lib/db.js';
 import { validCover } from '../src/worker/lib/cover-image.js';
 import { compress } from '../public/cover-preview/resize.mjs';
 
@@ -28,7 +28,7 @@ const env = { SESSION_SECRET: 'cover-test', decodeCover: decode,
     get(key) { gets++; return { body: objects.get(key) }; },
     delete(key) { objects.delete(key); },
   },
-  DB: { prepare(sql) {
+  DB: { batch: statements => statements.map(stmt => stmt.all()), prepare(sql) {
     const stmt = db.prepare(sql);
     return { bind: (...args) => ({
       first: () => stmt.get(...args), all: () => ({ results: stmt.all(...args) }),
@@ -37,9 +37,17 @@ const env = { SESSION_SECRET: 'cover-test', decodeCover: decode,
   } },
 };
 const origin = 'https://village-hub.askewholdings.workers.dev';
+const hour = Date.parse('2090-06-01T00:00Z');
+const attempt = t => beginCover(env,1,'hill','owner@example.org',null,t);
+for (let i=0; i<60; i++) assert.equal(await attempt(hour+i*10000),'allowed');
+assert.equal(await attempt(hour+600000),'limited');
+assert.equal(db.prepare("SELECT count FROM rate_limits WHERE bucket='cover-global'").get().count,60);
+db.exec("UPDATE rate_limits SET count=200 WHERE bucket='cover-global'");
+assert.equal(await attempt(hour+3600000),'limited');
+db.exec('UPDATE listings SET cover_attempt=NULL');
 const session = async (name, id) => 'vh_session=' + (await createSession(env, name + '@example.org', id)).value;
 const owner = await session('owner', 1), other = await session('other', 2), co = await session('co', 3);
-const image = (width = 640, height = 360) => sharp({ create: { width, height, channels: 3, background: 'green' } });
+const image = (width = 192, height = 108) => sharp({ create: { width, height, channels: 3, background: 'green' } });
 const bytes = await image().webp().toBuffer();
 // Reproduce a browser adding an sRGB colour profile to the canvas export.
 const profiled = await image().withIccProfile('srgb').webp().toBuffer();
@@ -58,7 +66,7 @@ const get = (path, cookie = '', headers = {}) =>
   worker.fetch(new Request(origin + path, { headers: { cookie, ...headers } }), env);
 const key = () => db.prepare('SELECT cover_key FROM listings WHERE id=1').get().cover_key;
 const url = k => '/api/covers/hill/1?v=' + k;
-for (const bad of [await image().png().toBuffer(), await image(800, 450).webp().toBuffer(),
+for (const bad of [await image().png().toBuffer(), await image(640, 360).webp().toBuffer(), await image(800, 450).webp().toBuffer(),
   await image(64, 64).webp().toBuffer(), await image().withMetadata().webp().toBuffer(),
   bytes.subarray(0, 35), Buffer.concat([bytes, bytes])]) assert.equal(await validCover(bad, decode), false);
 const publicPage = await (await get('/hill/listings/1', owner)).text();
@@ -84,7 +92,9 @@ assert.equal((await post(other)).status, 403);
 assert.equal((await post('')).status, 403);
 assert.equal((await post(owner, 1, 'none', bytes, { origin: 'https://other.example' })).status, 403);
 assert.equal((await post(owner, 1, 'none', bytes, { 'x-cover-rights': 'no' })).status, 400);
-assert.equal((await post(owner, 1, 'none', Buffer.alloc(250001))).status, 400);
+assert.equal((await post(owner, 1, 'none', Buffer.alloc(22001))).status, 400);
+db.exec('UPDATE listings SET cover_attempt=NULL');
+assert.equal((await post(owner, 1, 'none', await image(640,360).webp().toBuffer())).status, 400);
 assert.equal(puts, 0);
 db.exec('UPDATE listings SET cover_attempt=NULL');
 assert.equal((await post(owner)).status, 204);

@@ -222,3 +222,24 @@ export function discoveryWindow(range, now = Date.now()) {
   if (range === 'upcoming') return [toUtcString(now), midnight(31)];
   return null;
 }
+
+// Only cache deterministic time-zone conversions, never event or account data.
+const monthBoundaries = new Map();
+export function londonMidnights(month) {
+  if (monthBoundaries.has(month)) return monthBoundaries.get(month);
+  const { year, month: number } = parseMonthKey(month);
+  const start = ukLocalToUtc(month + '-01T00:00');
+  const end = ukLocalToUtc(shiftMonthKey(month, 1) + '-01T00:00');
+  const days = daysInMonth(year, number);
+  const first = parseUtc(start);
+  const constantOffset = parseUtc(end) - first === days * 86400000;
+  const values = [start];
+  for (let day = 2; day <= days; day++) {
+    values.push(constantOffset ? toUtcString(first + (day-1)*86400000)
+      : ukLocalToUtc(month + '-' + String(day).padStart(2, '0') + 'T00:00'));
+  }
+  values.push(end);
+  if (monthBoundaries.size >= 6) monthBoundaries.delete(monthBoundaries.keys().next().value);
+  monthBoundaries.set(month, values);
+  return values;
+}

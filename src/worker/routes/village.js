@@ -12,11 +12,11 @@
  * modules: village-events.js, village-content.js, and village-shared.js.
  */
 import { parseUtc } from '../lib/dates.js';
-import { openBusinessAt, scheduleClock, listingOverview } from '../lib/profile.js';
+import { scheduleClock, listingOverview } from '../lib/profile.js';
 import { ratingLink } from '../lib/ratings.js';
 import { listingCover } from './covers.js';
-import { listingReviews, moderationPage, reviewAction } from './reviews.js';
-import { getFirst, publicListing, publicPosts, publicPostById, villageHomeData } from '../lib/db.js';
+import { reviewPageNumber, listingReviews, moderationPage, reviewAction } from './reviews.js';
+import { getFirst, listingPageData, publicPostById, villageHomeData } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
 import { hubHome, pageTrail, PageTemplate } from '../lib/navigation.js';
@@ -25,8 +25,6 @@ import { isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { slugFromHostname, villageDomain } from '../lib/village.js';
 import {
   getSessionEmail,
-  publisherAccess,
-  canPublishAs,
   claimLink,
   shareLink,
   activityCards,
@@ -131,32 +129,24 @@ async function renderVillagePage(village, env, url, email) {
   const selection = feedSelection(url);
   const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
   const clock = onlyOpen ? scheduleClock(now) : null;
-  const directory = { weekday: clock?.weekday, search: Boolean(query) };
-  const { listings, events, later, groups, posts, resident } =
+  const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
+  const rawPage = url.searchParams.get('directoryPage');
+  const size = 24;
+  const directory = { clock, kind, category: url.searchParams.get('category'), query: query.toLowerCase(),
+    size, page: /^[1-9]\d{0,5}$/.test(rawPage) ? Number(rawPage) : 1 };
+  const { listings, categories, pins, counts, events, later, groups, posts, resident } =
     await villageHomeData(env, village.id, email, directory, dates, selection);
-  const calendar = villageCalendar(dates, events, later);
-  const pins = listings.filter(l => l.pinned).sort((a, b) => a.pin_order - b.pin_order || a.id - b.id);
+  const calendar = villageCalendar(dates, counts, events, later);
   const canPost = Boolean(resident.can_post);
   const feed = villageFeed(village, url, canPost, selection, posts);
 
-  const needle = query.toLowerCase();
-  const categories = [...new Set(listings.map(l => l.category_name || 'Other'))];
-  const category = categories.find(c => c === url.searchParams.get('category'));
-  const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
-  const matches = listings.filter(l => {
-    const key = l.category_name || 'Other';
-    if ((category && category !== key) || (kind && kind !== l.kind)) return false;
-    if (needle && ![l.title, l.description, key].some(s => s?.toLowerCase().includes(needle))) return false;
-    return !clock || openBusinessAt(clock, l.day_schedule);
-  });
-  const resultCount = matches.length;
-  const size = 24;
+  const category = categories.find(c => c === directory.category);
+  const resultCount = listings[0]?.total || 0;
   const pages = Math.ceil(resultCount / size);
-  const rawPage = url.searchParams.get('directoryPage');
-  const page = /^[1-9]\d{0,5}$/.test(rawPage) ? Math.min(+rawPage, pages || 1) : 1;
+  const page = Math.min(directory.page, pages || 1);
   const offset = (page - 1) * size;
   const byCategory = new Map();
-  for (const l of matches.slice(offset, offset + size)) {
+  for (const l of listings) {
     const key = l.category_name || 'Other';
     if (!byCategory.has(key)) byCategory.set(key, []);
     byCategory.get(key).push(l);
@@ -224,7 +214,7 @@ async function renderVillagePage(village, env, url, email) {
     ${calendar}
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
-    ${listings.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
+    ${categories.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
       <label class="directory-query">Search in ${escapeHtml(village.name)}
         <input type="search" name="q" placeholder="Name or keyword" maxlength="100" value="${escapeHtml(query)}">
       </label>
@@ -255,7 +245,7 @@ async function renderVillagePage(village, env, url, email) {
           ${l.description ? `<p>${escapeHtml(shortSummary(l.description))}</p>` : ''}
           ${claimLink(l)}
         </article>`).join('\n        ')}
-      </div>`).join('\n    ') || (listings.length
+      </div>`).join('\n    ') || (categories.length
         ? (onlyOpen && kind === 'group' ? '<p>To see groups, untick “Businesses open now” and search again.</p>' : '<p>No listings match these filters.</p>')
         : '<p class="muted">No published listings yet — be the first to <a href="/submit">suggest one</a>.</p>')}
     ${pages > 1 ? `<nav class="feed-links" aria-label="Directory pages">
@@ -303,15 +293,14 @@ function shortSummary(text) {
 }
 
 async function renderListingPage(env, village, id, email, url) {
-  const listing = await publicListing(env, village.id, id);
+  const page = reviewPageNumber(url);
+  const { listing, posts, rows, viewer } = await listingPageData(env, village.id, id, email, page);
   if (!listing) return missingPage('Listing');
   const profile = listingOverview(listing);
-  const [posts, reviews] = await Promise.all([
-    publicPosts(env, village.id, 20, id), listingReviews(env, village, id, email, url),
-  ]);
+  const reviews = listingReviews(village, id, email, url, page, rows, viewer);
   // Listing timelines put the next scheduled event first, ahead of past activity.
   const next = listing.kind === 'group' && parseUtc(posts[0]?.starts_at) >= Date.now() ? posts.shift() : null;
-  const publish = canPublishAs(await publisherAccess(env, village.id, email), id);
+  const publish = viewer?.owns || viewer?.village_owner;
   const { ownsPage } = reviews;
   return htmlPage(`${listing.title} · ${village.name}`, `
     ${pageTrail([[village.hubHome, 'Village Hub'], ['/', village.name], ['/#directory', 'Directory']], listing.title)}
@@ -329,11 +318,11 @@ async function renderListingPage(env, village, id, email, url) {
         ${profile.overview ? `<div class="place-meta">${profile.overview}</div>` : ''}
         <div class="place-actions">
           ${profile.actions}
-          ${await saveControl(env, email, 'listing', id)}
+          ${await saveControl(env, email, 'listing', id, Boolean(viewer?.saved))}
         </div>
         ${shareLink('/listings/' + id, 'Listing')}
       </div>
-      ${await listingCover(env, village, id, email, { ownsPage })}
+      ${await listingCover(env, village, id, email, { ownsPage, listing, moderator: Boolean(viewer?.moderator) })}
     </article>
     <nav class="place-tabs" aria-label="On this page">
       <a href="#about">About</a><a href="#updates">Updates &amp; events</a><a href="#reviews">Reviews</a>
