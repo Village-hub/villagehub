@@ -1,5 +1,6 @@
 {
   "name": "village-hub",
+  "minify": true,
   "main": "./src/worker/entry.js",
   "images": { "binding": "IMAGES" },
   "r2_buckets": [

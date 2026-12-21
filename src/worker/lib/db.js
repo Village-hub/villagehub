@@ -87,6 +87,9 @@ const reviewNavigation = `EXISTS(SELECT 1 FROM users u WHERE u.email=? AND (u.is
   OR EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role='owner')))`;
 
 function residentStatusQuery(villageId, email) {
+  if (!email) return {
+    sql: 'SELECT COUNT(*) AS total FROM village_residents WHERE village_id=?', params: [villageId],
+  };
   return { sql: `SELECT COUNT(*) AS total, ${reviewNavigation} AS moderator,
     EXISTS(SELECT 1 FROM users u WHERE u.email=? AND (
       EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role='owner')
