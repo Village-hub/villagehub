@@ -278,7 +278,9 @@ assert.match(await visit('/?category=Services'), /Hill Repairs/);
 // Cards use public aggregates only. Refreshes and moderation must change both surfaces.
 const repair = db.prepare("SELECT id FROM listings WHERE title='Hill Repairs'").get().id;
 db.prepare("UPDATE listings SET profile_json=?, url='https://example.org/repairs' WHERE id=?")
-  .run(JSON.stringify({ phone:'01234 567890', address:'A & B', postcode:'SK17 8AA' }), repair);
+  .run(JSON.stringify({ phone:'01234 567890', address:'A & B', postcode:'SK17 8AA',
+    facebook:'https://www.facebook.com/repairs', instagram:'https://instagram.com/repairs/',
+    links:[{ label:'Book online', url:'https://example.org/book' }], hours:{ 0:{ mode:'arrange' } } }), repair);
 for (const [user,rating] of [[1,4],[2,5]]) {
   db.prepare('INSERT INTO listing_reviews(listing_id,user_id,display_name,rating,body) VALUES(?,?,?,?,?)')
     .run(repair,user,'Reviewer',rating,'Only on the details page');
@@ -289,8 +291,12 @@ assert.match(result, /4\.5 out of 5 · 2 reviews/);
 assert.doesNotMatch(result, /Reviewer|Only on the details page/);
 const detail = await visit('/listings/'+repair);
 assert.match(detail, /4\.5 out of 5 · 2 reviews/);
-assert.match(detail, /href="tel:01234567890"/);
-assert.match(detail, /destination=A%20%26%20B%2C%20SK17%208AA/);
+const [banner, body] = detail.split('id="about"');
+const about = body.split('id="updates"')[0];
+assert.doesNotMatch(banner, /tel:|SK17 8AA|destination=|example\.org|facebook\.com|instagram\.com|By arrangement|Opening hours/);
+assert.match(about, /Contact and links.*href="tel:01234567890".*example\.org\/repairs.*facebook\.com\/repairs.*instagram\.com\/repairs.*example\.org\/book/);
+assert.match(about, /Opening hours[\s\S]*Monday · By arrangement/);
+assert.match(about, /destination=A%20%26%20B%2C%20SK17%208AA/);
 assert.match(detail, /href="#about"[\s\S]*href="#updates"[\s\S]*href="#reviews"/);
 assert.match(detail, /Sign in to save/);
 assert.match(await visit('/listings/'+repair,null,200,true), /Add to favourites/);

@@ -245,14 +245,6 @@ function directions(place) {
 }
 
 export function publicProfile(listing, now = Date.now(), website = '') {
-  return profileSections(listing, now, website, false).details;
-}
-
-export function listingOverview(listing, now = Date.now()) {
-  return profileSections(listing, now, listing.url, true);
-}
-
-function profileSections(listing, now, website, separateActions) {
   const profile = JSON.parse(listing.profile_json || '{}');
   const { hours = {}, links = [], instagram, phone, facebook, address, postcode } = profile;
   const place = [address, postcode].filter(Boolean).join(', ');
@@ -275,23 +267,15 @@ function profileSections(listing, now, website, separateActions) {
   const flexible = !group && profile.availability === 'flexible';
   const external = (url, label) => `<a href="${esc(url)}" rel="noopener">${esc(label)}</a>`;
   const tel = phone && validPhone(phone) ? 'tel:' + phone.replace(/[^+0-9]/g, '') : '';
-  const status = call ? 'Call anytime' : flexible ? 'No fixed hours' : badge;
-  const overview = separateActions ? [status && `<strong>${status}</strong>`, esc(place)].filter(Boolean).join(' · ') : '';
-  const actions = separateActions ? [
-    tel && `<a href="${tel}">Call ${esc(phone)}</a>`,
-    place && `<a href="${directions(place)}" rel="noopener noreferrer">Directions ↗</a>`,
-    isHttpUrl(website) && external(website, 'Website ↗'),
-  ].filter(Boolean).join('') : '';
   const contacts = [
-    !separateActions && tel && `<span>${call ? '<strong>Call anytime</strong>' : 'Call'} <a href="${tel}">${esc(phone)}</a></span>`,
-    !separateActions && isHttpUrl(website) && external(website, 'Visit website'),
+    tel && `<span>${call ? '<strong>Call anytime</strong>' : 'Call'} <a href="${tel}">${esc(phone)}</a></span>`,
+    isHttpUrl(website) && external(website, 'Visit website'),
     isFacebookUrl(facebook) && external(facebook, 'Facebook ↗'),
     isInstagramUrl(instagram) && external(instagram, 'Instagram ↗'),
     ...links.filter(l => isHttpUrl(l.url)).map(l => external(l.url, l.label))
   ].filter(Boolean);
-  const details = `${contacts.length ? `<section class="listing-contacts"><h3>Contact and links</h3><div>${contacts.join(' ')}</div></section>` : ''}
+  return `${contacts.length ? `<section class="listing-contacts"><h3>Contact and links</h3><div>${contacts.join(' ')}</div></section>` : ''}
     ${publicFeatures(profile.features, listing.kind)}
-    ${flexible && !separateActions ? '<p>No fixed hours</p>' : !flexible && !call && rows.length ? schedule : ''}
-    ${place && !separateActions ? `<p>${esc(place)}<br><a href="${directions(place)}" rel="noopener noreferrer">Directions in Google Maps ↗</a></p>` : ''}`;
-  return { overview, actions, details };
+    ${flexible ? '<p>No fixed hours</p>' : !flexible && !call && rows.length ? schedule : ''}
+    ${place ? `<p>${esc(place)}<br><a href="${directions(place)}" rel="noopener noreferrer">Directions in Google Maps ↗</a></p>` : ''}`;
 }

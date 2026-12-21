@@ -12,7 +12,7 @@
  * modules: village-events.js, village-content.js, and village-shared.js.
  */
 import { parseUtc } from '../lib/dates.js';
-import { scheduleClock, listingOverview } from '../lib/profile.js';
+import { scheduleClock, publicProfile } from '../lib/profile.js';
 import { ratingLink } from '../lib/ratings.js';
 import { listingCover } from './covers.js';
 import { reviewPageNumber, listingReviews, moderationPage, reviewAction } from './reviews.js';
@@ -308,7 +308,6 @@ async function renderListingPage(env, village, id, email, url) {
   const page = reviewPageNumber(url);
   const { listing, posts, rows, viewer } = await listingPageData(env, village.id, id, email, page);
   if (!listing) return missingPage('Listing');
-  const profile = listingOverview(listing);
   const reviews = listingReviews(village, id, email, url, page, rows, viewer);
   // Listing timelines put the next scheduled event first, ahead of past activity.
   const next = listing.kind === 'group' && parseUtc(posts[0]?.starts_at) >= Date.now() ? posts.shift() : null;
@@ -328,9 +327,7 @@ async function renderListingPage(env, village, id, email, url) {
         </div>
         <h1>${escapeHtml(listing.title)}</h1>
         ${reviews.summary}
-        ${profile.overview ? `<div class="place-meta">${profile.overview}</div>` : ''}
         <div class="place-actions">
-          ${profile.actions}
           ${await saveControl(env, email, 'listing', id, Boolean(viewer?.saved))}
         </div>
       </div>
@@ -343,7 +340,7 @@ async function renderListingPage(env, village, id, email, url) {
     <section class="card" id="about">
       <h2>About</h2>
       ${listing.description ? `<p>${escapeHtml(listing.description)}</p>` : ''}
-      ${profile.details}
+      ${publicProfile(listing, Date.now(), listing.url)}
       ${claimLink(listing)}
       <p><a href="mailto:${contactAddress(env)}?subject=${encodeURIComponent('Listing correction: ' + village.slug + ' #' + id)}">Report incorrect information by email</a></p>
     </section>
