@@ -183,7 +183,7 @@ main:has(.place-layout) { max-width: 72rem; --green-700: #2d5a3d; --honey-dark: 
   min-height: 44px; font: 600 1rem/1.4 system-ui; margin: 0; border-radius: 24px;
 }
 .place-actions > a { text-decoration: none; background: white; border: 1px solid #42644e; }
-.place-actions > a[href^="tel:"], .place-actions button { background: #20432e; color: white; }
+.place-actions button { background: #20432e; color: white; }
 .place-actions > a:hover, .place-tabs a:hover { text-decoration: underline; }
 .place-tabs { border-block: 1px solid #d5ccba; gap: .25rem; }
 .place-tabs a { text-underline-offset: .25em; }
