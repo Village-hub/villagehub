@@ -6,6 +6,7 @@
  * its alphabetical order (EXIT_PLAN.md rules 1 and 7).
  */
 import { escapeHtml as esc } from './html.js';
+import { countyOptions } from './counties.js';
 
 const DISTRICT = /^[A-Z]{1,2}[0-9][A-Z0-9]?$/;
 const MAX_DISTRICTS = 8;
@@ -98,6 +99,9 @@ export function villageLocationForm(v, section = 'village') {
     <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/location">
       <input type="hidden" name="section" value="${section}">
       <p>Help people find ${esc(v.name)} by postcode. Leave a field blank to remove it.</p>
+      ${section === 'site' ? `<label for="county-${id}">County</label>
+      <select id="county-${id}" name="county">${countyOptions(v.county)}</select>
+      <p class="muted">The county is part of the village's address. Only a Site Owner can change it.</p>` : ''}
       <label for="districts-${id}">Postcode districts</label>
       <input id="districts-${id}" name="postcode_districts" maxlength="80" autocomplete="off" value="${esc(String(v.postcode_districts || ''))}" placeholder="SK17">
       <p class="muted">The first half of the postcodes the village covers, separated by commas.</p>
