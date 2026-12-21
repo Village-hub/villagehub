@@ -4,6 +4,31 @@
 
 **The large-village test missed the CPU target.** [Cloudflare’s Workers limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) specify 10 ms of CPU time per HTTP request. Occasional overruns can succeed. Time waiting for database or network responses is excluded.
 
+## UAT retest · 9e2b2b5
+
+**Testing paused for small-scale beta.** [#153](https://github.com/Village-hub/villagehub/pull/153) combined the anonymous homepage reads and checked the signed account ID at upload admission and publication. [#154](https://github.com/Village-hub/villagehub/pull/154) batched write reservations and audited removals. The [last measured deployment](https://github.com/Village-hub/villagehub/actions/runs/50786118158) used schema 0025, Worker 580871d3-afdb-4c47-8afe-ce517a0e4f04. The UI changes in #155 came later.
+
+### First requests
+
+With #153, 111 large-village requests peaked at 7 ms. In three smaller-calendar comparisons (40 requests each), the first route was calendar, home and Open now for 5, 100 and 500 businesses respectively. Those first requests took 10, 6 and 3 ms. The spike can occur on a different first route. Neither isolate state nor the cause was established.
+
+With #154, the fixture setup was interrupted and the run resumed against the same verified 500 businesses, 1,000 reviews, 100 events and 50 initial posts. The 111 completed requests all matched their expected HTTP outcomes and traces. The first measured homepage reached 10 ms. All remaining requests took at most 5 ms.
+
+| CPU ms | n | p50 | p95 | Peak |
+|---|---:|---:|---:|---:|
+| Home | 20 | 1 | 3 | 10 |
+| Open now | 20 | 2 | 4 | 5 |
+| Calendar | 20 | 1 | 3 | 4 |
+| Empty search | 20 | 1 | 2 | 3 |
+| Signed-in home | 5 | 2 | 3 | 3 |
+| Last page | 5 | 2 | 3 | 3 |
+
+### Uploads and removals
+
+Two #153 cover runs peaked at 14 ms for uploads and 12 ms for removal. Two #154 runs produced 38 of 42 traces, missing one login, one simple upload and two reads. The 640 × 360 village photo took 2 and 5 ms. Two high-entropy uploads reached 12 and 14 ms on the repeat. The other measured uploads took at most 9 ms. Removal peaked at 7 ms. Full validation stayed enabled. All 12 final downloads matched their submitted WebP bytes, invalid uploads returned 400 and temporary data was removed.
+
+Across the final 153 completed requests, 146 of 149 available traces were below 10 ms. If testing resumes, compare first-hit behaviour across locations and isolate upload validation from storage costs. Do not infer capacity for 100,000 villages from a single-village fixture.
+
 ## UAT retest · cb8e64c
 
 [UAT deployment](https://github.com/Village-hub/villagehub/actions/runs/50771293441) on schema 0025, Worker 11b64b0c-707e-4962-8966-3e8ef5fcddc3. The same large village and three lighter comparisons produced 231 matched CPU traces with the expected HTTP responses. Timing includes first hits with no warm-up. **Two first homepage requests still reached the limit or higher.** All other 229 requests in these runs took 7 ms or less.

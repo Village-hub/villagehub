@@ -32,7 +32,9 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 - [x] Measure the directory, calendar and cover uploads on UAT after [PR #146](https://github.com/Village-hub/villagehub/pull/146). The [large-village CPU test](PERFORMANCE.md#uat-scale-test--0150) found requests over 10 ms.
 - [x] Move directory pagination to D1, bound calendar work, batch listing reads and reduce cover decode size (#148 and #149). [Retested on UAT](PERFORMANCE.md#uat-retest--2503f52).
 - [x] Batch sign-in checks, restore 640 × 360 covers and reduce homepage startup work (#150–152). [UAT results](PERFORMANCE.md#uat-retest--cb8e64c).
-- [ ] Investigate first-hit and upload CPU before performance sign-off. Recheck across locations and isolates without warming the Worker. Track the Images account allowance separately from R2.
+- [x] Investigate first requests separately from cover uploads (#153–154). [Results and remaining spikes](PERFORMANCE.md#uat-retest--9e2b2b5). Performance testing is paused for small-scale beta.
+- [x] Move review navigation into Manage and place one Share control at the top of feed cards and listing pages (#155). Keep flagging separate from moderation.
+- [ ] Review village routing before wider rollout. Assess a target of 100,000 villages against the current subdomain arrangement and path-based options. Check DNS, TLS, tenant isolation, cookie scope, sign-in returns, existing links, canonical URLs, feeds and redirects. This is a design concern, not a measured capacity limit. No routing change agreed yet.
 
 - [ ] On UAT, open an event from the phone agenda or desktop calendar. Check that Back to calendar restores the month, organiser and date filter. Try an empty month and add one event to a personal calendar.
 
