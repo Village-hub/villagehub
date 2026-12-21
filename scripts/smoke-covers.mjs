@@ -6,7 +6,7 @@ import decodeWebP, { init } from '@jsquash/webp/decode.js';
 import worker from '../src/worker/index.js';
 import { createSession } from '../src/worker/lib/auth.js';
 import { reserveCover, beginCover } from '../src/worker/lib/db.js';
-import { validCover, decodeImage } from '../src/worker/lib/cover-image.js';
+import { validCover, decodeImage, readImage } from '../src/worker/lib/cover-image.js';
 import { compress } from '../public/cover-preview/resize.mjs';
 
 init(new WebAssembly.Module(readFileSync('node_modules/@jsquash/webp/codec/dec/webp_dec.wasm')));
@@ -42,7 +42,7 @@ const env = { SESSION_SECRET: 'cover-test', decodeCover: decode,
 };
 const origin = 'https://village-hub.askewholdings.workers.dev';
 const hour = Date.parse('2090-06-01T00:00Z');
-const attempt = t => beginCover(env,1,'hill','owner@example.org',null,t);
+const attempt = t => beginCover(env,1,'hill',{uid:1,email:'owner@example.org'},null,t);
 for (let i=0; i<60; i++) assert.equal(await attempt(hour+i*10000),'allowed');
 assert.equal(await attempt(hour+600000),'limited');
 assert.equal(db.prepare("SELECT count FROM rate_limits WHERE bucket='cover-global'").get().count,60);
@@ -53,6 +53,17 @@ const session = async (name, id) => 'vh_session=' + (await createSession(env, na
 const owner = await session('owner', 1), other = await session('other', 2), co = await session('co', 3);
 const image = (width = 640, height = 360) => sharp({ create: { width, height, channels: 3, background: 'green' } });
 const bytes = await image().webp().toBuffer();
+const chunks = (parts, length) => readImage({
+  headers: new Headers({ 'content-type': 'image/webp', ...(length ? { 'content-length': length } : {}) }),
+  body: new ReadableStream({ start(controller) {
+    for (const part of parts) controller.enqueue(new Uint8Array(part));
+    controller.close();
+  } }),
+});
+assert.deepEqual(await chunks([bytes.subarray(0, 27), bytes.subarray(27)]), new Uint8Array(bytes));
+assert.equal(await chunks([bytes, bytes], bytes.length), null);
+assert.equal(await chunks([bytes], bytes.length + 1), null);
+assert.equal(await chunks([bytes, Buffer.alloc(250000)]), null);
 const images = {
   input(stream) {
     return {
@@ -113,6 +124,8 @@ assert.match(await (await get('/hill/manage?listings=hill&edit=2&tab=cover', co)
 assert.equal((await get(edit + '&tab=cover', other)).status, 302);
 assert.equal((await get('/vale/manage?listings=hill&edit=1&tab=cover', owner)).status, 302);
 assert.equal((await post(other)).status, 403);
+assert.equal((await post(await session('owner', 9001))).status, 403);
+assert.equal(db.prepare('SELECT cover_attempt FROM listings WHERE id=1').get().cover_attempt, null);
 assert.equal((await post('')).status, 403);
 assert.equal((await post(owner, 1, 'none', bytes, { origin: 'https://other.example' })).status, 403);
 assert.equal((await post(owner, 1, 'none', bytes, { 'x-cover-rights': 'no' })).status, 400);

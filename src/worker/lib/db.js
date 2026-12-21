@@ -34,13 +34,16 @@ export function coverRecord(env, id, slug, email = null) {
 
 // Check version, ownership and cooldown in the same D1 transaction as both
 // counters. Reuse a single timestamp so all three guards see the same window.
-export async function beginCover(env, id, slug, email, previous, now = Date.now()) {
+const liveOwner = `EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON o.user_id = u.id
+  WHERE o.listing_id = listings.id AND u.id = ? AND u.email = ?)`;
+
+export async function beginCover(env, id, slug, { uid, email }, previous, now = Date.now()) {
   const iso = new Date(now).toISOString();
   const second = Math.floor(now / 1000);
   const hourly = ['cover:' + slug, iso.slice(0, 13)];
-  const allowed = `${liveCover} AND ${coverOwner} AND cover_key IS ?
+  const allowed = `${liveCover} AND ${liveOwner} AND cover_key IS ?
     AND (cover_attempt IS NULL OR cover_attempt <= ?)`;
-  const params = [id, slug, email, previous, second-10];
+  const params = [id, slug, uid, email, previous, second-10];
   const upsert = ' ON CONFLICT(bucket,window_key) DO UPDATE SET count=count+1 RETURNING count';
   const [local, daily, attempt] = await batch(env, [
     { sql: `INSERT INTO rate_limits(bucket,window_key,count)
@@ -56,13 +59,19 @@ export async function beginCover(env, id, slug, email, previous, now = Date.now(
 }
 
 
-export async function changeCover(env, id, slug, email, previous, key, alt) {
-  const result = await run(env, `UPDATE listings SET cover_key = ?, cover_alt = ?
+export async function changeCover(env, id, slug, email, previous, key, alt, claims) {
+  if (key) {
+    const saved = await run(env, `UPDATE listings SET cover_key=?, cover_alt=?
+      WHERE ${liveCover} AND cover_key IS ? AND ${liveOwner}`,
+      [key, alt, id, slug, previous, claims.uid, claims.email]);
+    return saved.meta.changes === 1;
+  }
+  const result = await run(env, `UPDATE listings SET cover_key = NULL, cover_alt = NULL
     WHERE ${liveCover} AND cover_key IS ? AND (${coverOwner}
-      OR (? IS NULL AND EXISTS (SELECT 1 FROM users u WHERE u.email = ?
+      OR (EXISTS (SELECT 1 FROM users u WHERE u.email = ?
         AND (u.is_site_owner = 1 OR EXISTS (SELECT 1 FROM village_members vm
           WHERE vm.user_id = u.id AND vm.village_id = listings.village_id AND vm.role = 'owner')))))`,
-    [key, alt, id, slug, previous, email, key, email]);
+    [id, slug, previous, email, email]);
   return result.meta.changes === 1;
 }
 
@@ -719,8 +728,42 @@ const eventSource = `, l.title AS organiser FROM events e
 const eventQuery = 'SELECT e.*' + eventSource;
 const eventSummary = 'SELECT e.id, e.title, e.starts_at, e.location' + eventSource;
 
+// The unfiltered anonymous landing page can resolve the village and all its
+// sections in one D1 statement. Only fixed, internal query parameters marked
+// with this symbol become a reference to the shared row. All input stays bound.
+const homeId = Symbol('outer village');
+const sectionFields = [
+  'id title featured category_name kind owner_user_id description total review_count average',
+  'category', 'id title', 'day count', 'id title starts_at location organiser',
+  'slug title', 'id body featured created_at listing_id starts_at location publisher',
+  'total', 'id title starts_at location organiser',
+];
+
+function homeSnapshot(queries) {
+  const params = [];
+  const sections = queries.map(({ sql, params: values }, i) => {
+    let index = 0;
+    const source = sql.replace(/\?/g, () => {
+      const value = values[index++];
+      if (value === homeId) return '(SELECT id FROM hub)';
+      params.push(value);
+      return '?';
+    });
+    const fields = sectionFields[i].split(' ').map(name => "'" + name + "'," + name);
+    // A scalar subquery can lose its JSON subtype across SQLite versions.
+    // Mark each array explicitly so the outer json_array never quotes it.
+    return 'json((SELECT json_group_array(json_object(' + fields.join(',') + ')) FROM (' + source + ')))';
+  });
+  return { sql: `WITH hub AS MATERIALIZED (SELECT * FROM villages WHERE slug=?)
+    SELECT hub.id, hub.slug, hub.name, hub.status, hub.content_json,
+      hub.facebook_url, hub.instagram_url,
+      CASE WHEN hub.status='active' THEN json_array(${sections.join(',')}) END AS sections
+      FROM hub`, params };
+}
+
 // One read transaction for the home page. No cached visibility or membership decisions.
-export async function villageHomeData(env, villageId, email, directory, calendar, feed) {
+export async function villageHomeData(env, village, email, directory, calendar, feed, slug) {
+  const villageId = village?.id ?? homeId;
   const { from, until, current, month, boundaries } = calendar;
   const unicodeIds = await unicodeMatches(env, villageId, directory.query);
   const queries = [
@@ -738,9 +781,19 @@ export async function villageHomeData(env, villageId, email, directory, calendar
     sql: eventSummary + " AND e.starts_at >= datetime('now') ORDER BY e.starts_at,e.id LIMIT 4",
     params: [villageId],
   });
-  const [listings, categories, pins, counts, events, groups, posts, [resident], upcoming = []] =
-    (await batch(env, queries)).map(result => result.results);
-  return { listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident, later: upcoming.filter(e => e.starts_at >= until) };
+  let rows;
+  if (villageId === homeId) {
+    const snapshot = homeSnapshot(queries);
+    const result = await getFirst(env, snapshot.sql, [slug, ...snapshot.params]);
+    if (!result?.sections) return { village: result };
+    const { sections, ...info } = result;
+    village = info;
+    rows = JSON.parse(sections);
+  } else {
+    rows = (await batch(env, queries)).map(result => result.results);
+  }
+  const [listings, categories, pins, counts, events, groups, posts, [resident], upcoming = []] = rows;
+  return { village, listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident, later: upcoming.filter(e => e.starts_at >= until) };
 }
 
 export function publicEvent(env, villageId, id) {
