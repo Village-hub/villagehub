@@ -31,7 +31,8 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 - [ ] Verify visible filters, result counts and retention of **Businesses open now** across feed pages on UAT.
 - [x] Measure the directory, calendar and cover uploads on UAT after [PR #146](https://github.com/Village-hub/villagehub/pull/146). The [large-village CPU test](PERFORMANCE.md#uat-scale-test--0150) found requests over 10 ms.
 - [x] Move directory pagination to D1, bound calendar work, batch listing reads and reduce cover decode size (#148 and #149). [Retested on UAT](PERFORMANCE.md#uat-retest--2503f52).
-- [ ] Resolve first homepage, sign-in and upload peaks before performance sign-off. Check photo quality at desktop size.
+- [x] Batch sign-in checks, restore 640 × 360 covers and reduce homepage startup work (#150–152). [UAT results](PERFORMANCE.md#uat-retest--cb8e64c).
+- [ ] Investigate first-hit and upload CPU before performance sign-off. Recheck across locations and isolates without warming the Worker. Track the Images account allowance separately from R2.
 
 - [ ] On UAT, open an event from the phone agenda or desktop calendar. Check that Back to calendar restores the month, organiser and date filter. Try an empty month and add one event to a personal calendar.
 

@@ -4,6 +4,35 @@
 
 **The large-village test missed the CPU target.** [Cloudflare’s Workers limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) specify 10 ms of CPU time per HTTP request. Occasional overruns can succeed. Time waiting for database or network responses is excluded.
 
+## UAT retest · cb8e64c
+
+[UAT deployment](https://github.com/Village-hub/villagehub/actions/runs/50771293441) on schema 0025, Worker 11b64b0c-707e-4962-8966-3e8ef5fcddc3. The same large village and three lighter comparisons produced 231 matched CPU traces with the expected HTTP responses. Timing includes first hits with no warm-up. **Two first homepage requests still reached the limit or higher.** All other 229 requests in these runs took 7 ms or less.
+
+| Large village, CPU ms | Requests | p50 | p95 | Peak |
+|---|---:|---:|---:|---:|
+| Home | 20 | 2 | 5 | 10 |
+| Open now | 20 | 2 | 4 | 5 |
+| Calendar | 20 | 2 | 3 | 4 |
+| No matches | 20 | 2 | 3 | 4 |
+| Signed-in home | 5 | 3 | 3 | 3 |
+| Last page | 5 | 2 | 4 | 4 |
+
+Requesting a link, opening confirmation and signing in took 3, 1 and 2 ms. The UAT display-link path does not test production email delivery. The three lighter comparisons peaked at 7, 14 and 5 ms with 5, 100 and 500 businesses respectively. The first homepage hit was 3 ms in that last comparison. Isolate state was unknown. A smaller bundle and fewer date and D1 operations did not reliably eliminate first-hit spikes.
+
+### Cover quality and CPU
+
+[PR #150](https://github.com/Village-hub/villagehub/pull/150) replaced Worker WASM decoding with Cloudflare Images and restored up to 640 × 360 and 250 KB. The full PNG validation result still produced a 10 ms first upload. [PR #151](https://github.com/Village-hub/villagehub/pull/151) reduced the disposable result to 16 × 9. Its first upload measured 9 ms. All five WebPs in each intermediate run were byte-identical on retrieval. [PR #152](https://github.com/Village-hub/villagehub/pull/152) reduced the uncompressed Worker bundle from 357 to 261 KiB.
+
+Two upload runs on cb8e64c returned all 12 valid files byte-for-byte unchanged. Both invalid requests returned 400. CPU ms for the simple, noisy (60 and 85 quality), smaller noisy, repeated simple and village hero crops were 11/17/8/7/6/7 and 8/8/7/6/5/6. Byte comparison starts after client cropping and WebP compression. Both 640 × 360 hero crops were 28,810 bytes.
+
+Of 273 completed test requests, 271 had matching traces. The first upload run lacked a verification trace and the second lacked a deletion trace. Four measured requests reached or exceeded 10 ms. Sign-in steps peaked at 7 ms among available traces. A separate rate-limited link request before the hourly reset was excluded. All temporary covers were deleted and D1 cleanup verified.
+
+### Remaining checks
+
+- [ ] Profile the first anonymous render and D1 calls independently. Compare across locations and record first hits separately from repeated requests. Avoid caching private data or delaying moderation.
+- [ ] Profile upload admission, validation and storage independently. Repeat with ordinary photos and high-entropy images. Keep byte equality and server validation.
+- [ ] Check production email CPU, account-wide Images usage and real phone photo quality before promotion. The 150 daily attempts allow at most 4,650 binding transformations per 31 UTC days for this application. Other usage shares the [account allowance](https://developers.cloudflare.com/images/pricing/).
+
 ## UAT retest · 2503f52
 
 [Deployment](https://github.com/Village-hub/villagehub/actions/runs/50760575341) after [#148](https://github.com/Village-hub/villagehub/pull/148) and [#149](https://github.com/Village-hub/villagehub/pull/149), Worker 46ee9e67-e84b-4e71-9e09-3c329ee3f9f8, schema 0025. Same pacing and fixtures as the baseline below, with smaller valid uploads. All 244 traces matched. Five reached or exceeded 10 ms. All requests returned expected results. Cleanup verified in D1.
@@ -19,7 +48,7 @@
 
 The other 21 large-village requests peaked at 4 ms, including the first listing, moderation, saves and feeds. Only the first homepage hit exceeded budget in this 111-request run. In the 120 smaller-calendar requests the peaks were 11, 6 and 7 ms for 5, 100 and 500 businesses respectively. The 11 ms hit was also the first homepage request. Isolate startup was not independently measured.
 
-The separate 13-request cover journey included a sign-in request at 11 ms. Five valid uploads took 18, 10, 7, 4 and 5 ms in order. The same simple image took 18 then 5 ms. Invalid input returned 400 at 7 ms and five deletions peaked at 6 ms. New WebP covers are limited to 192 × 108 and 22,000 bytes, down from 640 × 360. Existing covers remain unchanged. This changes the workload and can reduce sharpness. The intermediate 256 × 144 build also missed the target.
+The separate 13-request cover journey included a sign-in request at 11 ms. Five valid uploads took 18, 10, 7, 4 and 5 ms in order. The same simple image took 18 then 5 ms. Invalid input returned 400 at 7 ms and five deletions peaked at 6 ms. At this revision new WebP covers were limited to 192 × 108 and 22,000 bytes, down from 640 × 360. Existing covers remain unchanged. This changes the workload and can reduce sharpness. The intermediate 256 × 144 build also missed the target.
 
 ## UAT scale test · 0.15.0
 
