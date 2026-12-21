@@ -3,6 +3,12 @@
 How code travels from idea to production, and the exact commands for each deploy.
 Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
+## v0.16.0 release checks
+
+Not yet released. Apply `0027_village_county.sql` before the Worker. It adds `county` and `place` to `villages` and `requested_county` to `village_requests`, sets Tideswell to Derbyshire and adds a unique index on county and place. It is additive. For rollback, restore the previous Worker and leave the columns in place.
+
+After applying 0027, a Site Owner sets the county of any other existing village under Postcode and location in the village registry. Requests made before 0027 have no county and their villages need one set after approval.
+
 ## v0.15.0 release checks
 
 Signed off on UAT on 21 December 2026. Production moved from v0.14.0 to v0.15.0 through #162 at ac5149d. The workflow verified the encrypted backup and applied migrations 0023 to 0026. All four only add tables, columns, indexes and triggers.

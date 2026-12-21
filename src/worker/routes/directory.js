@@ -17,6 +17,7 @@ import { accountProfile, directoryVillages, hasVillage } from '../lib/db.js';
 import { approximateLocation, nearestFirst, postcodeDistrict, reordered } from '../lib/location.js';
 import { contactLink, escapeHtml } from '../lib/html.js';
 import { villageDomain, villageHref } from '../lib/village.js';
+import { countyName } from '../lib/counties.js';
 import { residentHome } from './residents.js';
 
 /**
@@ -50,7 +51,7 @@ export async function handleDirectory(request, env) {
   const cards = villages.map((v) => `
           <article class="card village-card">
             <h3><a href="${villageHref(v.slug, url, env)}">${escapeHtml(v.name)}</a></h3>
-            <p class="slug">${escapeHtml(v.slug)}.${escapeHtml(domain)}</p>
+            <p class="slug">${v.county ? countyName(v.county) + ' · ' : ''}${escapeHtml(v.slug)}.${escapeHtml(domain)}</p>
             <p>${Number(v.listing_count)} published ${Number(v.listing_count) === 1 ? 'listing' : 'listings'}</p>
           </article>`).join('');
 

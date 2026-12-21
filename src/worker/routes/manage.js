@@ -23,6 +23,7 @@ import { contributions, contributionPanel } from './contributions.js';
 import { villageDomain, villageHref } from '../lib/village.js';
 import { onboardingVillages, findOrganisations, coverBudget, accountProfile, directoryVillages, homeVillage } from '../lib/db.js';
 import { approximateLocation, nearestFirst, postcodeDistrict, reordered, villageLocationForm } from '../lib/location.js';
+import { countyName, countyOptions } from '../lib/counties.js';
 
 export async function handleManage(request, env) {
   const url = new URL(request.url);
@@ -107,7 +108,7 @@ export async function handleManage(request, env) {
 async function siteSettings(env) {
   const pending = await getAll(
     env,
-    `SELECT id, requested_slug, requested_name, contact_email, note, created_at
+    `SELECT id, requested_slug, requested_county, requested_name, contact_email, note, created_at
        FROM village_requests
       WHERE status = 'pending'
       ORDER BY created_at ASC`,
@@ -482,6 +483,8 @@ function renderOnboardingCard(roleIntent) {
         <p class="muted" style="margin:.5rem 0"><strong>I'd like to start a village</strong> - it is created straight away unless one with a similar name already exists:</p>
         <label for="ob-name">Village name *</label>
         <input id="ob-name" name="name" type="text" required maxlength="200" autocomplete="off" placeholder="e.g. Smoky Vale" style="${textInput}">
+        <label for="ob-county">County *</label>
+        <select id="ob-county" name="county" required style="${textInput}">${countyOptions()}</select>
         <label for="ob-slug">Suggested subdomain (optional)</label>
         <input id="ob-slug" name="slug" type="text" maxlength="63" autocomplete="off" placeholder="leave blank to use the village name" style="${textInput}">
         <button type="submit">Create my village</button>
@@ -493,7 +496,7 @@ function renderOnboardingCard(roleIntent) {
 function renderAdminCard(admin) {
   const pendingList = admin.pending.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${admin.pending.map(r => `<li><strong>${escapeHtml(r.requested_slug)}</strong> - contact ${escapeHtml(r.contact_email)}${r.note ? ` (${escapeHtml(r.note)})` : ''} <form method="post" action="/api/manage/village-requests/${r.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/village-requests/${r.id}/reject" style="display:inline"><button type="submit" class="reject">Reject</button></form></li>`).join('\n        ')}
+        ${admin.pending.map(r => `<li><strong>${escapeHtml(r.requested_slug)}</strong>${r.requested_county ? ', ' + escapeHtml(countyName(r.requested_county)) : ''} - contact ${escapeHtml(r.contact_email)}${r.note ? ` (${escapeHtml(r.note)})` : ''} <form method="post" action="/api/manage/village-requests/${r.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/village-requests/${r.id}/reject" style="display:inline"><button type="submit" class="reject">Reject</button></form></li>`).join('\n        ')}
       </ul>`
     : '<p class="muted">Nothing waiting for review.</p>';
 

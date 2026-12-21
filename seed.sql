@@ -4,6 +4,9 @@
 INSERT OR IGNORE INTO villages (slug, name, moderation_level)
 VALUES ('tideswell', 'Tideswell', 'auto');
 
+-- County and place label for the village address (0027).
+UPDATE villages SET county = 'derbyshire', place = 'tideswell' WHERE slug = 'tideswell' AND county = '';
+
 -- Postcode district and approximate village centre for search and nearest-first ordering (0026).
 UPDATE villages SET postcode_districts = 'SK17', latitude = 53.28, longitude = -1.77
 WHERE slug = 'tideswell' AND postcode_districts = '' AND latitude IS NULL;

@@ -201,28 +201,30 @@ if (!ownerCookie) process.exit(1);
 
 // --- 2. anonymous validation errors ------------------------------------------
 {
-  const badSlug = await postForm('/api/village-requests', '', { name: 'Whatever', slug: 'Bad Slug!', email: ANON_EMAIL });
+  const badSlug = await postForm('/api/village-requests', '', { county: 'derbyshire', name: 'Whatever', slug: 'Bad Slug!', email: ANON_EMAIL });
   check('invalid subdomain label is rejected (err banner)', badSlug.status === 302 && badSlug.location.startsWith('/request-village?err=') && badSlug.location.includes('not valid'));
-  const noEmail = await postForm('/api/village-requests', '', { name: 'Whatever', slug: 'whatever', email: '' });
+  const noEmail = await postForm('/api/village-requests', '', { county: 'derbyshire', name: 'Whatever', slug: 'whatever', email: '' });
   check('missing contact email is rejected', noEmail.status === 302 && noEmail.location.includes('valid email'));
-  const clash = await postForm('/api/village-requests', '', { name: 'Clash', slug: 'smoke-onboardseed', email: ANON_EMAIL });
+  const noCounty = await postForm('/api/village-requests', '', { name: 'Whatever', slug: 'whatever', email: ANON_EMAIL });
+  check('missing county is rejected', noCounty.status === 302 && decodeURIComponent(noCounty.location).includes('choose the county'));
+  const clash = await postForm('/api/village-requests', '', { county: 'derbyshire', name: 'Clash', slug: 'smoke-onboardseed', email: ANON_EMAIL });
   check('colliding with an existing village subdomain is rejected', clash.status === 302 && clash.location.includes('already exists'));
 }
 
 // --- 2b. slugifyName boundary (L1 fix): truncation happens BEFORE the trailing-hyphen strip, so a
 // name whose character at position 63 is '-' must still yield a SLUG_RE-valid slug, not an error.
 {
-  const edge = await postForm('/api/village-requests', '', { name: 'a'.repeat(62) + '-b', slug: '', email: 'smoke-slugedge@example.org' });
+  const edge = await postForm('/api/village-requests', '', { county: 'derbyshire', name: 'a'.repeat(62) + '-b', slug: '', email: 'smoke-slugedge@example.org' });
   check('name truncated at the 63-char hyphen boundary is accepted (no trailing-hyphen slug)', edge.status === 302 && edge.location.startsWith('/request-village?sent'));
 }
 
 // --- 3. anonymous valid submission + pending dedupe -----------------------------
 {
-  const ok = await postForm('/api/village-requests', '', { name: 'Smoke Vale', slug: '', email: ANON_EMAIL, note: 'from smoke test' });
+  const ok = await postForm('/api/village-requests', '', { county: 'derbyshire', name: 'Smoke Vale', slug: '', email: ANON_EMAIL, note: 'from smoke test' });
   check('anonymous submission redirects to the sent banner (PRG)', ok.status === 302 && ok.location.startsWith('/request-village?sent'));
   const rows = d1(`SELECT * FROM village_requests WHERE contact_email = '${ANON_EMAIL}'`);
-  check('row created with slug derived from the name', rows.length === 1 && rows[0].requested_slug === 'smoke-vale' && rows[0].requested_name === 'Smoke Vale' && rows[0].status === 'pending');
-  const dup = await postForm('/api/village-requests', '', { name: 'Smoke Vale Again', slug: 'smoke-vale-2', email: ANON_EMAIL });
+  check('row created with slug derived from the name', rows.length === 1 && rows[0].requested_slug === 'smoke-vale' && rows[0].requested_county === 'derbyshire' && rows[0].requested_name === 'Smoke Vale' && rows[0].status === 'pending');
+  const dup = await postForm('/api/village-requests', '', { county: 'derbyshire', name: 'Smoke Vale Again', slug: 'smoke-vale-2', email: ANON_EMAIL });
   check('duplicate pending request from the same email is deduped', dup.status === 302 && dup.location.includes('already waiting'));
   check('dedupe did not create a second row', d1(`SELECT id FROM village_requests WHERE contact_email = '${ANON_EMAIL}'`).length === 1);
 }
@@ -232,7 +234,7 @@ const plainCookie = await signIn(PLAIN_EMAIL);
 check('plain signer gets a session', Boolean(plainCookie));
 {
   // The name looks like the seeded village, so this signed-in request waits for review.
-  const spoof = await postForm('/api/village-requests', plainCookie, { name: 'Smoke Onboard Seeds', slug: 'smoke-onboard-b', email: 'spoofed@evil.example' });
+  const spoof = await postForm('/api/village-requests', plainCookie, { county: 'derbyshire', name: 'Smoke Onboard Seeds', slug: 'smoke-onboard-b', email: 'spoofed@evil.example' });
   check('signed-in request for a similar name goes to the queue and names the match', spoof.status === 302 && spoof.location.startsWith('/request-village?sent') && decodeURIComponent(spoof.location).includes('like=Smoke Onboard Seed'));
   const rows = d1(`SELECT * FROM village_requests WHERE requested_slug = 'smoke-onboard-b'`);
   check('session email overrides a spoofed contact field', rows.length === 1 && rows[0].contact_email === PLAIN_EMAIL && rows[0].status === 'pending');
@@ -250,7 +252,7 @@ check('plain signer gets a session', Boolean(plainCookie));
   const stamped = d1(`SELECT status, reviewed_by FROM village_requests WHERE id = ${rows[0]?.id}`);
   check('rejection stamps audit columns', stamped.length === 1 && stamped[0].status === 'rejected' && stamped[0].reviewed_by === OWNER_EMAIL);
   check('no village created for the rejected request', d1(`SELECT id FROM villages WHERE slug = 'smoke-vale'`).length === 0);
-  const cd = await postForm('/api/village-requests', '', { name: 'Smoke Vale Retry', slug: 'smoke-vale-retry', email: ANON_EMAIL });
+  const cd = await postForm('/api/village-requests', '', { county: 'derbyshire', name: 'Smoke Vale Retry', slug: 'smoke-vale-retry', email: ANON_EMAIL });
   check('immediate resubmission after rejection hits the 60s cooldown', cd.status === 302 && cd.location.includes('wait a minute'));
 }
 
@@ -276,7 +278,7 @@ check('plain signer gets a session', Boolean(plainCookie));
 {
   const starterCookie = await signIn(STARTER_EMAIL);
   check('starter signs in', Boolean(starterCookie));
-  const r = await postForm('/api/manage/onboarding', starterCookie, { intent: 'start_village', name: 'Smoke Onboardshire', slug: 'smoke-onboardshire' });
+  const r = await postForm('/api/manage/onboarding', starterCookie, { intent: 'start_village', county: 'derbyshire', name: 'Smoke Onboardshire', slug: 'smoke-onboardshire' });
   check('start-village intent saves with an ok banner', r.status === 302 && r.location.startsWith('/manage?ok=') && decodeURIComponent(r.location).includes('Smoke Onboardshire is now live'));
   const req = d1(`SELECT * FROM village_requests WHERE contact_email = '${STARTER_EMAIL}'`);
   check('the request is recorded as approved automatically', req.length === 1 && req[0].requested_slug === 'smoke-onboardshire' && req[0].status === 'approved' && req[0].reviewed_by === 'automatic');
@@ -289,7 +291,7 @@ check('plain signer gets a session', Boolean(plainCookie));
 
   // A second village from the same account within a day waits for a Site Owner.
   d1(`UPDATE village_requests SET created_at = datetime('now', '-5 minutes') WHERE contact_email = '${STARTER_EMAIL}'`);
-  const second = await postForm('/api/village-requests', starterCookie, { name: 'Smoke Quietford', slug: 'smoke-quietford' });
+  const second = await postForm('/api/village-requests', starterCookie, { county: 'derbyshire', name: 'Smoke Quietford', slug: 'smoke-quietford' });
   check('a second village the same day goes to the queue', second.status === 302 && second.location === '/request-village?sent=1');
   const queued = d1(`SELECT id FROM village_requests WHERE requested_slug = 'smoke-quietford' AND status = 'pending'`);
   check('the second request is pending and no village exists yet', queued.length === 1 && d1(`SELECT id FROM villages WHERE slug = 'smoke-quietford'`).length === 0);

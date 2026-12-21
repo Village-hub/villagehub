@@ -18,14 +18,15 @@ Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one add
 
 - [x] Protect both permanent branches, allow independent owner merges, require contributor review on UAT and restrict production promotions to organisation owners. See [deployment checks](DEPLOYMENT.md#production-delivery-from-main) and `scripts/smoke-production-deploy.mjs`.
 - [ ] Confirm Tideswell postcode districts and centre point in Manage. Verify that SK17 returns a village card. Check the HTTP redirect for static assets such as /app.js at the edge.
-- [ ] Decide what a county is. Ceremonial counties are suggested for England because residents recognise them and they rarely change. Agree the equivalent for Scotland, Wales and Northern Ireland, and whether the list is fixed.
-- [ ] Decide how two villages with the same name in one county are told apart, such as a parish or nearby town in the name.
-- [ ] Add a county to `villages` and `village_requests` with an additive migration. Make the village name unique within its county. Add a county field to the request form and the similar-name check.
+- [x] Fix the county list in `src/worker/lib/counties.js`: the 48 ceremonial counties of England, the 8 preserved counties of Wales, the 33 historic counties of Scotland, such as Perthshire, Ayrshire and Inverness-shire, and the 6 counties of Northern Ireland, with Derry as most residents call it.
+- [x] Tell two villages with the same name in one county apart by something nearby in the web address, such as `wootton-woodstock`. The request form says so when the address is taken, and the similar-name check sends the request to a Site Owner.
+- [x] Add a county to `villages` and `village_requests` with additive migration 0027. A place is unique within its county and `villages.slug` stays the site-wide key. The request forms ask for a county and the similar-name check compares within it. A Site Owner sets the county of an existing village in the registry.
+- [ ] On UAT, request a village with the name of an existing one in another county and check it is created. Request it again in the same county and check it is refused. As a Site Owner, set a village's county in the registry.
 - [ ] Serve villages from paths on the main host. Reuse the path handling in `lib/uat.js` so UAT and production share one routing mode. Keep county names and reserved words such as `manage` and `api` from clashing.
 - [ ] Update `villageHref` and every absolute link: emails, RSS, ICS, canonical and Open Graph tags and the sitemap. Split the sitemap by county before it nears 50,000 addresses.
 - [ ] Add county pages at `/<county>` and make the main page search plus a county index.
 - [ ] Use a host-only session cookie. Existing sessions need one fresh sign-in.
-- [ ] Redirect `tideswell.villagehub.uk` permanently to its new address, including feeds and calendar links. This is one fixed rule for the transition, with no subdomains for new villages. Remove the wildcard DNS once traffic stops.
+- [ ] Switch every village to its new address with no redirect from the old subdomain. The site has only a few testers, so tell them the new link. Remove the wildcard DNS with the release.
 - [ ] Update the smoke suites that address villages by host, and the privacy notice, exit plan and deployment guide.
 
 ## v0.15.0 — Resident reviews and contributions

@@ -45,8 +45,13 @@ export function similarNames(a, b) {
   return limit > 0 && distance(x, y, limit) <= limit;
 }
 
-/** First existing village whose name or subdomain looks like the requested one, else null. */
-export function similarVillage(villages, name, slug) {
-  return villages.find(v => [name, slug].some(mine => mine &&
-    (similarNames(mine, v.name) || similarNames(mine, v.slug)))) || null;
+/**
+ * First existing village whose name or address looks like the requested one, else null.
+ * With a county, only villages in that county or with no county yet are compared, since the
+ * same name in another county is a different place.
+ */
+export function similarVillage(villages, name, slug, county = '') {
+  return villages.find(v => (!county || !v.county || v.county === county) &&
+    [name, slug].some(mine => mine &&
+      [v.name, v.place || v.slug].some(theirs => similarNames(mine, theirs)))) || null;
 }

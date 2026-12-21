@@ -130,3 +130,22 @@ for (const [a, b, expected] of [
 const known = [{ slug: 'tideswell', name: 'Tideswell' }];
 assert.equal(similarVillage(known, 'New Place', 'tideswell-2')?.slug, 'tideswell');
 assert.equal(similarVillage(known, 'Bakewell', 'bakewell'), null);
+// Within a county: the same name elsewhere is a different place, and a village with no county matches anywhere.
+const placed = [{ slug: 'newton', name: 'Newton', county: 'cheshire', place: 'newton' }];
+assert.equal(similarVillage(placed, 'Newton', 'newton', 'derbyshire'), null);
+assert.equal(similarVillage(placed, 'Newton', 'newton', 'cheshire')?.slug, 'newton');
+assert.equal(similarVillage(known, 'Tideswell', 'tideswell', 'cheshire')?.slug, 'tideswell');
+
+// The fixed county list: 95 unique slugs that are valid path labels and clear of reserved words.
+const { COUNTIES, countyBySlug, countyName, countyOptions } = await import('../src/worker/lib/counties.js');
+assert.equal(COUNTIES.length, 95);
+assert.equal(new Set(COUNTIES.map(c => c.slug)).size, 95);
+for (const c of COUNTIES) assert.match(c.slug, /^[a-z]+(-[a-z]+)*$/, c.slug);
+for (const word of ['api', 'manage', 'privacy', 'request-village', 'img', 'v', 'www']) assert.equal(countyBySlug(word), null, word);
+assert.deepEqual(countyBySlug(' Derbyshire '), { slug: 'derbyshire', name: 'Derbyshire', nation: 'England' });
+assert.equal(countyName('east-riding-of-yorkshire'), 'East Riding of Yorkshire');
+assert.equal(countyName(''), '');
+assert.equal(countyName('inverness-shire'), 'Inverness-shire');
+assert.equal(countyBySlug('highland'), null);
+assert.equal(countyName('derry'), 'Derry');
+assert.ok(countyOptions('fife').includes('<option value="fife" selected>Fife</option>'));

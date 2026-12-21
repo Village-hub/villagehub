@@ -18,8 +18,9 @@ import { decideListing, residentErasure, setDisplayName } from '../lib/db.js';
 import { residentAction } from './residents.js';
 import { notifyListingDecision, notifyClosedClaims } from '../lib/review-mail.js';
 import { parseVillageContent } from '../lib/village-content.js';
-import { getFirst, getAll, run, batch, changeListingOwners, assignFirstOwner, eraseClaimData, registryVillage, saveVillageSettings, saveVillageContent, saveVillageLocation, setHomeVillage, clearHomeVillage, homeVillage } from '../lib/db.js';
+import { getFirst, getAll, run, batch, changeListingOwners, assignFirstOwner, eraseClaimData, registryVillage, saveVillageSettings, saveVillageContent, saveVillageLocation, saveVillageCounty, setHomeVillage, clearHomeVillage, homeVillage } from '../lib/db.js';
 import { parseDistricts, parseCoordinates } from '../lib/location.js';
+import { countyBySlug } from '../lib/counties.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
 import { EMAIL_RE, SLUG_RE, isVillageSlug, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { GOVERNANCE_ACTIONS as GA, governanceEvent, recordGovernanceEvent } from '../lib/governance.js';
@@ -383,7 +384,7 @@ export async function handleAdminAction(request, env) {
   // POST /api/manage/villages/:slug/settings - Village Owner moderation-level setting.
   if (segs[0] === 'villages' && segs.length === 3 && ['settings', 'content', 'location'].includes(segs[2])) {
     const slug = String(segs[1] || '').trim().toLowerCase();
-    const village = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [slug]);
+    const village = await getFirst(env, `SELECT id, slug, county, place FROM villages WHERE slug = ?`, [slug]);
     if (!village) return fail(`No village with the slug "${slug}".`);
     if (!(await isVillageOwner(env, email, village.id)) && !(await isSiteOwner(env, email))) {
       return fail('Only an owner of that village (or a Site Owner) can change its settings.');
@@ -393,6 +394,16 @@ export async function handleAdminAction(request, env) {
       if (error) return fail(error);
       const point = parseCoordinates(form.get('latitude'), form.get('longitude'));
       if (point.error) return fail(point.error);
+      // The county is part of the address, so only a Site Owner sets it and the change is audited.
+      const county = String(form.get('county') || '').trim();
+      if (county && county !== village.county && await isSiteOwner(env, email)) {
+        const where = countyBySlug(county);
+        if (!where) return fail('Choose a county from the list.');
+        if (!await saveVillageCounty(env, village, where.slug)) return fail(`${where.name} already has a village with that address.`);
+        await recordGovernanceEvent(env, email, GA.registryChanged, {
+          targetType: 'village', targetId: String(village.id), villageSlug: slug, detail: 'county ' + where.slug,
+        });
+      }
       await saveVillageLocation(env, village.id, districts, point.latitude, point.longitude);
       return back('ok', `Updated the postcode and location for ${slug}.`);
     }
@@ -429,6 +440,7 @@ export async function handleAdminAction(request, env) {
       const result = await createVillageRequest(env, {
         slug: String(form.get('slug') || ''),
         name: String(form.get('name') || ''),
+        county: String(form.get('county') || ''),
         contactEmail: email,
         note: String(form.get('note') || ''),
         verified: true,
