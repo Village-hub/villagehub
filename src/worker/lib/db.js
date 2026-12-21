@@ -32,27 +32,29 @@ export function coverRecord(env, id, slug, email = null) {
     FROM listings WHERE ${liveCover}`, [email, id, slug]);
 }
 
-// One transaction after the owner, version and per-listing cooldown checks.
-// A village over its hourly allowance must not consume the site's daily quota.
-export async function countCoverUpload(env, slug, now = Date.now()) {
+// Check version, ownership and cooldown in the same D1 transaction as both
+// counters. Reuse a single timestamp so all three guards see the same window.
+export async function beginCover(env, id, slug, email, previous, now = Date.now()) {
   const iso = new Date(now).toISOString();
+  const second = Math.floor(now / 1000);
   const hourly = ['cover:' + slug, iso.slice(0, 13)];
+  const allowed = `${liveCover} AND ${coverOwner} AND cover_key IS ?
+    AND (cover_attempt IS NULL OR cover_attempt <= ?)`;
+  const params = [id, slug, email, previous, second-10];
   const upsert = ' ON CONFLICT(bucket,window_key) DO UPDATE SET count=count+1 RETURNING count';
-  const [, daily] = await batch(env, [
-    { sql: 'INSERT INTO rate_limits(bucket,window_key,count) VALUES(?,?,1)' + upsert, params: hourly },
-    { sql: `INSERT INTO rate_limits(bucket,window_key,count) SELECT 'cover-global',?,1
-        WHERE (SELECT count FROM rate_limits WHERE bucket=? AND window_key=?) <= 60` + upsert,
-      params: [iso.slice(0, 10), ...hourly] },
+  const [local, daily, attempt] = await batch(env, [
+    { sql: `INSERT INTO rate_limits(bucket,window_key,count)
+        SELECT ?,?,1 FROM listings WHERE ${allowed}` + upsert, params: [...hourly, ...params] },
+    { sql: `INSERT INTO rate_limits(bucket,window_key,count)
+        SELECT 'cover-global',?,1 FROM listings WHERE ${allowed}
+        AND (SELECT count FROM rate_limits WHERE bucket=? AND window_key=?) <= 60` + upsert,
+      params: [iso.slice(0, 10), ...params, ...hourly] },
+    { sql: `UPDATE listings SET cover_attempt=? WHERE ${allowed} RETURNING id`, params: [second, ...params] },
   ]);
-  return daily.results[0]?.count <= 200;
+  if (!attempt.results.length) return 'blocked';
+  return local.results[0]?.count <= 60 && daily.results[0]?.count <= 200 ? 'allowed' : 'limited';
 }
 
-export async function beginCover(env, id, slug, email) {
-  const result = await run(env, `UPDATE listings SET cover_attempt = unixepoch()
-    WHERE ${liveCover} AND ${coverOwner} AND (cover_attempt IS NULL OR cover_attempt <= unixepoch() - 10)`,
-    [id, slug, email]);
-  return result.meta.changes === 1;
-}
 
 export async function changeCover(env, id, slug, email, previous, key, alt) {
   const result = await run(env, `UPDATE listings SET cover_key = ?, cover_alt = ?
@@ -344,9 +346,14 @@ export function deleteEvent(env, villageId, selected, scope, access) {
 }
 
 export function publicListing(env, villageId, id) {
-  return getFirst(env, `SELECT id, title, description, url, kind, profile_json, owner_user_id
+  const { sql, params } = publicListingQuery(villageId, id);
+  return getFirst(env, sql, params);
+}
+
+function publicListingQuery(villageId, id) {
+  return { sql: `SELECT id, title, description, url, kind, profile_json, owner_user_id, village_id, cover_key, cover_alt
     FROM listings WHERE village_id = ? AND id = ?
-      AND status = 'published' AND archived_at IS NULL`, [villageId, id]);
+      AND status = 'published' AND archived_at IS NULL`, params: [villageId, id] };
 }
 
 /** First matching row, or null. */
@@ -869,21 +876,39 @@ const reviewMember = `SELECT r.user_id FROM village_residents r JOIN users u ON 
 const publicByline = `CASE WHEN r.use_email=1 THEN (SELECT email FROM users WHERE id=r.user_id)
   ELSE r.display_name END AS display_name`;
 
-export function reviewPage(env, listingId, offset) {
-  return getAll(env, `WITH totals AS (
+function reviewPageQuery(listingId, offset) {
+  return { sql: `WITH totals AS (
     SELECT count(*) AS total, avg(rating) AS average FROM listing_reviews WHERE listing_id = ? AND hidden = 0
   ), recent AS (
     SELECT id, ${publicByline}, rating, body, updated_at, revision FROM listing_reviews r
     WHERE listing_id = ? AND hidden = 0 ORDER BY updated_at DESC, id DESC LIMIT 5 OFFSET ?
-  ) SELECT * FROM totals LEFT JOIN recent ON 1 ORDER BY updated_at DESC, id DESC`, [listingId, listingId, offset]);
+  ) SELECT * FROM totals LEFT JOIN recent ON 1 ORDER BY updated_at DESC, id DESC`, params: [listingId, listingId, offset] };
 }
 
 export function reviewViewer(env, email, villageId, listingId) {
-  if (!email) return null;
-  return getFirst(env, `SELECT ${reviewNavigation} AS moderator, u.id IN (${reviewMember}) AS joined, r.id, r.revision, r.hidden,
+  const { sql, params } = reviewViewerQuery(email, villageId, listingId);
+  return getFirst(env, sql, params);
+}
+
+function reviewViewerQuery(email, villageId, listingId) {
+  return { sql: `SELECT ${reviewNavigation} AS moderator, u.id IN (${reviewMember}) AS joined, r.id, r.revision, r.hidden,
     EXISTS(SELECT 1 FROM listing_owners o WHERE o.user_id=u.id AND o.listing_id=?) AS owns,
+    EXISTS(SELECT 1 FROM village_members m WHERE m.user_id=u.id AND m.village_id=? AND m.role='owner') AS village_owner,
+    EXISTS(SELECT 1 FROM favourite_listings f WHERE f.user_id=u.id AND f.listing_id=?) AS saved,
     u.display_name AS account_name, r.display_name, r.use_email, r.body, r.rating FROM users u LEFT JOIN listing_reviews r
-    ON r.user_id = u.id AND r.listing_id = ? WHERE u.email = ?`, [email, villageId, email, villageId, listingId, listingId, email]);
+    ON r.user_id = u.id AND r.listing_id = ? WHERE u.email = ?`, params: [email, villageId, email, villageId, listingId, villageId, listingId, listingId, email] };
+}
+
+// Fetch just this page's permissions and saved state. Publishing still checks ownership on write.
+export async function listingPageData(env, villageId, id, email, reviewPage) {
+  const queries = [
+    publicListingQuery(villageId, id),
+    publicPostsQuery(villageId, 20, id),
+    reviewPageQuery(id, (reviewPage-1)*5),
+  ];
+  if (email) queries.push(reviewViewerQuery(email, villageId, id));
+  const [[listing], posts, rows, [viewer] = []] = (await batch(env, queries)).map(r => r.results);
+  return { listing, posts, rows, viewer };
 }
 
 export function writeReview(env, villageId, listingId, email, { id, revision, name, rating, body }) {

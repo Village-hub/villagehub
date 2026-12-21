@@ -1,4 +1,4 @@
-import { reviewPage, reviewViewer, writeReview, removeReview, reportReview, reviewQueue, moderateReview, publicListing } from '../lib/db.js';
+import { reviewViewer, writeReview, removeReview, reportReview, reviewQueue, moderateReview, publicListing } from '../lib/db.js';
 import { isVillageOwner, isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { governanceEvent, GOVERNANCE_ACTIONS } from '../lib/governance.js';
 import { escapeHtml as esc } from '../lib/html.js';
@@ -48,12 +48,11 @@ function card(row, actions) {
     <p>${esc(row.body)}</p>${actions}</article>`;
 }
 
-export async function listingReviews(env, village, id, email, url) {
-  const page = Math.min(positive(url.searchParams.get('reviews')) || 1, 100000);
-  const offset = (page-1)*5;
-  const [rows, viewer] = await Promise.all([
-    reviewPage(env, id, offset), reviewViewer(env, email, village.id, id),
-  ]);
+export function reviewPageNumber(url) {
+  return Math.min(positive(url.searchParams.get('reviews')) || 1, 100000);
+}
+
+export function listingReviews(village, id, email, url, page, rows, viewer) {
   const moderator = viewer?.moderator && !viewer.owns;
   const { total, average } = rows[0];
   const link = n => `/listings/${id}?reviews=${n}#reviews`;
@@ -78,7 +77,7 @@ export async function listingReviews(env, village, id, email, url) {
       ${moderator ? '<a href="/reviews">Moderate reviews</a>' : ''}
       ${list}
       ${page > 1 ? `<a href="${link(page-1)}">Newer reviews</a> · <a href="${link(1)}">Latest reviews</a>` : ''}
-      ${offset+5 < total ? `<a href="${link(page+1)}">Older reviews</a>` : ''}
+      ${page*5 < total ? `<a href="${link(page+1)}">Older reviews</a>` : ''}
       ${form}
       ${viewer?.id ? `<details><summary>Remove your review</summary>${actionForm(id, viewer, 'remove', 'Confirm removal')}</details>` : ''}
     </section>`,
