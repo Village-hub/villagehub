@@ -318,7 +318,7 @@ async function renderListingPage(env, village, id, email, url) {
     <a class="back-link" href="/#directory">← Back to ${escapeHtml(village.name)} directory</a>
     ${ownsPage ? `<nav class="manage-nav" aria-label="Page owner">
       <a class="page-action" href="/manage?listings=${encodeURIComponent(village.slug)}&amp;edit=${id}">Manage page</a>
-      <a href="/manage#owned-pages">My businesses and groups</a>
+      <a href="/manage?section=business#owned-pages">My businesses and groups</a>
     </nav>` : ''}
     <article class="card public-listing">
       <div class="place-heading">

@@ -154,7 +154,7 @@ async function postForm(path, cookie, fields) {
 const ownerCookie = await signIn(OWNER_EMAIL);
 check('env-allowlisted email signs in (session cookie issued)', Boolean(ownerCookie));
 if (!ownerCookie) process.exit(1);
-const dashOwnerHtml = await (await fetch(`${BASE}/manage`, { headers: { cookie: ownerCookie } })).text();
+const dashOwnerHtml = await (await fetch(`${BASE}/manage?section=site`, { headers: { cookie: ownerCookie } })).text();
 const hasAdminCard = dashOwnerHtml.includes('Site Owner admin');
 check('Site Owner sees the admin card on /manage', hasAdminCard);
 if (!hasAdminCard) {
@@ -165,7 +165,7 @@ if (!hasAdminCard) {
 // --- 2. a signed-in user with no roles sees no admin card, and is blocked --------
 const plainCookie = await signIn(PLAIN_EMAIL);
 check('plain signer gets a session', Boolean(plainCookie));
-const dashPlainHtml = await (await fetch(`${BASE}/manage`, { headers: { cookie: plainCookie } })).text();
+const dashPlainHtml = await (await fetch(`${BASE}/manage?section=site`, { headers: { cookie: plainCookie } })).text();
 check('plain user does NOT see the admin card', !dashPlainHtml.includes('Site Owner admin'));
 {
   const r = await postForm('/api/manage/site-owners', plainCookie, { action: 'add', email: COOWNER_EMAIL });
@@ -179,7 +179,7 @@ check('an ownerless village still requires approval', denied.location.includes('
 await postForm(firstGrant.replace('grant-owner', 'grant-editor'), ownerCookie, { email: PLAIN_EMAIL });
 const appointed = await postForm(firstGrant, ownerCookie, { email: PLAIN_EMAIL });
 check('Site Owner can appoint the first owner', appointed.location.includes('is now a Village owner'));
-check('filled vacancy disappears', !(await (await fetch(`${BASE}/manage`, { headers: { cookie: ownerCookie } })).text()).includes(firstGrant));
+check('filled vacancy disappears', !(await (await fetch(`${BASE}/manage?section=site`, { headers: { cookie: ownerCookie } })).text()).includes(firstGrant));
 
 // --- 3. Site Owner approves a village request → village + owner are created ------
 {
@@ -189,7 +189,7 @@ check('filled vacancy disappears', !(await (await fetch(`${BASE}/manage`, { head
   const reqId = rows[0]?.id;
 
   // The admin card lists it with approve/reject forms.
-  const dashHtml = await (await fetch(`${BASE}/manage`, { headers: { cookie: ownerCookie } })).text();
+  const dashHtml = await (await fetch(`${BASE}/manage?section=site`, { headers: { cookie: ownerCookie } })).text();
   check('admin card lists the pending request with Approve/Reject forms', dashHtml.includes(`/api/manage/village-requests/${reqId}/approve`) && dashHtml.includes(`/api/manage/village-requests/${reqId}/reject`));
 
   const r = await postForm(`/api/manage/village-requests/${reqId}/approve`, ownerCookie, {});
@@ -239,7 +239,7 @@ check('filled vacancy disappears', !(await (await fetch(`${BASE}/manage`, { head
 
   // End-to-end proof: the admin-added Site Owner can sign in and sees the admin card.
   const addedCookie = await signIn(ADDED_EMAIL);
-  const dashAdded = await (await fetch(`${BASE}/manage`, { headers: { cookie: addedCookie } })).text();
+  const dashAdded = await (await fetch(`${BASE}/manage?section=site`, { headers: { cookie: addedCookie } })).text();
   check('admin-added Site Owner sees the admin card after signing in', dashAdded.includes('Site Owner admin'));
 
   const rm = await postForm('/api/manage/site-owners', ownerCookie, { action: 'remove', email: ADDED_EMAIL });

@@ -179,7 +179,7 @@ assert.ok(timeline.indexOf('Chess night') < timeline.indexOf('Club news'));
 assert.ok(timeline.indexOf('Club news') < timeline.indexOf('Past meeting'));
 await manage({ action: 'delete', id: 1 });
 assert.equal(db.prepare('SELECT count(*) n FROM events WHERE listing_id=1').get().n, 4);
-const dashboard = await visit('/manage', null, 200, true);
+const dashboard = await visit('/manage?section=business', null, 200, true);
 assert.match(dashboard, /hill\.localhost\/post\?manage=1&amp;listing_id=1/);
 assert.match(dashboard, /Manage ownership/);
 const mine = '/post?manage=1&listing_id=1';

@@ -16,28 +16,28 @@ export function registry(rows) {
     ${rows.map(v => {
       const suspended = v.status === 'suspended';
       const action = '/api/manage/registry/' + encodeURIComponent(v.slug);
-      return `<article style="border-top:1px solid #e3ddcf;padding-bottom:1rem;overflow-wrap:anywhere">
-        <h3>${esc(v.name)} · ${suspended ? 'Suspended' : 'Active'}</h3>
+      return `<details class="settings-row">
+        <summary>${esc(v.name)} · ${suspended ? 'Suspended' : 'Active'}</summary>
         <p>${esc(v.slug)} · ${v.members} members · ${v.listings} listings · ${v.posts} posts · ${v.events} events</p>
         <p class="muted">Created ${esc(v.created_at)} UTC<br>Last recorded activity ${esc(v.last_activity)} UTC</p>
         ${suspended ? '' : `<form method="post" action="${action}">
           <label for="level-${v.id}">Listing moderation</label>
           <select name="level" id="level-${v.id}">${[...levels].map(([key, label]) =>
             `<option value="${key}"${v.moderation_level === key ? ' selected' : ''}>${label}</option>`).join('')}</select>
-          <button name="action" value="moderation">Save moderation</button></form>${villageLocationForm(v)}`}
+          <button name="action" value="moderation">Save moderation</button></form>${villageLocationForm(v, 'site')}`}
         <form method="post" action="${action}">
           ${suspended ? '<button name="action" value="resume">Restore village</button>' :
             `<details style="margin-top:1rem"><summary>Suspend village</summary>
             <p>Visitors will lose access to ${esc(v.name)} until a Site Owner restores it.</p>
             <button class="reject" name="action" value="suspend">Confirm suspension</button></details>`}
         </form>
-      </article>`;
+      </details>`;
     }).join('')}</section>`;
 }
 
 export async function registryAction(env, email, slug, form) {
   const reply = (key, msg) => new Response(null, {
-    status: 302, headers: { Location: '/manage?' + key + '=' + encodeURIComponent(msg) },
+    status: 302, headers: { Location: '/manage?' + key + '=' + encodeURIComponent(msg) + '&section=site' },
   });
   if (!await isSiteOwner(env, email)) return reply('err', 'Site Owner access required.');
   const village = await registryVillage(env, slug);

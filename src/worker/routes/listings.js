@@ -17,7 +17,6 @@ const panel = slug => '/manage?listings=' + encodeURIComponent(slug);
 const endpoint = slug => '/api/manage/villages/' + encodeURIComponent(slug) + '/listings';
 
 const fail = message => redirect('/manage?err=' + encodeURIComponent(message));
-const ok = message => redirect('/manage?ok=' + encodeURIComponent(message));
 const governs = async (env, email, village) =>
   (await isVillageOwner(env, email, village.id)) || (await isSiteOwner(env, email));
 
@@ -234,7 +233,7 @@ export async function listingPage(env, email, params, url) {
   if (!l || (!moderator && !ownsPage)) return fail('Listing unavailable.');
   const home = villageHref(village.slug, url || { hostname: '' }, env);
   const trail = [['/manage', 'Manage']];
-  if (ownsPage) trail.push(['/manage#owned-pages', 'My businesses and groups']);
+  if (ownsPage) trail.push(['/manage?section=business#owned-pages', 'My businesses and groups']);
   trail.push([home + '/', village.name]);
   const published = l.status === 'published' && !l.archived_at;
   const canEditCover = published && ownsPage && env.COVERS && env.decodeCover &&
@@ -285,9 +284,11 @@ async function fields(env, village, form, actor) {
 export async function listingAction(env, email, form, slug, id, action) {
   const village = await db.listingVillage(env, slug);
   if (!village) return fail('Village not found.');
+  const moderator = await governs(env, email, village);
+  const section = ['request-claim', 'share'].includes(action) || !moderator ? 'business' : 'village';
+  const ok = message => redirect('/manage?ok=' + encodeURIComponent(message) + '&section=' + section);
   const audit = (event, target, detail = '') => recordGovernanceEvent(env, email, event,
     { targetType: 'listing', targetId: target, villageSlug: slug, detail });
-  const moderator = await governs(env, email, village);
   const retry = async (data, listing = {}, matches = []) => editor(village, {
     ...listing, ...data, category_id: data.categoryId, contact_email: data.contact,
   }, await db.listingCategories(env, village.id), moderator, form, matches);

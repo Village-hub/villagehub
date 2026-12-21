@@ -109,7 +109,24 @@ summary { cursor:pointer; }
 .resident-row { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; padding-block:.75rem; border-top:1px solid #e3ddcf; overflow-wrap:anywhere; }
 .resident-row a { margin-right:auto; font-weight:650; }
 .resident-row button { min-height:44px; margin:0; }
-.manage-sections { margin-block:1.5rem; }
+main:has(.settings-layout) { max-width:62rem; }
+.settings-row { border-top:1px solid #e3ddcf; padding-block:.35rem; }
+.settings-row > summary { padding:.65rem 0; font-weight:700; color:var(--green); }
+.settings-header { display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; margin-bottom:1.5rem; }
+.settings-header :is(h1,button) { margin:0; }
+.settings-layout { display:grid; grid-template-columns:15rem minmax(0,1fr); gap:2rem; align-items:start; }
+.settings-layout > nav { display:grid; gap:.35rem; }
+.settings-layout > nav a { display:flex; align-items:center; min-height:44px; padding:.65rem .9rem; border-radius:8px; font-weight:600; text-decoration:none; background:#eeeadd; }
+.settings-layout > nav a:hover { text-decoration:underline; }
+.settings-layout > nav a[aria-current] { background:var(--green); color:white; box-shadow:inset 4px 0 var(--honey); }
+.manage-sections .card > h2:first-child { margin-top:0; }
+.manage-sections { min-width:0; overflow-wrap:anywhere; }
+.manage-sections > :first-child, #my-account > :first-child { margin-top:0; }
+@media(max-width:52rem) {
+  .settings-layout { grid-template-columns:minmax(0,1fr); gap:1rem; }
+  .settings-layout > nav { grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); }
+  .settings-layout > nav a { justify-content:center; text-align:center; padding:.5rem; }
+}
 .manage-sections > details { background:white; border:1px solid #e3ddcf; border-radius:12px; margin-bottom:.6rem; }
 .manage-sections > details > summary { padding:1rem; color:var(--green); font-weight:700; overflow-wrap:anywhere; }
 .manage-sections > details[open] > summary { background:#edf3ea; border-radius:12px 12px 0 0; }
@@ -128,7 +145,7 @@ summary { cursor:pointer; }
 .manage-nav button { margin:0; }
 .manage-nav a, .quick-add { display:inline-flex; align-items:center; min-height:44px; font-weight:600; text-underline-offset:.2em; }
 .quick-add { padding:.25rem .8rem; border-radius:8px; background:#fbe6bf; }
-#my-account, #village-admin, #site-admin { scroll-margin-top:1rem; }
+#my-account, #residents { scroll-margin-top:1rem; }
 .month-nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; margin:1rem 0; }
 #agenda { scroll-margin-top:6rem; }
 .calendar-event { display:block; margin-top:.25rem; padding:.35rem; background:#eef6e8; color:#2d4a22; border-radius:4px; overflow-wrap:anywhere; }

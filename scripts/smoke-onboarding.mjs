@@ -184,7 +184,7 @@ const ownerCookie = await signIn(OWNER_EMAIL);
 check('env-allowlisted email signs in (session cookie issued)', Boolean(ownerCookie));
 if (!ownerCookie) process.exit(1);
 {
-  const dashHtml = await (await fetch(`${BASE}/manage`, { headers: { cookie: ownerCookie } })).text();
+  const dashHtml = await (await fetch(`${BASE}/manage?section=site`, { headers: { cookie: ownerCookie } })).text();
   if (!dashHtml.includes('Site Owner admin')) {
     console.error('\nSITE_OWNER_EMAILS is set but the running dev server did not pick it up.\nRestart `wrangler dev` once (it may not hot-reload .dev.vars) and re-run.');
     process.exit(1);
@@ -293,7 +293,7 @@ check('plain signer gets a session', Boolean(plainCookie));
   check('a second village the same day goes to the queue', second.status === 302 && second.location === '/request-village?sent=1');
   const queued = d1(`SELECT id FROM village_requests WHERE requested_slug = 'smoke-quietford' AND status = 'pending'`);
   check('the second request is pending and no village exists yet', queued.length === 1 && d1(`SELECT id FROM villages WHERE slug = 'smoke-quietford'`).length === 0);
-  const ownerDash = await (await fetch(`${BASE}/manage`, { headers: { cookie: ownerCookie } })).text();
+  const ownerDash = await (await fetch(`${BASE}/manage?section=site`, { headers: { cookie: ownerCookie } })).text();
   check('Site Owner queue lists the new request', ownerDash.includes(`/api/manage/village-requests/${queued[0]?.id}/approve`));
   const ap = await postForm(`/api/manage/village-requests/${queued[0]?.id}/approve`, ownerCookie, {});
   check('approval redirects back to /manage with an ok banner', ap.status === 302 && ap.location.startsWith('/manage?ok='));

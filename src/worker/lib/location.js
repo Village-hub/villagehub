@@ -91,11 +91,12 @@ export function reordered(before, after) {
 }
 
 /** Location form shared by the village owner card and the Site Owner registry. */
-export function villageLocationForm(v) {
+export function villageLocationForm(v, section = 'village') {
   const id = esc(String(v.slug));
   const point = value => (value === null || value === undefined ? '' : esc(String(value)));
   return `<details class="profile" id="location-${id}"><summary>Postcode and location</summary>
     <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/location">
+      <input type="hidden" name="section" value="${section}">
       <p>Help people find ${esc(v.name)} by postcode. Leave a field blank to remove it.</p>
       <label for="districts-${id}">Postcode districts</label>
       <input id="districts-${id}" name="postcode_districts" maxlength="80" autocomplete="off" value="${esc(String(v.postcode_districts || ''))}" placeholder="SK17">
