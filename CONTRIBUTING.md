@@ -40,7 +40,7 @@ npm run dev > dev-server.log 2>&1  # wrangler dev — local Worker at http://loc
 
 1. Start from the latest UAT branch. Run `git fetch origin`, then `git switch -c feature/my-change origin/uat`. If you use a fork, fetch the upstream repository and use `upstream/uat` instead.
 2. Develop, test and commit on your own branch. Push that branch and open a PR with **base `uat`** and **compare your branch**.
-3. Only maintainers promote the repository’s permanent **`uat` → `main`** by PR after UAT sign-off. Never delete `uat` or push directly to either protected branch. See the [release runbook](./docs/DEPLOYMENT.md).
+3. After UAT sign-off, only the [authorised release owner](docs/DEPLOYMENT.md) may merge the permanent **`uat` to `main`** promotion PR. That merge authorises production deployment. Contributors should leave it for the release owner. Never delete `uat` or push directly to either protected branch. See the [release runbook](./docs/DEPLOYMENT.md).
 
 ## Pull requests
 
