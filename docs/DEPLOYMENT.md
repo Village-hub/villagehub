@@ -267,3 +267,23 @@ UAT enables live diagnostics with log persistence, automatic invocation logs and
 2. Use synthetic UAT traffic to check live output. Inspect metadata as well as messages for URL queries, cookies, addresses and bodies. If sensitive data appears, stop the session and keep production diagnostics disabled. Never export raw events or capture real sign-in traffic.
 3. For `database_error` check the binding, migrations and D1 status. For `mail_delivery_failed` check Brevo delivery status and sender verification. For `worker_error` compare the deployment time and reproduce in UAT. Hand repeated failures to the Site Owner for rollback review.
 4. Before beta, record the operator, UTC check time, environment and result. Test a notification to the monitored inbox and confirm receipt separately. Until then the Site Owner should check metrics manually after releases and daily during beta. No paid alerts or external log storage are configured. Check free usage before enabling additional features.
+
+## Optional UAT hostname
+
+The default UAT address stays at https://village-hub.askewholdings.workers.dev. The separate
+`wrangler.uat-host.json` config is manual only. Merging does not create a DNS record.
+
+1. First verify the isolated UAT deployment and its county paths. Use only synthetic data.
+   Anyone with access can sign in as any address in display mode. Keep the workers.dev
+   endpoint in mind when setting access controls. The custom hostname alone cannot restrict it.
+2. Obtain explicit approval for a DNS-zone change. Confirm the zone account, a free
+   uat.villagehub.uk hostname, TLS, wildcard routing precedence and the available Worker quota.
+   Each request through this hostname adds a Worker invocation. Cross-account forwarding
+   can share an upstream IP rate limit and affect nearest-first location results.
+3. From the approved zone account, dry-run then deploy only the binding-free
+   village-hub-uat-host Worker using npx wrangler deploy --config wrangler.uat-host.json
+   (add --dry-run for rehearsal). Never add UAT bindings to the production Worker.
+4. Check HTTPS, noindex, /api/health, /derbyshire/tideswell, feeds, a test sign-in and logout.
+   Check the __Host-vh_uat cookie, no workers.dev jump, and unchanged apex behaviour.
+   To roll back, detach the custom domain and remove only the dedicated forwarding Worker.
+   Continue using the original workers.dev URL.
