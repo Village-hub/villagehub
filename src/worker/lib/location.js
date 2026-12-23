@@ -91,17 +91,17 @@ export function reordered(before, after) {
   return before.some((village, index) => village !== after[index]);
 }
 
-/** Location form shared by the village owner card and the Site Owner registry. */
-export function villageLocationForm(v, section = 'village') {
+/** Location form shared by Village admin and the Site Owner registry. */
+export function villageLocationForm(v, section, canEditCounty) {
   const id = esc(String(v.slug));
   const point = value => (value === null || value === undefined ? '' : esc(String(value)));
-  return `<details class="profile" id="location-${id}"><summary>Postcode and location</summary>
+  return `<details class="profile" id="location-${id}"><summary>${canEditCounty ? 'County, postcode and location' : 'Postcode and location'}</summary>
     <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/location">
       <input type="hidden" name="section" value="${section}">
-      <p>Help people find ${esc(v.name)} by postcode. Leave a field blank to remove it.</p>
-      ${section === 'site' ? `<label for="county-${id}">County</label>
+      <p>Help people find ${esc(v.name)} by postcode.</p>
+      ${canEditCounty ? `<label for="county-${id}">County</label>
       <select id="county-${id}" name="county">${countyOptions(v.county)}</select>
-      <p class="muted">The county is part of the village's address. Only a Site Owner can change it.</p>` : ''}
+      <p class="muted">Changing the county changes the village web address. Old county links will stop working.</p>` : '<p class="muted">Only a Site Owner can change the county.</p>'}
       <label for="districts-${id}">Postcode districts</label>
       <input id="districts-${id}" name="postcode_districts" maxlength="80" autocomplete="off" value="${esc(String(v.postcode_districts || ''))}" placeholder="SK17">
       <p class="muted">The first half of the postcodes the village covers, separated by commas.</p>
