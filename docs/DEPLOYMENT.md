@@ -7,9 +7,9 @@ Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision 
 
 Not yet released. Apply `0027_village_county.sql` before the Worker. It adds `county` and `place` to `villages` and `requested_county` to `village_requests`, sets Tideswell to Derbyshire and adds a unique index on county and place. It is additive. For rollback, restore the previous Worker and leave the columns in place.
 
-After applying 0027, a Site Owner sets the county of any other existing village under Postcode and location in the village registry. Requests made before 0027 have no county and their villages need one set after approval. Until then such a village is served at `/v/<slug>`.
+After applying 0027, a Site Owner sets the county of any other existing village in Manage > Village admin > Village locations and listings > County, postcode and location, or in the Site admin registry. Requests made before 0027 have no county and their villages need one set after approval. Until then such a village is served at `/v/<slug>`.
 
-Villages move to `/<county>/<village>` on the main host, for example `/derbyshire/tideswell`. Village subdomains serve a 404 that names the main site, with no redirect, so tell testers the new link. After the release, remove the wildcard Worker route and the wildcard DNS record in the production dashboard. Sessions are host-only from this release. A session from before it still works on the main host and signing out clears it. The deployment probes in `scripts/check-beta.mjs` and `scripts/deploy-uat.mjs` expect Tideswell at `/derbyshire/tideswell`.
+Villages move to `/<county>/<village>` on the main host, for example `/derbyshire/tideswell`. Village subdomains serve a 404 that names the main site, with no redirect, so tell testers the new link. After verifying production, remove only the retired village wildcard route and wildcard DNS record. Preserve the apex, mail records and the exact UAT route and custom domain. Recheck both sites. Sessions are host-only from this release. A session from before it still works on the main host and signing out clears it. The deployment probes in `scripts/check-beta.mjs` and `scripts/deploy-uat.mjs` expect Tideswell at `/derbyshire/tideswell`.
 
 ## v0.15.0 release checks
 
@@ -268,10 +268,12 @@ UAT enables live diagnostics with log persistence, automatic invocation logs and
 3. For `database_error` check the binding, migrations and D1 status. For `mail_delivery_failed` check Brevo delivery status and sender verification. For `worker_error` compare the deployment time and reproduce in UAT. Hand repeated failures to the Site Owner for rollback review.
 4. Before beta, record the operator, UTC check time, environment and result. Test a notification to the monitored inbox and confirm receipt separately. Until then the Site Owner should check metrics manually after releases and daily during beta. No paid alerts or external log storage are configured. Check free usage before enabling additional features.
 
-## Optional UAT hostname
+## UAT hostname
 
-The default UAT address stays at https://village-hub.askewholdings.workers.dev. The separate
+https://uat.villagehub.uk forwards to https://village-hub.askewholdings.workers.dev. The separate
 `wrangler.uat-host.json` config is manual only. Merging does not create a DNS record.
+
+The custom domain and exact route `uat.villagehub.uk/*` are live in the zone account. The exact route takes precedence over the production wildcard. The manual dashboard deployment inlines the two UAT constants and omits the Node-only duplex option. The forwarding Worker rejects its own workers.dev address. Before redeploying, check for route changes against the manual config.
 
 1. First verify the isolated UAT deployment and its county paths. Use only synthetic data.
    Anyone with access can sign in as any address in display mode. Keep the workers.dev
@@ -285,5 +287,5 @@ The default UAT address stays at https://village-hub.askewholdings.workers.dev. 
    (add --dry-run for rehearsal). Never add UAT bindings to the production Worker.
 4. Check HTTPS, noindex, /api/health, /derbyshire/tideswell, feeds, a test sign-in and logout.
    Check the __Host-vh_uat cookie, no workers.dev jump, and unchanged apex behaviour.
-   To roll back, detach the custom domain and remove only the dedicated forwarding Worker.
+   To roll back, remove the exact UAT route, detach the custom domain and remove only the dedicated forwarding Worker.
    Continue using the original workers.dev URL.

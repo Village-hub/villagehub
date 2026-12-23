@@ -119,3 +119,7 @@ Use the Images binding on upload only. Check bare VP8 dimensions and decode the 
 Keep UAT in its own account. A manually activated Worker Custom Domain in the DNS account
 can forward to the fixed UAT host without D1, storage or application secrets. It filters
 cookies and sets noindex. Activation requires separate approval. See DEPLOYMENT.md.
+
+## 2026-12-23 - County path release scope
+
+The dedicated UAT hostname is active. Keep its exact route when retiring the production wildcard. Site Owners can change a county in either Village admin or the registry (#171). A county change moves public links. Keep canonical metadata absolute on both hosts (#172). County landing pages and a county sitemap split can follow the routing release.
