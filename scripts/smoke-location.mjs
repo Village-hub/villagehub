@@ -231,7 +231,17 @@ assert.match((await place('tideswell', site, 'atlantis')).headers.get('location'
 assert.match((await place('tideswell', site, 'derbyshire')).headers.get('location'), /^\/manage\?ok=/);
 assert.deepEqual({ ...county('tideswell') }, { county: 'derbyshire', place: 'tideswell' });
 assert.equal(value("SELECT detail FROM governance_events WHERE village_slug = 'tideswell' ORDER BY id DESC"), 'county derbyshire');
-assert.ok((await page('/')).includes('Derbyshire · tideswell.'));
+assert.ok((await page('/')).includes('<a href="/derbyshire/tideswell">Tideswell</a>'));
+assert.ok((await page('/')).includes('Derbyshire · villagehub.uk/derbyshire/tideswell'));
+// The county address serves the village. The slug address redirects to it once a county is set.
+const moved = await call('/v/tideswell/events?month=2027-01');
+assert.equal(moved.status, 308);
+assert.equal(moved.headers.get('location'), '/derbyshire/tideswell/events?month=2027-01');
+assert.match(await page('/derbyshire/tideswell'), /<h1[^>]*>\s*Tideswell/);
+assert.ok((await page('/derbyshire/tideswell')).includes('href="/derbyshire/tideswell/events"'));
+assert.equal((await call('/v/ashford')).status, 200);
+assert.ok((await page('/')).includes('<a href="/v/ashford">Ashford in the Water</a>'));
+for (const missing of ['/cheshire/tideswell', '/derbyshire/ashford', '/derbyshire']) assert.equal((await call(missing)).status, 404, missing);
 
 // A request needs a county. The same name in another county is a new place with its own slug.
 const ask = (who, form) => call('/api/village-requests', { ...who, form });
@@ -242,6 +252,8 @@ assert.match(await asked(starter, { name: 'Tideswell', county: 'atlantis' }), /e
 assert.match(await asked(starter, { name: 'Tideswell', county: 'derbyshire' }), /already exists in Derbyshire.*add somewhere nearby/);
 assert.match(await asked(starter, { name: 'Tideswell', county: 'cheshire' }), /^\/manage\?ok=Tideswell is now live/);
 assert.deepEqual({ ...county('tideswell-cheshire') }, { county: 'cheshire', place: 'tideswell' });
+assert.equal((await call('/cheshire/tideswell')).status, 200);
+assert.equal((await call('/v/tideswell-cheshire')).headers.get('location'), '/cheshire/tideswell');
 assert.equal(value("SELECT m.role FROM village_members m JOIN users u ON u.id = m.user_id WHERE u.email = 'starter@example.org'"), 'owner');
 // A lookalike in the same county waits for review, and approval keeps the county.
 const second = await signIn('second@example.org');

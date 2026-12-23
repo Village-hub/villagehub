@@ -17,7 +17,7 @@ export function formProblem(message, field) {
     <a href="#${escapeHtml(field)}">Go to the field to fix it</a></div>`;
 }
 
-/** Shared page shell for app pages (village subdomains, manage, auth). Self-contained styling; the apex landing renders its own warm-theme document in routes/directory.js + public/styles.css. */
+/** Shared page shell for app pages (village pages, manage, auth). Self-contained styling; the apex landing renders its own warm-theme document in routes/directory.js + public/styles.css. */
 export function layout({ title, body, extraHead = '', feedHref = '', headMeta = '' }) {
   return `<!doctype html>
 <html lang="en-GB">

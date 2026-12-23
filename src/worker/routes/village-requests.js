@@ -26,7 +26,7 @@ import { layout, escapeHtml, formProblem } from '../lib/html.js';
 import { EMAIL_RE, isVillageSlug } from '../lib/validate.js';
 
 
-/** Derive a subdomain label from a free-text village name ('Smoky Vale' → 'smoky-vale'). */
+/** Derive an address label from a free-text village name ('Smoky Vale' → 'smoky-vale'). */
 export function slugifyName(name) {
   return String(name || '')
     .toLowerCase()
@@ -45,7 +45,7 @@ const titleCase = text => text.replace(/\b[a-z]/g, c => c.toUpperCase());
  */
 export async function openVillage(env, request, actor = null) {
   const slug = String(request.requested_slug || '').trim().toLowerCase();
-  if (!isVillageSlug(slug)) return { error: 'Requested slug is not a valid subdomain label.' };
+  if (!isVillageSlug(slug)) return { error: 'Requested web address is not valid.' };
   const name = String(request.requested_name || '').trim() || titleCase(slug.replace(/-/g, ' '));
   const county = countyBySlug(request.requested_county)?.slug || '';
   const village = await openRequestedVillage(env, { ...request, requested_slug: slug, requested_county: county }, name, actor || 'automatic');
@@ -71,12 +71,12 @@ export async function createVillageRequest(env, { slug = '', name = '', county =
   const email = String(contactEmail).trim().toLowerCase();
   if (!EMAIL_RE.test(email)) return { error: 'Please enter a valid email address.' };
 
-  // Suggested subdomain label: use the provided one, else derive it from the village name.
+  // Suggested address label: use the provided one, else derive it from the village name.
   let label = String(slug).trim().toLowerCase();
   if (!label) label = slugifyName(name);
-  if (!label) return { error: 'Please enter a village name, or suggest a subdomain.' };
+  if (!label) return { error: 'Please enter a village name, or suggest a web address.' };
   if (!isVillageSlug(label)) {
-    return { error: 'The suggested subdomain is not valid - use lowercase letters, numbers and hyphens (e.g. my-village).' };
+    return { error: 'The suggested web address is not valid - use lowercase letters, numbers and hyphens (e.g. my-village).' };
   }
 
   // The county comes from the fixed list (lib/counties.js) and becomes part of the address.
@@ -88,7 +88,7 @@ export async function createVillageRequest(env, { slug = '', name = '', county =
     `SELECT county FROM villages WHERE (county = ? AND place = ?) OR (county = '' AND slug = ?)`, [where.slug, label, label]);
   // Two places in one county can share a name. The second adds something nearby to its address.
   if (existing?.county) return { error: `A village with the web address "${label}" already exists in ${where.name}. If yours is a different place, add somewhere nearby to its web address, for example wootton-woodstock.` };
-  if (existing) return { error: `A village with the subdomain "${label}" already exists.` };
+  if (existing) return { error: `A village with the web address "${label}" already exists.` };
 
   // One pending request per contact email; also blocks a duplicate label in flight.
   const pending = await getFirst(
@@ -97,7 +97,7 @@ export async function createVillageRequest(env, { slug = '', name = '', county =
       AND (contact_email = ? OR (requested_slug = ? AND requested_county IN (?, '')))`,
     [email, label, where.slug],
   );
-  if (pending) return { error: 'A request from this email (or for this subdomain) is already waiting for review.' };
+  if (pending) return { error: 'A request from this email (or for this web address) is already waiting for review.' };
 
   // 60-second per-email cooldown - same portable D1 counter pattern as /api/auth/request-link.
   const recent = await getFirst(
@@ -121,7 +121,7 @@ export async function createVillageRequest(env, { slug = '', name = '', county =
     [label, String(name).trim().slice(0, 200), email, String(note).trim().slice(0, 1000), where.slug, email, label, where.slug],
   );
   if (!(res?.meta?.changes ?? res?.changes ?? 0)) {
-    return { error: 'A request from this email (or for this subdomain) is already waiting for review.' };
+    return { error: 'A request from this email (or for this web address) is already waiting for review.' };
   }
 
   // Rough duplicate check within the county. A lookalike is never refused, it just waits for a Site Owner.
@@ -171,7 +171,7 @@ function villageRequestForm(email, sent, err, form, like) {
         <label for="county">County *</label>
         <select id="county" name="county" required style="${textInput}">${countyOptions(String(form?.get('county') || ''))}</select>
         <label for="slug">Village web address (optional)</label>
-        <p id="slug-help">Leave this blank to use your village name. For example, Smoky Vale becomes <strong>smoky-vale.villagehub.uk</strong>.</p>
+        <p id="slug-help">Leave this blank to use your village name. For example, Smoky Vale in Derbyshire becomes <strong>villagehub.uk/derbyshire/smoky-vale</strong>.</p>
         <input id="slug" name="slug" type="text" maxlength="63" autocomplete="off" value="${value('slug',63)}" aria-describedby="slug-help" placeholder="smoky-vale" style="${textInput}">
         ${emailField}
         <label for="note">Anything else we should know?</label>

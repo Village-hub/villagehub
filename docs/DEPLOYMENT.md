@@ -7,7 +7,9 @@ Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision 
 
 Not yet released. Apply `0027_village_county.sql` before the Worker. It adds `county` and `place` to `villages` and `requested_county` to `village_requests`, sets Tideswell to Derbyshire and adds a unique index on county and place. It is additive. For rollback, restore the previous Worker and leave the columns in place.
 
-After applying 0027, a Site Owner sets the county of any other existing village under Postcode and location in the village registry. Requests made before 0027 have no county and their villages need one set after approval.
+After applying 0027, a Site Owner sets the county of any other existing village under Postcode and location in the village registry. Requests made before 0027 have no county and their villages need one set after approval. Until then such a village is served at `/v/<slug>`.
+
+Villages move to `/<county>/<village>` on the main host, for example `/derbyshire/tideswell`. Village subdomains serve a 404 that names the main site, with no redirect, so tell testers the new link. After the release, remove the wildcard Worker route and the wildcard DNS record in the production dashboard. Sessions are host-only from this release. A session from before it still works on the main host and signing out clears it. The deployment probes in `scripts/check-beta.mjs` and `scripts/deploy-uat.mjs` expect Tideswell at `/derbyshire/tideswell`.
 
 ## v0.15.0 release checks
 
@@ -52,10 +54,10 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
 | | UAT | Production (future) |
 |---|---|---|
 | Cloudflare account | existing account | new account + `villagehub.uk` domain |
-| URL | `https://village-hub.<account-subdomain>.workers.dev` | `https://villagehub.uk` + wildcard `*.villagehub.uk` |
+| URL | `https://village-hub.<account-subdomain>.workers.dev` | `https://villagehub.uk` |
 | Branch deployed from | `uat` | `main` |
 | D1 database | `village-hub-db` (UAT account) | `village-hub-production-db` (production account) |
-| Village subdomains | Use /tideswell and other village paths | ✅ wildcard routing |
+| Village addresses | `/<county>/<village>`, such as /derbyshire/tideswell | The same paths |
 | Magic-link delivery | On-page display mode (`DISPLAY_MAGIC_LINKS` secret) — link rendered after requesting sign-in | Verified Brevo sender |
 
 The checked-in `wrangler.jsonc` and default npm commands always target local development or UAT, including on main. Use `node scripts/production.mjs` for production. It writes a temporary config with separate Worker, account and D1 identifiers, disables workers.dev and preview URLs, and removes the file after Wrangler exits.
@@ -135,10 +137,10 @@ Prerequisites: Node ≥ 18, `npm install`, a Cloudflare account with the Workers
 
 Path-routed features work on **any** host (`src/worker/index.js` matches paths before hostname dispatch), so these are fully testable in UAT: the landing page (`/`), magic-link auth + sessions, `/manage` (role-intent card, Site Owner admin queue, co-owner grants, listing approve/reject, moderation-level setting, account-deletion danger zone, "Your listings" succession card) and the public `/request-village` form.
 
-Use [Tideswell on UAT](https://village-hub.askewholdings.workers.dev/tideswell) to test the directory, listings, calendar, posts and sign-in with isolated data. Village paths are enabled only on this exact Worker hostname. Reserved names use `/v/<slug>`. Production keeps wildcard hosts. Always use synthetic data because anyone can use the displayed links.
+Use [Tideswell on UAT](https://village-hub.askewholdings.workers.dev/derbyshire/tideswell) to test the directory, listings, calendar, posts and sign-in with isolated data. UAT and production use the same village paths. A village with no county yet is served at `/v/<slug>`. Always use synthetic data because anyone can use the displayed links.
 
 Other UAT notes:
-- Session cookies are host-only on workers.dev (`cookieDomainFor()` returns undefined for non-village hosts) — correct behaviour; cross-subdomain single sign-in activates only with the real wildcard domain.
+- Session cookies are host-only on every host. Villages share the main host, so one sign-in covers them all.
 - Cookies get the `Secure` flag automatically over https (protocol-derived in `routes/auth.js`).
 - The landing page's canonical/OG tags point at `https://villagehub.uk`. UAT responses request no indexing.
 
@@ -150,7 +152,7 @@ For local debugging only, use the real UAT database with the local Worker. Never
 npm run dev:remote        # = wrangler dev --remote, serves on http://127.0.0.1:8787
 ```
 
-The Worker runs locally (fast iteration, breakpoints, `*.localhost` village hostnames still work via the in-Worker hostname dispatch), while resource bindings point at the remote D1 of whichever account `wrangler login` is authenticated to — on the `uat` branch that's the UAT database. Verified against wrangler 4.171.1; Cloudflare now deprecates the flag in favour of per-resource `"remote": true` config (see their [remote-bindings docs](https://developers.cloudflare.com/workers/development-testing/#remote-bindings)) — when the flag eventually disappears, move the recipe into a config variant and update this section.
+The Worker runs locally (fast iteration, breakpoints, village paths such as `/derbyshire/tideswell` work as usual), while resource bindings point at the remote D1 of whichever account `wrangler login` is authenticated to — on the `uat` branch that's the UAT database. Verified against wrangler 4.171.1; Cloudflare now deprecates the flag in favour of per-resource `"remote": true` config (see their [remote-bindings docs](https://developers.cloudflare.com/workers/development-testing/#remote-bindings)) — when the flag eventually disappears, move the recipe into a config variant and update this section.
 
 Caveats:
 - **Writes are real.** Anything you submit, approve or delete through this server mutates the live UAT database. Treat it as a staging environment, not a sandbox.
@@ -229,7 +231,7 @@ Leave the repository variable `PRODUCTION_DEPLOY_ENABLED` unset until the follow
 
 1. Buy `villagehub.uk` and add the zone to the production Cloudflare account (registrar nameservers → CF).
 2. Verify both account IDs and create `village-hub-production-db` in the production account. Use a dedicated shell with `UAT_ACCOUNT_ID`, `CLOUDFLARE_ACCOUNT_ID` (production), `PRODUCTION_DATABASE_ID` and a production-only `CLOUDFLARE_API_TOKEN`. Compare the IDs with the dashboard. Run `node scripts/production.mjs check` for a local bundle check. It cannot verify remote ownership.
-3. Plan apex and wildcard routing to `village-hub-production` in the production dashboard. Keep public traffic disabled until the database, secrets and release have been checked. Use a wildcard Worker route with proxied DNS for village hosts.
+3. Plan apex routing to `village-hub-production` in the production dashboard. Keep public traffic disabled until the database, secrets and release have been checked. Villages need no wildcard route or DNS since v0.16.0.
 4. Verify the Brevo domain. Use `node scripts/production.mjs secret NAME` for each of `SESSION_SECRET` (fresh random value), `SITE_OWNER_EMAILS`, `BREVO_API_KEY` and `MAIL_FROM` (verified sender). Wrangler prompts for values. Never supply a display-mode flag. Missing requirements return 503.
 5. Run `node scripts/production.mjs migrate` and `node scripts/production.mjs seed` with the verified production configuration. The latter uses only `seed-production.sql`. Never run demo fixtures here. Check Tideswell, four categories and `approve_all` on a fresh database. Existing settings and data are preserved. Verify the intended owner and approved content before opening access.
 6. Only with explicit production approval, run `node scripts/production.mjs deploy` from the signed-off main release. Verify both hosts, D1 content, real email, shared session and logout before announcement.

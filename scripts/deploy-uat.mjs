@@ -33,11 +33,11 @@ export async function probe(version, request = fetch) {
   const data = await health.json();
   if (!data.ok || data.version !== version) throw Error('Version mismatch');
   const directory = await request(origin + '/?q=Tideswell', options());
-  if (!directory.ok || !(await directory.text()).includes('href="/tideswell"')) {
+  if (!directory.ok || !(await directory.text()).includes('href="/derbyshire/tideswell"')) {
     throw Error('Missing database-backed village link');
   }
-  const village = await request(origin + '/tideswell', options());
-  if (!village.ok || !(await village.text()).includes('href="/tideswell/events"')) throw Error('UAT village unavailable');
+  const village = await request(origin + '/derbyshire/tideswell', options());
+  if (!village.ok || !(await village.text()).includes('href="/derbyshire/tideswell/events"')) throw Error('UAT village unavailable');
 }
 
 async function deploy(env) {

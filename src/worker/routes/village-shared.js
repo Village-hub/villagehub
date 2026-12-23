@@ -1,5 +1,5 @@
 /**
- * Shared auth, access, and HTML rendering helpers for village subdomain routes.
+ * Shared auth, access, and HTML rendering helpers for village routes.
  */
 import { eventOrganisers, ownedOrganisers } from '../lib/db.js';
 import { verifySession, parseCookies, SESSION_COOKIE } from '../lib/auth.js';

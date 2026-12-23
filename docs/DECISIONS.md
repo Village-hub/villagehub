@@ -61,6 +61,13 @@ Use aggregate metrics and live diagnostics first. Stored request metadata could 
 - A first sign-in lands on the main page. A person icon there shows the session, with Sign out and, for an account that belongs to no village, Find My Village. That page joins the chosen village and makes it home through resident membership (`village_residents.is_home`), so there is one home village model. Choosing stays optional because most villages are not listed yet. It is immediate and grants no role.
 - When the host reports a rough location, the directory lists nearer villages first while browsing. It never claims to know where someone lives and stores nothing. The location comes from the visitor's internet provider and is often a nearby town, so it only orders the list. Other hosts keep the alphabetical order. See the [exit plan](../EXIT_PLAN.md#rough-visitor-location).
 
+### 2026-12-23 · One routing mode for village addresses
+
+- `index.js` resolves `/<county>/<place>` to a village, hands the routes the rest of the path and puts the prefix back on links and local redirects. This is the path handling the UAT Worker already used, now on every host, so production, UAT and local runs behave the same.
+- `/v/<slug>` addresses a village by its site-wide slug. It serves a village that has no county yet and redirects to the county address once one is set. Manage links use it, so they need no county lookup.
+- Sessions are host-only. Resolving the address costs one indexed read, and the village pages reuse that row.
+- A retired village subdomain shows a 404 that names the main site. There is no redirect, as agreed for a site with only a few testers.
+
 ### 2026-12-21 · Counties come from a fixed list and the slug stays the site-wide key
 
 - A village's county is chosen from a fixed list in `src/worker/lib/counties.js`, never typed. Free text would give one place several spellings and addresses. The list uses England's ceremonial counties, Wales's preserved counties, Scotland's historic counties and Northern Ireland's six counties. Scotland uses historic counties such as Perthshire and Inverness-shire because residents use those names, where council areas such as Highland cover too much ground. Northern Ireland lists Derry, the name most residents use.

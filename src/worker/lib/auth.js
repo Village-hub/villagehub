@@ -188,14 +188,14 @@ export function parseCookies(header) {
 
 export function sessionCookie(name, value, { maxAgeSeconds, secure, domain }) {
   const parts = [`${name}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSeconds}`];
-  if (domain) parts.push(`Domain=${domain}`); // '.villagehub.uk' → one sign-in across all village subdomains
+  if (domain) parts.push(`Domain=${domain}`); // unused since v0.16.0: sessions are host-only
   if (secure) parts.push('Secure');
   return parts.join('; ');
 }
 
 export function clearedSessionCookie(name, secure, domain) {
   const parts = [`${name}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0', 'Expires=Thu, 01 Jan 1970 00:00:00 GMT'];
-  if (domain) parts.push(`Domain=${domain}`); // must match the setting cookie's domain or clearing fails
+  if (domain) parts.push(`Domain=${domain}`); // only to clear a pre-v0.16.0 domain-wide cookie
   if (secure) parts.push('Secure');
   return parts.join('; ');
 }

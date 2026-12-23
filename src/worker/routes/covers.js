@@ -5,8 +5,6 @@ import { GOVERNANCE_ACTIONS } from '../lib/governance.js';
 import { coverFrame, readImage, validCover } from '../lib/cover-image.js';
 import { saveReservedCover, readCover, discardCover } from '../lib/storage.js';
 import { escapeHtml } from '../lib/html.js';
-import { uatHost } from '../lib/uat.js';
-import { slugFromHostname } from '../lib/village.js';
 
 const problem = (status, message) => new Response(message, { status });
 const unavailable = () => problem(404, 'Cover unavailable.');
@@ -17,10 +15,8 @@ async function canRemoveCover(env, email, villageId) {
 
 export async function handleCover(request, env, slug, id) {
   const url = new URL(request.url);
-  const matchingHost = env.DEPLOYMENT_ENV === 'production'
-    ? slugFromHostname(url.hostname, env) === slug
-    : url.hostname === uatHost;
-  if (!matchingHost || !env.COVERS || !env.decodeCover || !Number.isSafeInteger(id)) return unavailable();
+  const enabled = env.DEPLOYMENT_ENV === 'production' || env.uatPreview;
+  if (!enabled || !env.COVERS || !env.decodeCover || !Number.isSafeInteger(id)) return unavailable();
   if (request.method === 'GET') {
     const previous = (await coverRecord(env, id, slug))?.cover_key;
     if (!previous || url.searchParams.get('v') !== previous) return unavailable();
@@ -85,7 +81,7 @@ export async function handleCover(request, env, slug, id) {
 
 export async function listingCover(env, village, id, email, { ownsPage, editing = false, listing, moderator }) {
   const production = env.DEPLOYMENT_ENV === 'production';
-  if (!env.COVERS || !env.decodeCover || (!production && !env.previewSlug)) return '';
+  if (!env.COVERS || !env.decodeCover || (!production && !env.uatPreview)) return '';
   const record = listing ?? await coverRecord(env, id, village.slug);
   if (!record) return '';
   const api = '/api/covers/' + village.slug + '/' + id;

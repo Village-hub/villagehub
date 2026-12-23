@@ -17,6 +17,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { request as nodeRequest } from 'node:http';
+import { villagePrefix } from './village-address.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8787';
@@ -110,9 +111,9 @@ function vfetch(pathname, { host = 'smokeevents.localhost', method = 'GET', head
   return new Promise((resolve, reject) => {
     const req = nodeRequest(
       {
-        hostname: host,
+        hostname: '127.0.0.1',
         port: PORT,
-        path: pathname,
+        path: villagePrefix(host) + pathname,
         method,
         headers,
         // Node 24 calls custom lookups with all:true - must return an address array.

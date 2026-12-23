@@ -24,7 +24,6 @@ import { countyBySlug } from '../lib/counties.js';
 import { isSiteOwner, grantVillageRole, isVillageOwner, canModerateVillage, isListingOwner } from '../lib/roles.js';
 import { EMAIL_RE, SLUG_RE, isVillageSlug, isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { GOVERNANCE_ACTIONS as GA, governanceEvent, recordGovernanceEvent } from '../lib/governance.js';
-import { cookieDomainFor } from '../lib/village.js';
 import { layout, redirect } from '../lib/html.js';
 import { createVillageRequest, openVillage, createdMessage } from './village-requests.js';
 
@@ -533,8 +532,6 @@ export async function handleAdminAction(request, env) {
 
     const url = new URL(request.url);
     const secure = url.protocol === 'https:';
-    // Must match the setting cookie's domain or clearing silently fails (see lib/auth.js).
-    const domain = cookieDomainFor(url.hostname, env);
     // Direct confirmation page rather than a PRG redirect: deletion destroys the session by
     // definition, so there is no authenticated dashboard to bounce back to - same pattern as
     // village.js's "Posted!"/"Thank you!" pages. The cleared-cookie header still rides along.
@@ -543,7 +540,7 @@ export async function handleAdminAction(request, env) {
       <div class="banner ok">Your account has been permanently erased - your identity, memberships and listing ownership are gone. Published content remains public. Internal attribution and moderation records can retain your email.</div>
       <p><a href="/">← Back to the start page</a></p>`;
     return new Response(layout({ title: 'Account deleted', body }), {
-      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Set-Cookie': clearedSessionCookie(SESSION_COOKIE, secure, domain) },
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Set-Cookie': clearedSessionCookie(SESSION_COOKIE, secure) },
     });
   }
 
