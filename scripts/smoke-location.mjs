@@ -202,11 +202,11 @@ const account = await page('/manage', site);
 assert.match(account, /aria-current="page">My account/);
 assert.match(account, /section=village">Village admin/);
 assert.match(account, /section=site">Site admin/);
-assert.doesNotMatch(account, /Village registry|Site Owner admin|Manage listings|Joined villages/);
+assert.doesNotMatch(account, /Village registry|Site Owner admin|Village locations and listings|Joined villages/);
 const registry = await page('/manage?section=site', site);
 assert.match(registry, /aria-current="page">Site admin/);
 assert.match(registry, /Village registry/);
-assert.doesNotMatch(registry, /Danger zone|Manage listings|Joined villages/);
+assert.doesNotMatch(registry, /Danger zone|Village locations and listings|Joined villages/);
 assert.doesNotMatch(await page('/manage?section=site', resident), /Site admin|Village admin|Village registry/);
 assert.match(await page('/manage?section=unknown', site), /aria-current="page">My account/);
 const locate = (who, form) => call('/api/manage/villages/ashford/location', { ...who, form });
@@ -221,6 +221,20 @@ for (const bad of [{ ...details, postcode_districts: 'DE45 1AB' }, { ...details,
   assert.match((await locate(site, bad)).headers.get('location'), /^\/manage\?err=/);
 }
 assert.deepEqual({ ...location() }, { d: 'DE45,SK17', lat: 53.224, lon: -1.708 });
+const adminPage = () => page('/manage?section=village', site);
+const villageAdmin = await adminPage();
+assert.ok(villageAdmin.includes('County not set'));
+assert.ok(!villageAdmin.includes('county-hidden'));
+const ashfordForm = villageAdmin.split('action="/api/manage/villages/ashford/location"')[1].split('</form>')[0];
+for (const field of ['name="section" value="village"', 'id="county-ashford"', 'value="DE45,SK17"', 'value="53.224"', 'value="-1.708"']) {
+  assert.ok(ashfordForm.includes(field), field);
+}
+db.exec('SAVEPOINT countyForm');
+const changed = await locate(site, { ...details, section: 'village', county: 'derbyshire' });
+assert.match(changed.headers.get('location'), /^\/manage\?ok=.*&section=village$/);
+assert.deepEqual({ ...location() }, { d: 'DE45,SK17', lat: 53.224, lon: -1.708 });
+assert.ok((await adminPage()).includes('<option value="derbyshire" selected>Derbyshire</option>'));
+db.exec('ROLLBACK TO countyForm; RELEASE countyForm');
 assert.ok(registry.includes('action="/api/manage/villages/ashford/location"'));
 assert.match((await locate(site, { postcode_districts: '', latitude: '', longitude: '' })).headers.get('location'), /^\/manage\?ok=/);
 assert.deepEqual({ ...location() }, { d: '', lat: null, lon: null });
@@ -232,6 +246,9 @@ const place = (slug, who, name) => call('/api/manage/villages/' + slug + '/locat
 assert.ok(registry.includes('<optgroup label="Scotland">') && registry.includes('<option value="derbyshire">Derbyshire</option>'));
 const owner = await signIn('owner@example.org');
 db.prepare("INSERT INTO village_members (village_id, user_id, role) SELECT v.id, u.id, 'owner' FROM villages v, users u WHERE v.slug = 'tideswell' AND u.email = 'owner@example.org'").run();
+const villageOwnerPage = await page('/manage?section=village', owner);
+assert.ok(villageOwnerPage.includes('id="districts-tideswell"'));
+assert.ok(!villageOwnerPage.includes('name="county"'));
 assert.match((await place('tideswell', owner, 'derbyshire')).headers.get('location'), /^\/manage\?ok=/);
 assert.deepEqual({ ...county('tideswell') }, { county: '', place: '' });
 assert.match((await place('tideswell', site, 'atlantis')).headers.get('location'), /^\/manage\?err=Choose/);

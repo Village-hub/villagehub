@@ -829,7 +829,8 @@ export function myPendingClaims(env, email) {
 }
 
 export function listingQueues(env, email, siteOwner) {
-  return getAll(env, `SELECT v.name, v.slug, v.county, v.place, COUNT(c.id) AS requests,
+  return getAll(env, `SELECT v.name, v.slug, v.county, v.place, v.postcode_districts, v.latitude, v.longitude,
+    COUNT(c.id) AS requests,
     (SELECT count(*) FROM listings b WHERE b.village_id = v.id
       AND b.status = 'published' AND b.archived_at IS NULL) AS published,
     (SELECT count(*) FROM events e LEFT JOIN listings b ON b.id = e.listing_id AND b.village_id = v.id

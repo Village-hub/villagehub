@@ -24,7 +24,7 @@ export function registry(rows) {
           <label for="level-${v.id}">Listing moderation</label>
           <select name="level" id="level-${v.id}">${[...levels].map(([key, label]) =>
             `<option value="${key}"${v.moderation_level === key ? ' selected' : ''}>${label}</option>`).join('')}</select>
-          <button name="action" value="moderation">Save moderation</button></form>${villageLocationForm(v, 'site')}`}
+          <button name="action" value="moderation">Save moderation</button></form>${villageLocationForm(v, 'site', true)}`}
         <form method="post" action="${action}">
           ${suspended ? '<button name="action" value="resume">Restore village</button>' :
             `<details style="margin-top:1rem"><summary>Suspend village</summary>

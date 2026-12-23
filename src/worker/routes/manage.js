@@ -48,7 +48,7 @@ export async function handleManage(request, env) {
   const memberships = await getAll(
     env,
     `SELECT v.slug, v.name, v.county, v.place, v.moderation_level, v.facebook_url, v.instagram_url, v.content_json,
-            v.postcode_districts, v.latitude, v.longitude, vm.role
+            vm.role
        FROM village_members vm
        JOIN users u ON u.id = vm.user_id
        JOIN villages v ON v.id = vm.village_id
@@ -171,9 +171,10 @@ async function villageSettings(env, email, url, owned, siteOwner) {
     );
   }
 
-  const listingAdmin = queues.length ? `<section class="card"><h2>Manage listings</h2>
-    <p>Select a village to edit listings, review suggestions and handle ownership requests. New listings you add here are public and unclaimed.</p>
-    ${queues.map(v => `<details class="settings-row"${queues.length === 1 ? ' open' : ''}><summary>${escapeHtml(v.name)} · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'}</summary>
+  const listingAdmin = queues.length ? `<section class="card"><h2>Village locations and listings</h2>
+    <p>Select a village to update its location, edit listings, review suggestions and handle ownership requests. New listings you add here are public and unclaimed.</p>
+    ${queues.map(v => `<details class="settings-row"${queues.length === 1 ? ' open' : ''}><summary>${escapeHtml(v.name)} · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'} · ${escapeHtml(countyName(v.county) || 'County not set')}</summary>
+      ${villageLocationForm(v, 'village', siteOwner)}
       <a href="/manage?listings=${encodeURIComponent(v.slug)}">Manage listings in ${escapeHtml(v.name)}</a>
       <p>${v.published} published · ${v.upcoming} upcoming events · <a href="/manage?listings=${encodeURIComponent(v.slug)}&amp;history=1">Recent activity</a></p>
       <p><a href="${escapeHtml(villageHref(v, url, env))}/reviews">Moderate reviews<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
@@ -600,7 +601,6 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
       ${groups.length ? `<h3>Existing standalone group pages</h3>${groupList}` : ''}
       ${grantForm}
       ${villageContentForm(v)}
-      ${v.role === 'owner' ? villageLocationForm(v) : ''}
       <h3>Moderation level</h3>
       <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/settings">
         <fieldset>
