@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { request as nodeRequest } from 'node:http';
 import { execSync } from 'node:child_process';
+import { villagePrefix } from './village-address.mjs';
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8787';
 const VILLAGE_HOST = process.env.VILLAGE_HOST || 'tideswell.localhost';
@@ -34,9 +35,9 @@ function vfetch(pathname, { host = VILLAGE_HOST, method = 'GET', headers = {}, b
   return new Promise((resolve, reject) => {
     const req = nodeRequest(
       {
-        hostname: host,
+        hostname: '127.0.0.1',
         port: PORT,
-        path: pathname,
+        path: villagePrefix(host) + pathname,
         method,
         headers,
         // Node 24 calls custom lookups with all:true - must return an address array.
@@ -127,7 +128,7 @@ async function freshTokens(sinceLen) {
   const res = await vfetch('/');
   const html = await res.text();
   check('village subdomain / renders 200 with village name', res.status === 200 && html.includes('Tideswell'));
-  check('village visitors can sign in', html.includes('href="/manage?home=1"') && html.includes('>Sign in</a>'));
+  check('village visitors can sign in', html.includes('href="/derbyshire/tideswell/manage?home=1"') && html.includes('>Sign in</a>'));
   const landing = await fetch(BASE + '/?q=tideswell');
   check('directory search keeps sign-in visible', (await landing.text()).includes('href="/manage?home=1">Sign in</a>'));
   check('village page links to events + submit', html.includes('/events') && html.includes('/submit'));
@@ -198,7 +199,7 @@ check('unreadable submission gives a friendly 400', malformed.status === 400 && 
     const mh = await m.text();
     if (mh.includes('Litter pick') || mh.includes('Coffee morning')) {
       const inline = await (await vfetch('/?month=' + key)).text();
-      check('village calendar links event dates to the agenda', /href="#day-\d+"/.test(inline) && /href="\/events\/\d+"/.test(inline));
+      check('village calendar links event dates to the agenda', /href="#day-\d+"/.test(inline) && /href="\/derbyshire\/tideswell\/events\/\d+"/.test(inline));
       foundEvent = true;
       break;
     }
@@ -301,7 +302,7 @@ check('unreadable submission gives a friendly 400', malformed.status === 400 && 
 
   const cal = await vfetch('/events');
   const calHtml = await cal.text();
-  check('calendar page offers a visible .ics subscription link', calHtml.includes('href="/events.ics"'));
+  check('calendar page offers a visible .ics subscription link', calHtml.includes('href="/derbyshire/tideswell/events.ics"'));
 
   // Privacy route is host-agnostic - works on village subdomains too.
   const priv = await vfetch('/privacy');

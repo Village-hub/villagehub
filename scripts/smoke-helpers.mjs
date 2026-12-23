@@ -5,7 +5,7 @@ import worker from '../src/worker/index.js';
 import { buildCalendarIcs, buildEventIcs, escapeIcsText } from '../src/worker/lib/ics.js';
 import { ukParts, monthGrid, ukLocalToUtc, utcToUkNaive } from '../src/worker/lib/dates.js';
 import { EMAIL_RE, isVillageSlug } from '../src/worker/lib/validate.js';
-import { slugFromHostname } from '../src/worker/lib/village.js';
+import { villageAddress, villageHref, villagePath } from '../src/worker/lib/village.js';
 
 import { publicProfile, profileFields, parseProfile } from '../src/worker/lib/profile.js';
 
@@ -49,10 +49,19 @@ assert.ok(EMAIL_RE.test('test+club@example.org'));
 assert.ok(!EMAIL_RE.test('a b@example.org'));
 for (const slug of ['www', '-bad', 'two.parts', 'a'.repeat(64)]) {
   assert.equal(isVillageSlug(slug), false);
-  assert.equal(slugFromHostname(slug + '.localhost'), null);
+  assert.equal(villageAddress('/derbyshire/' + slug), null);
+  assert.equal(villageAddress('/v/' + slug), null);
 }
-assert.equal(slugFromHostname('High-Peak.villagehub.uk.'), 'high-peak');
-assert.equal(slugFromHostname('a'.repeat(63) + '.localhost'), 'a'.repeat(63));
+// Village addresses: /<county>/<place> for a county on the list, or /v/<slug>. Nothing else.
+assert.deepEqual(villageAddress('/derbyshire/tideswell/events/1'), { county: 'derbyshire', place: 'tideswell', prefix: '/derbyshire/tideswell' });
+assert.deepEqual(villageAddress('/v/high-peak'), { slug: 'high-peak', prefix: '/v/high-peak' });
+for (const path of ['/', '/derbyshire', '/derbyshire/', '/Derbyshire/tideswell', '/atlantis/tideswell', '/manage/tideswell',
+  '/api/manage', '/v', '/derbyshire/Tideswell', '//derbyshire/tideswell']) assert.equal(villageAddress(path), null, path);
+assert.equal(villagePath({ slug: 'newton-cheshire', county: 'cheshire', place: 'newton' }), '/cheshire/newton');
+assert.equal(villagePath({ slug: 'hill', county: '', place: '' }), '/v/hill');
+assert.equal(villagePath('hill'), '/v/hill');
+assert.equal(villageHref({ slug: 'tideswell', county: 'derbyshire', place: 'tideswell' }, null, {}), 'https://villagehub.uk/derbyshire/tideswell');
+assert.equal(villageHref('hill', null, { VILLAGE_DOMAIN: 'Example.net' }), 'https://example.net/v/hill');
 
 assert.equal(ukLocalToUtc('2026-02-29T12:00'), '');
 assert.equal(ukLocalToUtc('2026-03-29T01:30'), '');

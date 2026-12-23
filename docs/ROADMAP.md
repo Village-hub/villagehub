@@ -22,12 +22,15 @@ Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one add
 - [x] Tell two villages with the same name in one county apart by something nearby in the web address, such as `wootton-woodstock`. The request form says so when the address is taken, and the similar-name check sends the request to a Site Owner.
 - [x] Add a county to `villages` and `village_requests` with additive migration 0027. A place is unique within its county and `villages.slug` stays the site-wide key. The request forms ask for a county and the similar-name check compares within it. A Site Owner sets the county of an existing village in the registry.
 - [ ] On UAT, request a village with the name of an existing one in another county and check it is created. Request it again in the same county and check it is refused. As a Site Owner, set a village's county in the registry.
-- [ ] Serve villages from paths on the main host. Reuse the path handling in `lib/uat.js` so UAT and production share one routing mode. Keep county names and reserved words such as `manage` and `api` from clashing.
-- [ ] Update `villageHref` and every absolute link: emails, RSS, ICS, canonical and Open Graph tags and the sitemap. Split the sitemap by county before it nears 50,000 addresses.
+- [x] Serve villages from paths on the main host, with one routing mode for production, UAT and local runs. County names come from the fixed list, so they cannot clash with routes such as `manage` and `api`. A village with no county yet is served at `/v/<slug>`, which redirects to the county address once one is set.
+- [x] Update `villageHref` and every absolute link: emails, RSS, ICS, canonical and Open Graph tags and the sitemap.
+- [ ] Split the sitemap by county before it nears 50,000 addresses.
 - [ ] Add county pages at `/<county>` and make the main page search plus a county index.
-- [ ] Use a host-only session cookie. Existing sessions need one fresh sign-in.
-- [ ] Switch every village to its new address with no redirect from the old subdomain. The site has only a few testers, so tell them the new link. Remove the wildcard DNS with the release.
-- [ ] Update the smoke suites that address villages by host, and the privacy notice, exit plan and deployment guide.
+- [x] Use a host-only session cookie. A session from before the change still works on the main host, and signing out clears it.
+- [x] Switch every village to its new address with no redirect from the old subdomain. A retired subdomain shows a 404 that names the main site.
+- [ ] Tell the testers the new link. Remove the wildcard Worker route and DNS record with the release.
+- [ ] On UAT, open Tideswell at `/derbyshire/tideswell`. Sign in from the village page, post, add an event and subscribe to the calendar and RSS feed. Check links stay inside the village and Village Hub home returns to the directory.
+- [x] Update the smoke suites that address villages by host, and the exit plan and deployment guide. The privacy notice needed no change.
 
 ## v0.15.0 — Resident reviews and contributions
 

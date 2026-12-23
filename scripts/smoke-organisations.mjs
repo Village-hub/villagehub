@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { request } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { villagePrefix } from './village-address.mjs';
 
 const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:8787');
 assert.equal(base.hostname, '127.0.0.1');
@@ -34,12 +35,14 @@ async function action(path, cookie, fields = {}, allowed = true) {
 }
 function home(path = '/', cookie = '', fields = null, status = 200, village = 'smokeorg') {
   return new Promise((resolve, reject) => {
-    const req = request({ path, method: fields ? 'POST' : 'GET', hostname: '127.0.0.1', port: base.port, headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', host: village + '.localhost:' + base.port } }, res => {
+    const req = request({ path: villagePrefix(village) + path, method: fields ? 'POST' : 'GET', hostname: '127.0.0.1', port: base.port, headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' } }, res => {
       if (res.statusCode !== status) reject(Error(path + ' ' + res.statusCode + ' ' + res.headers.location));
       let body = '';
       res.setEncoding('utf8');
       res.on('data', chunk => { body += chunk; });
-      res.on('end', () => resolve(body));
+      // Links inside a village carry its address. These checks are about content, so read
+      // them as village-relative. Prefixing itself is covered by smoke-location and smoke-village.
+      res.on('end', () => resolve(body.replaceAll('="' + villagePrefix(village) + '/', '="/')));
     }).on('error', reject);
     req.end(fields ? new URLSearchParams(fields).toString() : '');
   });
@@ -284,7 +287,7 @@ assert.ok((await get('/manage?section=village', admin)).includes('value="auto" c
 await change(site, { action: 'suspend' }, true);
 await home(publicPath, '', null, 403);
 assert.ok(!(await get('/?q=smokeorg')).includes('Smoke Organisations'));
-assert.ok(!(await get('/sitemap.xml')).includes('smokeorg.'));
+assert.ok(!(await get('/sitemap.xml')).includes('/v/smokeorg</loc>'));
 assert.ok((await home('/', '', null, 403)).includes('temporarily unavailable'));
 await home('/events.ics', '', null, 403);
 await home(eventPath, admin, event, 403);
@@ -298,6 +301,6 @@ await home('/submit', admin, suggestion);
 assert.match(await home(), /Shared library[\s\S]*?Unclaimed · <a [^>]*href="\/manage\?claim=/);
 assert.equal(d1('--command', "SELECT count(*) AS n FROM listings l JOIN villages v ON l.village_id=v.id WHERE v.slug='smokeorg' AND l.title='Shared library' AND l.owner_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM listing_owners o WHERE o.listing_id=l.id)")[0].n, 1);
 assert.ok((await home()).includes('New name'));
-assert.ok((await get('/sitemap.xml')).includes('smokeorg.'));
+assert.ok((await get('/sitemap.xml')).includes('/v/smokeorg</loc>'));
 assert.equal(d1('--command', "SELECT count(*) AS n FROM governance_events WHERE village_slug='smokeorg' AND action='village_registry_changed'")[0].n, 3);
 console.log('Profiles, event attribution, calendar filtering and village suspension checks passed.');

@@ -20,7 +20,7 @@ import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
 import { residentPanel, savedPage } from './residents.js';
 import { contributions, contributionPanel } from './contributions.js';
-import { villageDomain, villageHref } from '../lib/village.js';
+import { villageHref } from '../lib/village.js';
 import { onboardingVillages, findOrganisations, coverBudget, accountProfile, directoryVillages, homeVillage } from '../lib/db.js';
 import { approximateLocation, nearestFirst, postcodeDistrict, reordered, villageLocationForm } from '../lib/location.js';
 import { countyName, countyOptions } from '../lib/counties.js';
@@ -246,10 +246,9 @@ async function businessSettings(env, email, url) {
 }
 
 function accountSettings(env, email, memberships, profile) {
-  const domain = villageDomain(env);
   const villageLinks = memberships.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${memberships.map(m => `<li><a href="https://${escapeHtml(m.slug)}.${domain}">${escapeHtml(m.name)}</a> <span class="muted">(Village ${escapeHtml(m.role)})</span></li>`).join('\n        ')}
+        ${memberships.map(m => `<li><a href="${escapeHtml(villageHref(m.slug, null, env))}">${escapeHtml(m.name)}</a> <span class="muted">(Village ${escapeHtml(m.role)})</span></li>`).join('\n        ')}
       </ul>`
     : `<p class="muted">No village management roles. Joining as a resident is separate.</p>`;
 
@@ -485,7 +484,7 @@ function renderOnboardingCard(roleIntent) {
         <input id="ob-name" name="name" type="text" required maxlength="200" autocomplete="off" placeholder="e.g. Smoky Vale" style="${textInput}">
         <label for="ob-county">County *</label>
         <select id="ob-county" name="county" required style="${textInput}">${countyOptions()}</select>
-        <label for="ob-slug">Suggested subdomain (optional)</label>
+        <label for="ob-slug">Village web address (optional)</label>
         <input id="ob-slug" name="slug" type="text" maxlength="63" autocomplete="off" placeholder="leave blank to use the village name" style="${textInput}">
         <button type="submit">Create my village</button>
       </form>

@@ -22,7 +22,7 @@ import {
   MAGIC_LINK_TTL_MINUTES,
 } from '../lib/auth.js';
 import { ensureSiteOwner } from '../lib/roles.js';
-import { cookieDomainFor } from '../lib/village.js';
+import { villageDomain } from '../lib/village.js';
 import { sendMail } from '../lib/mail.js';
 import { clientIp, linkPerHourIp, linkPerDayGlobal } from '../lib/rate-limit.js';
 import { layout, escapeHtml } from '../lib/html.js';
@@ -158,15 +158,14 @@ export async function handleVerify(request, env) {
   // users row - deleting an account now invalidates its cookies immediately.
   const { value, maxAgeSeconds } = await createSession(env, email, userId);
   const secure = url.protocol === 'https:'; // local dev over http:// gets a non-Secure cookie so it sticks
-  // Domain-scoped cookie on the main domain + subdomains → one sign-in works everywhere (pure string logic).
-  const domain = cookieDomainFor(url.hostname, env);
+  // Host-only cookie. Villages share the main host, so one sign-in covers every village.
   // Until the account has a display name, a sign-in with no claim or task lands on the name
   // field in Manage. This covers every first sign-in. A claim or task keeps its own destination.
   const named = (await accountProfile(env, email))?.display_name;
   const destination = loginDestination(url);
   return new Response(null, {
     status: 302,
-    headers: { Location: !named && ['/', '/manage'].includes(destination) ? '/manage?account=1#my-account' : destination, 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure, domain }) },
+    headers: { Location: !named && ['/', '/manage'].includes(destination) ? '/manage?account=1#my-account' : destination, 'Set-Cookie': sessionCookie(SESSION_COOKIE, value, { maxAgeSeconds, secure }) },
   });
 }
 
@@ -174,11 +173,13 @@ export async function handleLogout(request, env) {
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { Allow: 'POST' } });
   const url = new URL(request.url);
   const secure = url.protocol === 'https:';
-  const domain = cookieDomainFor(url.hostname, env); // must match the setting cookie or clearing silently fails
-  return new Response(null, {
-    status: 302,
-    headers: { Location: '/', 'Set-Cookie': clearedSessionCookie(SESSION_COOKIE, secure, domain) },
-  });
+  const headers = new Headers({ Location: '/' });
+  headers.append('Set-Cookie', clearedSessionCookie(SESSION_COOKIE, secure));
+  // Sessions issued before v0.16.0 were shared with village subdomains. Clear that cookie too,
+  // or signing out would leave it in place.
+  const domain = villageDomain(env);
+  if (url.hostname === domain) headers.append('Set-Cookie', clearedSessionCookie(SESSION_COOKIE, secure, '.' + domain));
+  return new Response(null, { status: 302, headers });
 }
 
 /** Issue #13: GET confirmation page - one deliberate click consumes the token (form POST). */

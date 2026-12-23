@@ -233,6 +233,13 @@ export function saveVillageLocation(env, id, districts, latitude, longitude) {
     [districts, latitude, longitude, id]);
 }
 
+/** The village row at a county address, or by its site-wide slug, or null. */
+export function villageAt(env, { county, place, slug }) {
+  return county
+    ? getFirst(env, 'SELECT * FROM villages WHERE county = ? AND place = ?', [county, place])
+    : getFirst(env, 'SELECT * FROM villages WHERE slug = ?', [slug]);
+}
+
 /** Every village's name, slug and county, suspended ones included, for the similar-name check. */
 export function villageNames(env) {
   return getAll(env, 'SELECT slug, name, county, place FROM villages');
@@ -296,7 +303,7 @@ export async function openRequestedVillage(env, request, name, reviewer) {
  */
 export function directoryVillages(env, term = '', district = '') {
   const like = `%${String(term).replace(/[%_\\]/g, c => '\\' + c)}%`;
-  return getAll(env, `SELECT v.slug, v.name, v.county, v.latitude, v.longitude, COUNT(l.id) AS listing_count
+  return getAll(env, `SELECT v.slug, v.name, v.county, v.place, v.latitude, v.longitude, COUNT(l.id) AS listing_count
     FROM villages v
     LEFT JOIN listings l ON l.village_id = v.id AND l.status = 'published' AND l.archived_at IS NULL
     WHERE v.status = 'active' AND (? = '' OR v.name LIKE ? ESCAPE '\\' OR v.slug LIKE ? ESCAPE '\\'

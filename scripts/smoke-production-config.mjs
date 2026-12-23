@@ -32,7 +32,7 @@ const secrets = { SESSION_SECRET: 'test', SITE_OWNER_EMAILS: 'test@example.org',
 const live = { ...config.vars, ...secrets };
 const status = async (host, env) =>
   (await worker.fetch(new Request('https://' + host + '/api/health'), env)).status;
-for (const host of ['villagehub.uk', 'tideswell.villagehub.uk']) {
+for (const host of ['villagehub.uk']) {
   assert.equal(await status(host, live), 200);
   const http = 'http://' + host;
   for (const method of ['GET', 'HEAD']) {
@@ -59,6 +59,10 @@ for (const host of ['villagehub.uk', 'tideswell.villagehub.uk']) {
   assert.equal(await status(host, { ...live, DISPLAY_MAGIC_LINKS: 'false' }), 503);
   for (const key of Object.keys(secrets)) assert.equal(await status(host, { ...live, [key]: '' }), 503);
 }
+// Village subdomains are retired: nothing is served there, and the configuration guard still applies.
+assert.equal(await status('tideswell.villagehub.uk', live), 404);
+assert.equal(await status('tideswell.villagehub.uk', secrets), 503);
+assert.equal(await status('www.villagehub.uk', live), 200);
 assert.equal(await status('test.workers.dev', live), 503);
 assert.equal((await worker.fetch(new Request('http://localhost/api/health'), {})).status, 200);
 for (const [setting, expected] of [
@@ -67,7 +71,7 @@ for (const [setting, expected] of [
   ['proton', 'villagehub@proton.me'],
 ]) {
   const { vars } = productionConfig({ ...ids, PRODUCTION_CONTACT_ROLLBACK: setting });
-  for (const host of ['villagehub.uk', 'tideswell.villagehub.uk']) {
+  for (const host of ['villagehub.uk']) {
     const page = await worker.fetch(new Request('https://' + host + '/privacy'), { ...vars, ...secrets });
     assert.equal(page.status, 200);
     assert.ok((await page.text()).includes('mailto:' + expected));

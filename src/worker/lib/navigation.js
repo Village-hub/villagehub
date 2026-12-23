@@ -1,11 +1,10 @@
 import { escapeHtml } from './html.js';
-import { previewHref, uatHost } from './uat.js';
+import { localHref } from './uat.js';
 import { isVillageSlug } from './validate.js';
-import { slugFromHostname, villageHref, villageDomain } from './village.js';
+import { villageHref, villageDomain } from './village.js';
 
 export function hubHome(url, env) {
-  if (url.hostname.endsWith('.localhost')) return `${url.protocol}//localhost${url.port ? ':' + url.port : ''}/`;
-  return env.previewSlug || slugFromHostname(url.hostname, env) ? `https://${villageDomain(env)}/` : '/';
+  return env.previewSlug ? `https://${villageDomain(env)}/` : '/';
 }
 
 export function pageTrail(links, current) {
@@ -16,11 +15,11 @@ export function pageTrail(links, current) {
 }
 
 function primaryNavigation(url, env) {
-  const hostSlug = env.previewSlug || slugFromHostname(url.hostname, env);
+  const hostSlug = env.previewSlug;
   const listingSlug = url.pathname === '/manage' && url.searchParams.get('listings');
   const slug = listingSlug && isVillageSlug(listingSlug) ? listingSlug : hostSlug;
   const home = hubHome(url, env);
-  const village = slug ? villageHref(slug, url, env) + '/' : home + '#villages';
+  const village = !slug ? home + '#villages' : slug === hostSlug ? '/' : villageHref(slug, url, env) + '/';
   return `<nav aria-label="Main">
     <a href="${escapeHtml(home)}">Village Hub home</a>
     <a href="${escapeHtml(village)}">${slug ? 'View village' : 'Find a village'}</a>
@@ -55,12 +54,12 @@ export class PageTemplate {
 export async function pageNavigation(response, url, env) {
   const fresh = response instanceof PageTemplate;
   if (!fresh && (!response.body || !response.headers.get('Content-Type')?.startsWith('text/html'))) return response;
-  const preview = url.hostname === uatHost;
+  const domain = villageDomain(env);
   const template = fresh ? response.html : await response.text();
   const html = template.replace('<!--primary-navigation-->', () => primaryNavigation(url, env))
     .replace(/<(a|form|link)(?=\s)([^>]*?\s)(href|action)="([^"]*)"([^>]*)>/gi,
       (tag, name, before, key, href, after) => {
-        const target = preview ? previewHref(href, env.previewPrefix) : href;
+        const target = localHref(href, env.previewPrefix, domain);
         if (target !== href) tag = '<' + name + before + key + '="' + target + '"' + after + '>';
         if (name !== 'a' || !target || !isOffsite(target, url, env)) return tag;
         if (/\srel="/i.test(tag)) return tag.slice(0, -1) + ' target="_blank">';
