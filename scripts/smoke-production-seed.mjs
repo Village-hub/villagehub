@@ -49,6 +49,10 @@ for (const [host, path, status] of [
   assert.equal(response.status, status, url);
   const body = await response.text();
   assert.ok(!body.includes('[demo]'), url);
+  if (status === 200 && path === '/') {
+    assert.ok(body.includes('rel="canonical" href="' + url + '"'), url);
+    assert.ok(body.includes('property="og:url" content="' + url + '"'), url);
+  }
   if (!host && path === '/') assert.ok(body.includes('href="mailto:contact@villagehub.uk"'));
   if (host === '/v/missing') assert.ok(body.includes('Village not found') && body.includes('href="/"'));
   if (path === '/sitemap.xml') assert.ok(body.includes('<loc>https://villagehub.uk/derbyshire/tideswell</loc>'));
