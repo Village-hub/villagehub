@@ -60,6 +60,8 @@ export async function pageNavigation(response, url, env) {
   const html = template.replace('<!--primary-navigation-->', () => primaryNavigation(url, env))
     .replace(/<(a|form|link)(?=\s)([^>]*?\s)(href|action)="([^"]*)"([^>]*)>/gi,
       (tag, name, before, key, href, after) => {
+        // Preserve absolute page identities while adapting navigation and feed links.
+        if (name === 'link' && /\srel="canonical"/i.test(tag)) return tag;
         const target = localHref(href, env.previewPrefix, domain);
         if (target !== href) tag = '<' + name + before + key + '="' + target + '"' + after + '>';
         if (name !== 'a' || !target || !isOffsite(target, url, env)) return tag;

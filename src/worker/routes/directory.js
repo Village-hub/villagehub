@@ -44,7 +44,8 @@ export async function handleDirectory(request, env) {
   const name = email ? (await accountProfile(env, email))?.display_name : '';
   const who = escapeHtml(name || 'a Village Hub member');
 
-  const domain = villageDomain(env); // 'villagehub.uk' by default; env-overridable for self-hosters
+  const domain = villageDomain(env);
+  const home = escapeHtml((env.DEPLOYMENT_ENV === 'production' ? 'https://' + domain : url.origin) + '/');
 
   // One warm-themed card per live village. The name links to the village's address and the
   // count line stays close after each href (smoke-directory scans a 300-char window).
@@ -97,12 +98,12 @@ export async function handleDirectory(request, env) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Village Hub - every village deserves a hub</title>
-  <meta name="description" content="Village Hub is a free, open source community page for villages - tideswell.villagehub.uk and beyond. Find local clubs, pubs, groups and services in one place.">
-  <link rel="canonical" href="https://villagehub.uk/">
+  <meta name="description" content="Village Hub is a free, open source community page for villages including Tideswell. Find local clubs, pubs, groups and services in one place.">
+  <link rel="canonical" href="${home}">
   <meta property="og:title" content="Village Hub">
   <meta property="og:description" content="A free, community-owned home page for your village. Open source (AGPL-3.0).">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://villagehub.uk/">
+  <meta property="og:url" content="${home}">
   <meta property="og:image" content="https://villagehub.uk/img/og-villagehub.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">

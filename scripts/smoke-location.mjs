@@ -58,6 +58,9 @@ const env = {
   },
 };
 const preview = 'https://uat.villagehub.uk';
+const previewHome = await (await forward(new Request(preview + '/?q=Tideswell'), req => worker.fetch(req, env))).text();
+assert.ok(previewHome.includes('rel="canonical" href="' + preview + '/"'));
+assert.ok(previewHome.includes('property="og:url" content="' + preview + '/"'));
 const linkPage = await forward(new Request(preview + '/api/auth/request-link', {
   method: 'POST', headers: { origin: preview },
   body: new URLSearchParams({ email: 'preview@example.org' }),
