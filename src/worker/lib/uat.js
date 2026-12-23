@@ -14,3 +14,5 @@ export function localHref(href, prefix, domain) {
   if (href !== main && !href.startsWith(main + '/')) return href;
   return href.slice(main.length) || '/';
 }
+
+export const uatOrigin = 'https://uat.villagehub.uk';

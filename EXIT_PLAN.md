@@ -49,3 +49,9 @@
 ### Worker diagnostics
 
 Replace Cloudflare metrics and live logs with host request counts, duration and error metrics plus the existing fixed application error labels. No stored log history or telemetry SDK needs migration.
+
+## Optional UAT address
+
+The optional uat.villagehub.uk front end uses a Cloudflare Worker Custom Domain.
+On exit, drop the alias or replace src/uat-host.mjs with a reverse proxy preserving
+its fixed destination, origin checks, session cookie isolation and noindex header.

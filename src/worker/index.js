@@ -18,7 +18,7 @@ import { handleVillageHost } from './routes/village.js';
 import { handleDirectory } from './routes/directory.js';
 import { handlePrivacy, handleSitemap, handleRobots } from './routes/site.js';
 import { pageNavigation } from './lib/navigation.js';
-import { uatHost } from './lib/uat.js';
+import { uatHost, uatOrigin } from './lib/uat.js';
 import { villageAddress, villageDomain, villagePath } from './lib/village.js';
 import { villageAt } from './lib/db.js';
 import { handleCover } from './routes/covers.js';
@@ -132,6 +132,12 @@ export default {
     }
 
     try {
+      // Only the isolated Worker can render links for the optional UAT front door.
+      // Validate the real inbound host and Origin first. Never accept a caller-supplied URL.
+      if (!production && host === uatHost && request.headers.get('X-Village-UAT') === '1') {
+        url.hostname = new URL(uatOrigin).hostname;
+        request = new Request(url, request);
+      }
       // A village address is resolved here. The routes see the rest of the path, and the
       // prefix goes back on the page's links (lib/navigation.js) and on local redirects.
       const route = await villageRoute(request, url, env);

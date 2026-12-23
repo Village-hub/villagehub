@@ -1,5 +1,6 @@
 // Find your village: postcode search, nearest-first ordering and the private home village.
 // Runs the Worker against disposable SQLite only. No server, network or deployed database.
+import { forward } from '../src/uat-host.mjs';
 import worker from '../src/worker/index.js';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -56,6 +57,12 @@ const env = {
     batch: statements => statements.map(statement => statement.read ? statement.all() : statement.run()),
   },
 };
+const preview = 'https://uat.villagehub.uk';
+const linkPage = await forward(new Request(preview + '/api/auth/request-link', {
+  method: 'POST', headers: { origin: preview },
+  body: new URLSearchParams({ email: 'preview@example.org' }),
+}), req => worker.fetch(req, env));
+assert.ok((await linkPage.text()).includes(preview + '/api/auth/verify?token='));
 const base = 'http://localhost';
 const value = (sql, ...args) => Object.values(db.prepare(sql).get(...args) ?? {})[0];
 

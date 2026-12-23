@@ -113,3 +113,9 @@ Beta testers use production. Include covers in v0.13 with separate private Stand
 ## 0.15 · Cover validation and CPU
 
 Use the Images binding on upload only. Check bare VP8 dimensions and decode the entire frame into a disposable 16 × 9 PNG. A full-size validation PNG cost up to 10 ms on UAT. R2 receives the original 640 × 360 or smaller WebP. This removes WASM startup on unrelated routes. Keep the independent local decoder for tests and portability. The daily cap of 150 bounds this application's transformations to 4,650 per 31 UTC days per account. Check other account usage and the [free allowance](https://developers.cloudflare.com/images/pricing/) before promotion. Do not enable a paid plan. No production change until approval.
+
+## 2026-12-23 - Optional UAT hostname
+
+Keep UAT in its own account. A manually activated Worker Custom Domain in the DNS account
+can forward to the fixed UAT host without D1, storage or application secrets. It filters
+cookies and sets noindex. Activation requires separate approval. See DEPLOYMENT.md.
