@@ -203,6 +203,8 @@ export async function listingPage(env, email, params, url) {
   }
   const village = await db.listingVillage(env, params.get('listings'));
   if (!village) return fail('Village not found.');
+  // Reuse this lookup for the View village link in this request.
+  env.listingVillage = village;
   const moderator = await governs(env, email, village);
   if (params.has('share')) {
     const id = Number(params.get('share'));
@@ -230,7 +232,7 @@ export async function listingPage(env, email, params, url) {
   const l = edit === 'new' ? (moderator ? {} : null) : await db.managedListing(env, village.id, Number(edit));
   const ownsPage = Boolean(l?.id && await isListingOwner(env, email, l.id));
   if (!l || (!moderator && !ownsPage)) return fail('Listing unavailable.');
-  const home = villageHref(village.slug, url || { hostname: '' }, env);
+  const home = villageHref(village, url || { hostname: '' }, env);
   const trail = [['/manage', 'Manage']];
   if (ownsPage) trail.push(['/manage?section=business#owned-pages', 'My businesses and groups']);
   trail.push([home + '/', village.name]);

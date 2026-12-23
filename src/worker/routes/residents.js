@@ -49,7 +49,7 @@ export async function saveControl(env, email, type, id, knownSaved) {
 
 function savedRows(items, url, env, from) {
   return items.map(s => `<div class="resident-row">
-    <a href="${esc(villageHref(s.slug, url, env))}/${s.type}s/${s.id}">${esc(s.title)} · ${esc(s.name)}</a>
+    <a href="${esc(villageHref(s, url, env))}/${s.type}s/${s.id}">${esc(s.title)} · ${esc(s.name)}</a>
     ${s.starts_at ? esc(formatUkDateTime(s.starts_at)) : ''}
     ${form('remove/' + s.type + '/' + s.id, 'Remove', from)}</div>`).join('');
 }
@@ -74,7 +74,7 @@ export async function residentPanel(env, email, url) {
       <p><a href="${esc(directory)}/#villages">Find a village</a> and choose Join village on its page. Only the count is public.</p>
       ${villages.length ? '<p>Leaving clears your home choice for that village and keeps your saved items and management roles.</p>' : ''}
       ${villages.map(v => `<div class="resident-row">
-        ${v.status === 'active' ? `<a href="${esc(villageHref(v.slug, url, env))}">${esc(v.name)}</a>
+        ${v.status === 'active' ? `<a href="${esc(villageHref(v, url, env))}">${esc(v.name)}</a>
           ${v.is_home ? '<strong>Home village</strong>' : form('home/' + encodeURIComponent(v.slug), 'Make home', 'dashboard')}` :
           `<span>${esc(v.name)} · Unavailable</span>`}
         ${form('leave/' + encodeURIComponent(v.slug), 'Leave village', 'dashboard')}</div>`).join('')}
@@ -89,7 +89,7 @@ export async function residentHome(env, email, url) {
   const villages = (await joinedVillages(env, email)).filter(v => v.status === 'active');
   if (!villages.length) return '';
   const [posts, events] = await Promise.all([false, true].map(flag => residentUpdates(env, email, flag)));
-  const base = v => esc(villageHref(v.slug, url, env));
+  const base = v => esc(villageHref(v, url, env));
   const items = (rows, path) => rows.map(r => `<li>
     <small>${esc(r.name)} · ${esc(formatUkDateTime(r.starts_at || r.created_at))}</small>
     <a href="${base(r)}/${path}/${r.id}">${esc(r.title)}</a></li>`).join('');

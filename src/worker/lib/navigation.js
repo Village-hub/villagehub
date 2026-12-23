@@ -19,7 +19,8 @@ function primaryNavigation(url, env) {
   const listingSlug = url.pathname === '/manage' && url.searchParams.get('listings');
   const slug = listingSlug && isVillageSlug(listingSlug) ? listingSlug : hostSlug;
   const home = hubHome(url, env);
-  const village = !slug ? home + '#villages' : slug === hostSlug ? '/' : villageHref(slug, url, env) + '/';
+  const destination = env.listingVillage?.slug === slug ? env.listingVillage : slug;
+  const village = !slug ? home + '#villages' : slug === hostSlug ? '/' : villageHref(destination, url, env) + '/';
   return `<nav aria-label="Main">
     <a href="${escapeHtml(home)}">Village Hub home</a>
     <a href="${escapeHtml(village)}">${slug ? 'View village' : 'Find a village'}</a>

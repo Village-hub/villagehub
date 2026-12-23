@@ -133,7 +133,7 @@ function residentStatusQuery(villageId, email) {
 }
 
 export function joinedVillages(env, email) {
-  return getAll(env, `SELECT v.slug, v.name, v.status, r.is_home FROM village_residents r
+  return getAll(env, `SELECT v.slug, v.name, v.county, v.place, v.status, r.is_home FROM village_residents r
     JOIN villages v ON v.id = r.village_id JOIN users u ON u.id = r.user_id
     WHERE u.email = ? ORDER BY r.is_home DESC, v.name COLLATE NOCASE`, [email]);
 }
@@ -186,11 +186,11 @@ export function changeSave(env, email, type, id, save) {
 }
 
 export function savedItems(env, email) {
-  return getAll(env, `SELECT 'listing' AS type, f.listing_id AS id, l.title, v.name, v.slug, NULL AS starts_at
+  return getAll(env, `SELECT 'listing' AS type, f.listing_id AS id, l.title, v.name, v.slug, v.county, v.place, NULL AS starts_at
     FROM favourite_listings f JOIN users u ON u.id = f.user_id
     JOIN listings l ON l.id = f.listing_id JOIN villages v ON v.id = l.village_id
     WHERE u.email = ? AND v.status = 'active' AND l.status = 'published' AND l.archived_at IS NULL
-    UNION ALL SELECT 'event', e.id, e.title, v.name, v.slug, e.starts_at
+    UNION ALL SELECT 'event', e.id, e.title, v.name, v.slug, v.county, v.place, e.starts_at
     FROM saved_events s JOIN users u ON u.id = s.user_id
     JOIN events e ON e.id = s.event_id JOIN villages v ON v.id = e.village_id
     WHERE u.email = ? AND v.status = 'active' AND (e.listing_id IS NULL OR EXISTS
@@ -203,7 +203,7 @@ export function residentUpdates(env, email, events) {
   const source = events ? 'events' : 'posts';
   const fields = events ? 'a.title, a.starts_at' : 'substr(a.body,1,180) AS title, a.created_at';
   const order = events ? "AND a.starts_at >= datetime('now') ORDER BY a.starts_at" : 'ORDER BY a.created_at DESC';
-  return getAll(env, `SELECT a.id, v.name, v.slug, ${fields}
+  return getAll(env, `SELECT a.id, v.name, v.slug, v.county, v.place, ${fields}
     FROM village_residents r JOIN users u ON u.id = r.user_id
     JOIN villages v ON v.id = r.village_id JOIN ${source} a ON a.village_id = v.id
     LEFT JOIN listings l ON l.id = a.listing_id AND l.village_id = v.id
@@ -551,7 +551,7 @@ export function villagesWithoutOwners(env) {
 
 /* Listing management. Keep private contact data out of public queries. */
 export function listingVillage(env, slug) {
-  return getFirst(env, "SELECT id, name, slug, moderation_level FROM villages WHERE slug = ? AND status = 'active'", [slug]);
+  return getFirst(env, "SELECT id, name, slug, county, place, moderation_level FROM villages WHERE slug = ? AND status = 'active'", [slug]);
 }
 
 export function managedListing(env, villageId, id) {
@@ -578,7 +578,7 @@ export function publishedNamesakes(env, villageId, title) {
 }
 
 export function onboardingVillages(env) {
-  return getAll(env, "SELECT id, slug, name FROM villages WHERE status = 'active' ORDER BY name");
+  return getAll(env, "SELECT id, slug, name, county, place FROM villages WHERE status = 'active' ORDER BY name");
 }
 
 export function organisationDestinations(env, source, email) {
@@ -829,7 +829,7 @@ export function myPendingClaims(env, email) {
 }
 
 export function listingQueues(env, email, siteOwner) {
-  return getAll(env, `SELECT v.name, v.slug, COUNT(c.id) AS requests,
+  return getAll(env, `SELECT v.name, v.slug, v.county, v.place, COUNT(c.id) AS requests,
     (SELECT count(*) FROM listings b WHERE b.village_id = v.id
       AND b.status = 'published' AND b.archived_at IS NULL) AS published,
     (SELECT count(*) FROM events e LEFT JOIN listings b ON b.id = e.listing_id AND b.village_id = v.id
