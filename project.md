@@ -4,15 +4,15 @@
 
 **First village:** Tideswell (`villagehub.uk/derbyshire/tideswell`). New villages self-register. A signed-in request is created straight away unless a similar village exists. A **Site Owner** (see [roles](docs/ROLES.md)) reviews the rest.
 
-## Contributor handover · 21 December 2026
+## Contributor handover · 23 December 2026
 
-[v0.15.0](https://github.com/Village-hub/villagehub/releases/tag/v0.15.0) is live on production at `ac5149d` with schema 0026. [Deployment #162](https://github.com/Village-hub/villagehub/actions/runs/50815016499) verified the encrypted backup, migrations and public checks. [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) starts on UAT with organisation-owner promotion checks. County routing remains planned.
+[v0.15.0](https://github.com/Village-hub/villagehub/releases/tag/v0.15.0) is live on production at `ac5149d` with schema 0026. [Deployment #162](https://github.com/Village-hub/villagehub/actions/runs/50815016499) verified the encrypted backup, migrations and public checks. [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) is on UAT with county paths, host-only sessions and organisation-owner promotion checks. Production promotion needs sign-off.
 
 ### Start here
 
 1. Read [CONTRIBUTING.md](./CONTRIBUTING.md). Fetch origin, branch from `origin/uat` and open a focused PR into `uat`. Keep the UAT branch permanent. Only promote to `main` by PR after sign-off. Production deployment needs separate explicit approval.
 2. Follow the [local setup](README.md#local-development) and [testing guide](docs/TESTING.md).
-3. [Cloudflare UAT](https://village-hub.askewholdings.workers.dev/) serves [Tideswell](https://village-hub.askewholdings.workers.dev/derbyshire/tideswell) at the same path as production. UAT displays sign-in links to anyone, so use synthetic data only. No production credentials are needed to contribute.
+3. [Cloudflare UAT](https://uat.villagehub.uk/) serves [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) at its new county path. UAT displays sign-in links to anyone, so use synthetic data only. No production credentials are needed to contribute.
 
 ### Next releases
 
@@ -26,7 +26,7 @@ Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only be
 | v0.13.0 | Resident membership, home village, personalised updates, favourites and saved events. Wider directory and one moderated cover per business or group. |
 | [v0.14.0](docs/ROADMAP.md#v0140--easier-business-and-group-management) | Clear navigation between villages, public pages and management. Easier page and cover editing, optional facilities and features, business availability options (regular hours, Call anytime or No fixed hours), recurring group meetings and usability testing with older residents. Display names and retrospective village review remain planned. |
 | [v0.15.0](docs/ROADMAP.md#v0150--resident-reviews-and-contributions) | Released via #162 on 21 December 2026 on schema 0026. Includes reviews, contributions, saved items, accessible navigation, sign-in returns, form recovery, D1 pagination, bounded calendars and 640 × 360 covers. [UAT CPU tests](docs/PERFORMANCE.md) are paused after #154. First requests and uploads still need headroom. #155 moves moderation navigation to Manage and simplifies sharing. Optional GitHub verification remains open. #156 replaces long dashes with plain hyphens. #157 is the final code change on schema 0026: postcode search, nearer villages first, Find My Village, an account menu with display names, and automatic creation of new villages unless a similar one exists. #158 adds shared guidance for Codex and Claude Code in `AGENTS.md` and `CLAUDE.md`. |
-| [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) | UAT starts with the owner guard. #167 adds a county to villages and requests on schema 0027. Villages are then served at one address, `villagehub.uk/<county>/<village>`, with host-only sessions and no redirect from the retired subdomains. County pages and the sitemap split are still to do. |
+| [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) | #163 protects promotions. #164-166 update listings, Manage and announcements. #167 adds a county to villages and requests on schema 0027. #168-169 serve villages at one address, `villagehub.uk/<county>/<village>`, with host-only sessions and no redirect from the retired subdomains. #170 adds the UAT hostname, #171 adds county editing in Village admin and #172 preserves absolute canonical links. County pages and a sitemap split are follow-ups. |
 | v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
 
 **Later backlog** · Explore optional logos beside business and group names on village directory cards, separate from cover photos. Consider images for posts and events and a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
