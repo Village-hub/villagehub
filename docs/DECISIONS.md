@@ -61,9 +61,23 @@ Use aggregate metrics and live diagnostics first. Stored request metadata could 
 - A first sign-in lands on the main page. A person icon there shows the session, with Sign out and, for an account that belongs to no village, Find My Village. That page joins the chosen village and makes it home through resident membership (`village_residents.is_home`), so there is one home village model. Choosing stays optional because most villages are not listed yet. It is immediate and grants no role.
 - When the host reports a rough location, the directory lists nearer villages first while browsing. It never claims to know where someone lives and stores nothing. The location comes from the visitor's internet provider and is often a nearby town, so it only orders the list. Other hosts keep the alphabetical order. See the [exit plan](../EXIT_PLAN.md#rough-visitor-location).
 
+### 2026-12-23 · One routing mode for village addresses
+
+- `index.js` resolves `/<county>/<place>` to a village, hands the routes the rest of the path and puts the prefix back on links and local redirects. This is the path handling the UAT Worker already used, now on every host, so production, UAT and local runs behave the same.
+- `/v/<slug>` addresses a village by its site-wide slug. It serves a village that has no county yet and redirects to the county address once one is set. Manage links use it, so they need no county lookup.
+- Sessions are host-only. Resolving the address costs one indexed read, and the village pages reuse that row.
+- A retired village subdomain shows a 404 that names the main site. There is no redirect, as agreed for a site with only a few testers.
+
+### 2026-12-21 · Counties come from a fixed list and the slug stays the site-wide key
+
+- A village's county is chosen from a fixed list in `src/worker/lib/counties.js`, never typed. Free text would give one place several spellings and addresses. The list uses England's ceremonial counties, Wales's preserved counties, Scotland's historic counties and Northern Ireland's six counties. Scotland uses historic counties such as Perthshire and Inverness-shire because residents use those names, where council areas such as Highland cover too much ground. Northern Ireland lists Derry, the name most residents use.
+- Migration 0027 adds `villages.county` and `villages.place`, the label inside the county. A place is unique within its county. `villages.slug` stays unique across the site because cover addresses, Manage links and the audit log use it, and SQLite cannot drop that rule without rebuilding the table. A place name another county already uses gets its county added to the slug, so Newton in Cheshire is `newton-cheshire` internally and `/cheshire/newton` in its address.
+- Two villages with the same name in one county are told apart by somewhere nearby in the web address, such as `wootton-woodstock`. The second requester chooses it and a Site Owner checks the request.
+- The similar-name check compares within the county, since the same name elsewhere is a different place. A village with no county yet still matches anywhere. Only a Site Owner changes a village's county, and the change is audited.
+
 ### 2026-12-21 · County paths replace village subdomains in v0.16.0
 
-- Each village will have one address at `villagehub.uk/<county>/<village>`. Subdomains stop being offered. `tideswell.villagehub.uk` redirects permanently during the transition.
+- Each village will have one address at `villagehub.uk/<county>/<village>`. Subdomains stop being offered. Old subdomain addresses get no redirect, because the site has only a few testers who can be told the new link.
 - Subdomains cannot scale to many villages with the same name. They also split search ranking, risk a separate web-filter rating per village and need domain-wide cookies. UAT already serves villages from paths, so one routing mode replaces two.
 - Having both would keep the wildcard DNS and cookie handling for a short address only uniquely named villages could use. The work is listed in the [release checklist](ROADMAP.md#v0160---county-paths-for-villages) and starts after v0.15.0 sign-off.
 
@@ -99,3 +113,13 @@ Beta testers use production. Include covers in v0.13 with separate private Stand
 ## 0.15 · Cover validation and CPU
 
 Use the Images binding on upload only. Check bare VP8 dimensions and decode the entire frame into a disposable 16 × 9 PNG. A full-size validation PNG cost up to 10 ms on UAT. R2 receives the original 640 × 360 or smaller WebP. This removes WASM startup on unrelated routes. Keep the independent local decoder for tests and portability. The daily cap of 150 bounds this application's transformations to 4,650 per 31 UTC days per account. Check other account usage and the [free allowance](https://developers.cloudflare.com/images/pricing/) before promotion. Do not enable a paid plan. No production change until approval.
+
+## 2026-12-23 - Optional UAT hostname
+
+Keep UAT in its own account. A manually activated Worker Custom Domain in the DNS account
+can forward to the fixed UAT host without D1, storage or application secrets. It filters
+cookies and sets noindex. Activation requires separate approval. See DEPLOYMENT.md.
+
+## 2026-12-23 - County path release scope
+
+The dedicated UAT hostname is active. Keep its exact route when retiring the production wildcard. Site Owners can change a county in either Village admin or the registry (#171). A county change moves public links. Keep canonical metadata absolute on both hosts (#172). County landing pages and a county sitemap split can follow the routing release.

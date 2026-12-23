@@ -21,6 +21,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { request as nodeRequest } from 'node:http';
+import { villagePrefix } from './village-address.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8787';
@@ -108,9 +109,9 @@ function vfetch(pathname, { host = VILLAGE_HOST, method = 'GET', headers = {}, b
   return new Promise((resolve, reject) => {
     const req = nodeRequest(
       {
-        hostname: host,
+        hostname: '127.0.0.1',
         port: Number(new URL(BASE).port || (new URL(BASE).protocol === 'https:' ? 443 : 80)),
-        path: pathname,
+        path: villagePrefix(host) + pathname,
         method,
         headers,
         // Node 24 calls custom lookups with all:true - must return an address array.
@@ -191,16 +192,16 @@ if (!ownerCookie) { console.error(`No session for ${OWNER_EMAIL} - is ${LOG} bei
 {
   const anonHtml = await (await vfetch('/')).text();
   check('village home renders for anonymous visitors', anonHtml.includes('Smoke Phase Five'));
-  check('anonymous visitor sees no Post-to-feed button', !anonHtml.includes('href="/post"'));
+  check('anonymous visitor sees no Post-to-feed button', !anonHtml.includes('/post"'));
 
   const ownerHome = await (await vfetch('/', { headers: { cookie: ownerCookie } })).text();
   check('signed-in village home greets the user', ownerHome.includes('Signed in as'));
-  check('owner sees the Post-to-feed button on village home', ownerHome.includes('href="/post"'));
+  check('owner sees the Post-to-feed button on village home', ownerHome.includes(`href="${villagePrefix(VILLAGE_HOST)}/post"`));
 
   const membership = d1(`SELECT vm.role FROM village_members vm JOIN users u ON u.id = vm.user_id WHERE vm.village_id = ${VID} AND u.email = '${OWNER_EMAIL}'`);
   check('owner fixture has Village Owner membership', membership.length === 1 && membership[0].role === 'owner');
 
-  const dashHtml = await (await fetch(`${BASE}/manage`, { headers: { cookie: ownerCookie } })).text();
+  const dashHtml = await (await fetch(`${BASE}/manage?section=account`, { headers: { cookie: ownerCookie } })).text();
   check('/manage dashboard lists the owned village for its owner', dashHtml.includes('Smoke Phase Five') || dashHtml.includes(VILLAGE_SLUG));
 }
 
@@ -245,7 +246,7 @@ let editorCookie;
   const membership = d1(`SELECT vm.role FROM village_members vm JOIN users u ON u.id = vm.user_id WHERE vm.village_id = ${VID} AND u.email = '${EDITOR_EMAIL}'`);
   check('editor identity holds the editor role in D1', membership.length === 1 && membership[0].role === 'editor');
 
-  const edDash = await (await fetch(`${BASE}/manage`, { headers: { cookie: editorCookie } })).text();
+  const edDash = await (await fetch(`${BASE}/manage?section=account`, { headers: { cookie: editorCookie } })).text();
   check('editor dashboard lists the moderatable village', edDash.includes('Smoke Phase Five') || edDash.includes(VILLAGE_SLUG));
 
   // Editor privileges alone do not confer publishing rights.
@@ -374,10 +375,10 @@ let editorCookie;
   // The demoted user can no longer manage ownership; the new owner's dashboard shows the card.
   const refusedAdd = await postForm(`/api/manage/villages/${VILLAGE_SLUG}/listings/owners`, plainCookie, { listing_id: String(listingId), action: 'add', email: PLAIN_EMAIL });
   check('demoted user cannot manage ownership after transfer', refusedAdd.status === 302 && refusedAdd.location.includes('Only an owner of that listing'));
-  const edDash = await (await fetch(`${BASE}/manage`, { headers: { cookie: editorCookie } })).text();
+  const edDash = await (await fetch(`${BASE}/manage?section=business`, { headers: { cookie: editorCookie } })).text();
   check('new primary owner sees their pages with succession forms', edDash.includes('My businesses and groups') && edDash.includes('Transfer ownership to them'));
   // …and the demoted user's dashboard shows no such card (it renders only for listing owners).
-  const plainDash = await (await fetch(`${BASE}/manage`, { headers: { cookie: plainCookie } })).text();
+  const plainDash = await (await fetch(`${BASE}/manage?section=business`, { headers: { cookie: plainCookie } })).text();
   check('demoted user sees no owned pages', !plainDash.includes('My businesses and groups'));
 
   // Cleanup so later sections/runs start clean: remove the succession listing (cascades owners).

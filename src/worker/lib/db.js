@@ -133,7 +133,7 @@ function residentStatusQuery(villageId, email) {
 }
 
 export function joinedVillages(env, email) {
-  return getAll(env, `SELECT v.slug, v.name, v.status, r.is_home FROM village_residents r
+  return getAll(env, `SELECT v.slug, v.name, v.county, v.place, v.status, r.is_home FROM village_residents r
     JOIN villages v ON v.id = r.village_id JOIN users u ON u.id = r.user_id
     WHERE u.email = ? ORDER BY r.is_home DESC, v.name COLLATE NOCASE`, [email]);
 }
@@ -186,11 +186,11 @@ export function changeSave(env, email, type, id, save) {
 }
 
 export function savedItems(env, email) {
-  return getAll(env, `SELECT 'listing' AS type, f.listing_id AS id, l.title, v.name, v.slug, NULL AS starts_at
+  return getAll(env, `SELECT 'listing' AS type, f.listing_id AS id, l.title, v.name, v.slug, v.county, v.place, NULL AS starts_at
     FROM favourite_listings f JOIN users u ON u.id = f.user_id
     JOIN listings l ON l.id = f.listing_id JOIN villages v ON v.id = l.village_id
     WHERE u.email = ? AND v.status = 'active' AND l.status = 'published' AND l.archived_at IS NULL
-    UNION ALL SELECT 'event', e.id, e.title, v.name, v.slug, e.starts_at
+    UNION ALL SELECT 'event', e.id, e.title, v.name, v.slug, v.county, v.place, e.starts_at
     FROM saved_events s JOIN users u ON u.id = s.user_id
     JOIN events e ON e.id = s.event_id JOIN villages v ON v.id = e.village_id
     WHERE u.email = ? AND v.status = 'active' AND (e.listing_id IS NULL OR EXISTS
@@ -203,7 +203,7 @@ export function residentUpdates(env, email, events) {
   const source = events ? 'events' : 'posts';
   const fields = events ? 'a.title, a.starts_at' : 'substr(a.body,1,180) AS title, a.created_at';
   const order = events ? "AND a.starts_at >= datetime('now') ORDER BY a.starts_at" : 'ORDER BY a.created_at DESC';
-  return getAll(env, `SELECT a.id, v.name, v.slug, ${fields}
+  return getAll(env, `SELECT a.id, v.name, v.slug, v.county, v.place, ${fields}
     FROM village_residents r JOIN users u ON u.id = r.user_id
     JOIN villages v ON v.id = r.village_id JOIN ${source} a ON a.village_id = v.id
     LEFT JOIN listings l ON l.id = a.listing_id AND l.village_id = v.id
@@ -233,9 +233,27 @@ export function saveVillageLocation(env, id, districts, latitude, longitude) {
     [districts, latitude, longitude, id]);
 }
 
-/** Every village's name and subdomain, suspended ones included, for the similar-name check. */
+/** The village row at a county address, or by its site-wide slug, or null. */
+export function villageAt(env, { county, place, slug }) {
+  return county
+    ? getFirst(env, 'SELECT * FROM villages WHERE county = ? AND place = ?', [county, place])
+    : getFirst(env, 'SELECT * FROM villages WHERE slug = ?', [slug]);
+}
+
+/** Every village's name, slug and county, suspended ones included, for the similar-name check. */
 export function villageNames(env) {
-  return getAll(env, 'SELECT slug, name FROM villages');
+  return getAll(env, 'SELECT slug, name, county, place FROM villages');
+}
+
+/** Set a village's county, keeping its place label. False when that county already has the place. */
+export async function saveVillageCounty(env, village, county) {
+  try {
+    await run(env, 'UPDATE villages SET county = ?, place = ? WHERE id = ?',
+      [county, village.place || village.slug, village.id]);
+    return true;
+  } catch {
+    return false; // idx_villages_county_place
+  }
 }
 
 /** True when this account already had a village created automatically in the last day. */
@@ -247,20 +265,30 @@ export async function autoVillageToday(env, email) {
 }
 
 /** The pending request a person has just made, if it is still waiting. */
-export function pendingVillageRequest(env, email, slug) {
+export function pendingVillageRequest(env, email, slug, county) {
   return getFirst(env, `SELECT * FROM village_requests
-    WHERE status = 'pending' AND contact_email = ? AND requested_slug = ?`, [email, slug]);
+    WHERE status = 'pending' AND contact_email = ? AND requested_slug = ? AND requested_county = ?`,
+    [email, slug, county]);
 }
 
 /**
  * Turn a pending request into a live village with its starter categories. Returns the new
- * village, or null when the subdomain is taken (the unique slug also stops a double submit).
+ * village, or null when its county already has that place (the unique indexes also stop a
+ * double submit). The slug is the site-wide key, so a place name another county already
+ * uses gets its county added: 'newton' in Cheshire becomes 'newton-cheshire'.
  */
 export async function openRequestedVillage(env, request, name, reviewer) {
-  const slug = request.requested_slug;
-  if (await getFirst(env, 'SELECT id FROM villages WHERE slug = ?', [slug])) return null;
+  const place = request.requested_slug;
+  const county = request.requested_county || '';
+  if (county && await getFirst(env, 'SELECT id FROM villages WHERE county = ? AND place = ?', [county, place])) return null;
+  let slug = place;
+  if (await getFirst(env, 'SELECT id FROM villages WHERE slug = ?', [slug])) {
+    if (!county) return null;
+    slug = place.slice(0, 62 - county.length).replace(/-+$/, '') + '-' + county;
+    if (await getFirst(env, 'SELECT id FROM villages WHERE slug = ?', [slug])) return null;
+  }
   try {
-    await createApprovedVillage(env, slug, name);
+    await createApprovedVillage(env, slug, name, county, place);
   } catch {
     return null;
   }
@@ -275,7 +303,7 @@ export async function openRequestedVillage(env, request, name, reviewer) {
  */
 export function directoryVillages(env, term = '', district = '') {
   const like = `%${String(term).replace(/[%_\\]/g, c => '\\' + c)}%`;
-  return getAll(env, `SELECT v.slug, v.name, v.latitude, v.longitude, COUNT(l.id) AS listing_count
+  return getAll(env, `SELECT v.slug, v.name, v.county, v.place, v.latitude, v.longitude, COUNT(l.id) AS listing_count
     FROM villages v
     LEFT JOIN listings l ON l.village_id = v.id AND l.status = 'published' AND l.archived_at IS NULL
     WHERE v.status = 'active' AND (? = '' OR v.name LIKE ? ESCAPE '\\' OR v.slug LIKE ? ESCAPE '\\'
@@ -523,16 +551,16 @@ export function villagesWithoutOwners(env) {
 
 /* Listing management. Keep private contact data out of public queries. */
 export function listingVillage(env, slug) {
-  return getFirst(env, "SELECT id, name, slug, moderation_level FROM villages WHERE slug = ? AND status = 'active'", [slug]);
+  return getFirst(env, "SELECT id, name, slug, county, place, moderation_level FROM villages WHERE slug = ? AND status = 'active'", [slug]);
 }
 
 export function managedListing(env, villageId, id) {
   return getFirst(env, 'SELECT * FROM listings WHERE village_id = ? AND id = ?', [villageId, id]);
 }
 
-export function createApprovedVillage(env, slug, name) {
+export function createApprovedVillage(env, slug, name, county = '', place = slug) {
   return batch(env, [
-    { sql: "INSERT INTO villages (slug, name, moderation_level) VALUES (?, ?, 'approve_all')", params: [slug, name] },
+    { sql: "INSERT INTO villages (slug, name, moderation_level, county, place) VALUES (?, ?, 'approve_all', ?, ?)", params: [slug, name, county, place] },
     { sql: `INSERT INTO categories (village_id, name, slug, sort_order)
       SELECT id, 'Shops', 'shops', 4 FROM villages WHERE slug = ?
       UNION ALL SELECT id, 'Services', 'services', 5 FROM villages WHERE slug = ?`, params: [slug, slug] }
@@ -550,7 +578,7 @@ export function publishedNamesakes(env, villageId, title) {
 }
 
 export function onboardingVillages(env) {
-  return getAll(env, "SELECT id, slug, name FROM villages WHERE status = 'active' ORDER BY name");
+  return getAll(env, "SELECT id, slug, name, county, place FROM villages WHERE status = 'active' ORDER BY name");
 }
 
 export function organisationDestinations(env, source, email) {
@@ -801,7 +829,8 @@ export function myPendingClaims(env, email) {
 }
 
 export function listingQueues(env, email, siteOwner) {
-  return getAll(env, `SELECT v.name, v.slug, COUNT(c.id) AS requests,
+  return getAll(env, `SELECT v.name, v.slug, v.county, v.place, v.postcode_districts, v.latitude, v.longitude,
+    COUNT(c.id) AS requests,
     (SELECT count(*) FROM listings b WHERE b.village_id = v.id
       AND b.status = 'published' AND b.archived_at IS NULL) AS published,
     (SELECT count(*) FROM events e LEFT JOIN listings b ON b.id = e.listing_id AND b.village_id = v.id
@@ -972,7 +1001,7 @@ export function registryVillage(env, slug) {
 
 export function registryRows(env) {
   return getAll(env, `SELECT v.id, v.name, v.slug, v.status, v.moderation_level, v.created_at,
-    v.postcode_districts, v.latitude, v.longitude,
+    v.postcode_districts, v.latitude, v.longitude, v.county,
     (SELECT count(*) FROM village_members WHERE village_id = v.id) AS members,
     (SELECT count(*) FROM listings WHERE village_id = v.id) AS listings,
     (SELECT count(*) FROM posts WHERE village_id = v.id) AS posts,

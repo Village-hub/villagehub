@@ -1,0 +1,13 @@
+{
+  "name": "village-hub-uat-host",
+  "main": "src/uat-host.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "uat.villagehub.uk",
+      "custom_domain": true
+    }
+  ]
+}

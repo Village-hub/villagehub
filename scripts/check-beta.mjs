@@ -3,7 +3,8 @@ import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 
 const home = 'https://villagehub.uk';
-const village = 'https://tideswell.villagehub.uk';
+const path = '/derbyshire/tideswell';
+const village = home + path;
 
 export async function checkBeta(version, request = fetch) {
   const failures = [];
@@ -28,7 +29,7 @@ export async function checkBeta(version, request = fetch) {
     });
     await check(origin + ' page and metadata', origin + '/', async res => {
       const body = await res.text();
-      if (origin === village) listing = body.match(/href="(\/listings\/\d+)"/)?.[1];
+      if (origin === village) listing = body.match(/href="\/derbyshire\/tideswell(\/listings\/\d+)"/)?.[1];
       return html(res) && body.includes('rel="canonical" href="' + origin + '/"') &&
         body.includes('property="og:url" content="' + origin + '/"') &&
         /property="og:title" content="[^"]+"/.test(body) &&
@@ -36,7 +37,7 @@ export async function checkBeta(version, request = fetch) {
     });
   }
   await check('directory search', home + '/?q=Tideswell', async res =>
-    (await res.text()).includes('href="' + village + '"'));
+    (await res.text()).includes('href="' + path + '"'));
   if (listing) {
     await check('public listing', village + listing, async res =>
       html(res) && (await res.text()).includes('/events?listing_id=' + listing.split('/').pop()));

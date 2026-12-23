@@ -34,16 +34,17 @@ async function render(url, env = {}) {
   return result.text();
 }
 
-const html = await render('http://tideswell.localhost:8787/events/manage');
-assert.ok(html.includes('href="http://localhost:8787/">Village Hub home'));
-assert.ok(html.includes('href="http://tideswell.localhost:8787/">View village'));
+const inVillage = { previewSlug: 'tideswell', previewPrefix: '/derbyshire/tideswell' };
+const html = await render('http://localhost:8787/events/manage', inVillage);
+assert.ok(html.includes('href="/">Village Hub home'));
+assert.ok(html.includes('href="/derbyshire/tideswell/">View village'));
 assert.ok(html.includes('<a href="#section">') && html.includes('<a href="mailto:user@example.org">'));
 assert.ok(html.includes('<form method="post">'));
 assert.ok(html.includes('rel="noopener noreferrer" target="_blank"'));
-assert.ok(html.includes('<a href="http://localhost:8787/">Village Hub home'));
-const village = await render('https://hill.villagehub.uk/events');
-for (const href of ['/manage', '?month=2027-01', 'tel:01234567890',
-  'https://villagehub.uk/', 'https://tideswell.villagehub.uk/listings/1']) {
+assert.ok(html.includes('<a href="/">Village Hub home'));
+const village = await render('https://villagehub.uk/events', { previewSlug: 'hill', previewPrefix: '/v/hill' });
+for (const href of ['/v/hill/manage', '?month=2027-01', 'tel:01234567890',
+  '/', 'https://tideswell.villagehub.uk/listings/1']) {
   assert.ok(village.includes(`<a href="${href}">`), href);
 }
 assert.ok(village.includes('target="_blank" rel="noopener" href="https://villagehub.uk.example.org/"'));
@@ -51,7 +52,7 @@ assert.ok(village.includes('href="//facebook.com/groups/test" rel="noopener" tar
 assert.ok((await render('https://example.net/', { VILLAGE_DOMAIN: 'example.net' }))
   .includes('<a href="https://hill.example.net/">'));
 assert.ok((await render('https://villagehub.uk/manage?listings=tideswell&edit=2'))
-  .includes('href="https://tideswell.villagehub.uk/">View village'));
+  .includes('href="/v/tideswell/">View village'));
 assert.ok((await render('https://villagehub.uk/manage?listings=bad.example'))
   .includes('href="/#villages">Find a village'));
 console.log('Navigation checks passed.');

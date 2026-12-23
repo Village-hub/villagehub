@@ -14,21 +14,30 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ## v0.16.0 - County paths for villages
 
-Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one address at `villagehub.uk/<county>/<village>`, for example `villagehub.uk/derbyshire/tideswell`. Village subdomains are retired. Start after v0.15.0 is signed off. Nothing is built yet.
+Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one address at `villagehub.uk/<county>/<village>`, for example `villagehub.uk/derbyshire/tideswell`. UAT uses county paths (#168, #169) and the dedicated [UAT hostname](https://uat.villagehub.uk/) (#170). Production still needs sign-off.
 
-- [ ] Decide what a county is. Ceremonial counties are suggested for England because residents recognise them and they rarely change. Agree the equivalent for Scotland, Wales and Northern Ireland, and whether the list is fixed.
-- [ ] Decide how two villages with the same name in one county are told apart, such as a parish or nearby town in the name.
-- [ ] Add a county to `villages` and `village_requests` with an additive migration. Make the village name unique within its county. Add a county field to the request form and the similar-name check.
-- [ ] Serve villages from paths on the main host. Reuse the path handling in `lib/uat.js` so UAT and production share one routing mode. Keep county names and reserved words such as `manage` and `api` from clashing.
-- [ ] Update `villageHref` and every absolute link: emails, RSS, ICS, canonical and Open Graph tags and the sitemap. Split the sitemap by county before it nears 50,000 addresses.
-- [ ] Add county pages at `/<county>` and make the main page search plus a county index.
-- [ ] Use a host-only session cookie. Existing sessions need one fresh sign-in.
-- [ ] Redirect `tideswell.villagehub.uk` permanently to its new address, including feeds and calendar links. This is one fixed rule for the transition, with no subdomains for new villages. Remove the wildcard DNS once traffic stops.
-- [ ] Update the smoke suites that address villages by host, and the privacy notice, exit plan and deployment guide.
+- [x] Protect both permanent branches, allow independent owner merges, require contributor review on UAT and restrict production promotions to organisation owners. See [deployment checks](DEPLOYMENT.md#production-delivery-from-main) and `scripts/smoke-production-deploy.mjs`.
+- [x] Verified on UAT after #171. Village admin saved Tideswell at 53.28, -1.77 with SK17 and postcode search returned its card. HTTP /app.js redirected to HTTPS on both UAT and production.
+- [x] Fix the county list in `src/worker/lib/counties.js`: the 48 ceremonial counties of England, the 8 preserved counties of Wales, the 33 historic counties of Scotland, such as Perthshire, Ayrshire and Inverness-shire, and the 6 counties of Northern Ireland, with Derry as most residents call it.
+- [x] Tell two villages with the same name in one county apart by something nearby in the web address, such as `wootton-woodstock`. The request form says so when the address is taken, and the similar-name check sends the request to a Site Owner.
+- [x] Add a county to `villages` and `village_requests` with additive migration 0027. A place is unique within its county and `villages.slug` stays the site-wide key. The request forms ask for a county and the similar-name check compares within it. A Site Owner sets the county of an existing village in Village admin (#171) or the registry.
+- [x] Tested #167 and #171 on UAT. A second Tideswell in Cheshire was accepted, its duplicate was rejected and the registry refused a collision with Derbyshire. A Site Owner could change the county in the registry and Village admin.
+- [x] Serve villages from paths on the main host, with one routing mode for production, UAT and local runs. County names come from the fixed list, so they cannot clash with routes such as `manage` and `api`. A village with no county yet is served at `/v/<slug>`, which redirects to the county address once one is set.
+- [x] Update `villageHref` and every absolute link: emails, RSS, ICS, canonical and Open Graph tags and the sitemap.
+- [x] Use a host-only session cookie. A session from before the change still works on the main host, and signing out clears it.
+- [x] Switch every village to its new address with no redirect from the old subdomain. A retired subdomain shows a 404 that names the main site.
+- [ ] Tell the testers the new link. After production verification remove the wildcard Worker route and DNS record. Keep the exact UAT route and custom domain.
+- [x] Tested #168-171 on UAT. Signed in from Derbyshire Tideswell, checked village and home links, and published in an isolated Cheshire namesake. Checked RSS, the calendar feed and a single event download. Removed the post and event and suspended the test village.
+- [x] Update the smoke suites that address villages by host, and the exit plan and deployment guide. The privacy notice needed no change.
+
+### Follow-ups after v0.16.0
+
+- [ ] Add county pages at `/<county>` and a county index on the directory.
+- [ ] Split the sitemap by county before it nears 50,000 addresses.
 
 ## v0.15.0 — Resident reviews and contributions
 
-Signed off on UAT on 21 December 2026 at `ca3650b`. The first promotion merged into `main`, but [production deployment stopped](https://github.com/Village-hub/villagehub/actions/runs/50803963239) before migrations. Boxes left open below were not recorded individually at sign-off. Carry any that still matter into the beta checks.
+Signed off on UAT on 21 December 2026 at `ca3650b`. [Released through #162](https://github.com/Village-hub/villagehub/releases/tag/v0.15.0) after #160 stopped before migrations. Boxes left open below were not recorded individually at sign-off. Carry any that still matter into the beta checks.
 
 ### Finding a village and signing in
 

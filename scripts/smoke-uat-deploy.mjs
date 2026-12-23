@@ -22,7 +22,7 @@ for (const invalid of [bindings.slice(1), bindings.slice(0, 1), [...bindings, { 
 }
 const request = html => async url => url.endsWith('/api/health')
   ? Response.json({ ok: true, version: 'test' }) : new Response(html);
-await probe('test', request('<a href="/tideswell">Tideswell</a><a href="/tideswell/events">Events</a>'));
+await probe('test', request('<a href="/derbyshire/tideswell">Tideswell</a><a href="/derbyshire/tideswell/events">Events</a>'));
 await assert.rejects(probe('wrong', request('')), /Version mismatch/);
 await assert.rejects(probe('test', request('Search for Tideswell')), /village link/);
 console.log('UAT branch, binding, credential separation and deployment probes passed.');

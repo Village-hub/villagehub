@@ -16,7 +16,8 @@ import { getSessionEmail } from '../lib/auth.js';
 import { accountProfile, directoryVillages, hasVillage } from '../lib/db.js';
 import { approximateLocation, nearestFirst, postcodeDistrict, reordered } from '../lib/location.js';
 import { contactLink, escapeHtml } from '../lib/html.js';
-import { villageDomain, villageHref } from '../lib/village.js';
+import { villageDomain, villageHref, villagePath } from '../lib/village.js';
+import { countyName } from '../lib/counties.js';
 import { residentHome } from './residents.js';
 
 /**
@@ -43,14 +44,15 @@ export async function handleDirectory(request, env) {
   const name = email ? (await accountProfile(env, email))?.display_name : '';
   const who = escapeHtml(name || 'a Village Hub member');
 
-  const domain = villageDomain(env); // 'villagehub.uk' by default; env-overridable for self-hosters
+  const domain = villageDomain(env);
+  const home = escapeHtml((env.DEPLOYMENT_ENV === 'production' ? 'https://' + domain : url.origin) + '/');
 
-  // One warm-themed card per live village. The name links to the village subdomain and the
+  // One warm-themed card per live village. The name links to the village's address and the
   // count line stays close after each href (smoke-directory scans a 300-char window).
   const cards = villages.map((v) => `
           <article class="card village-card">
-            <h3><a href="${villageHref(v.slug, url, env)}">${escapeHtml(v.name)}</a></h3>
-            <p class="slug">${escapeHtml(v.slug)}.${escapeHtml(domain)}</p>
+            <h3><a href="${villageHref(v, url, env)}">${escapeHtml(v.name)}</a></h3>
+            <p class="slug">${v.county ? countyName(v.county) + ' · ' : ''}${escapeHtml(domain + villagePath(v))}</p>
             <p>${Number(v.listing_count)} published ${Number(v.listing_count) === 1 ? 'listing' : 'listings'}</p>
           </article>`).join('');
 
@@ -96,12 +98,12 @@ export async function handleDirectory(request, env) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Village Hub - every village deserves a hub</title>
-  <meta name="description" content="Village Hub is a free, open source community page for villages - tideswell.villagehub.uk and beyond. Find local clubs, pubs, groups and services in one place.">
-  <link rel="canonical" href="https://villagehub.uk/">
+  <meta name="description" content="Village Hub is a free, open source community page for villages including Tideswell. Find local clubs, pubs, groups and services in one place.">
+  <link rel="canonical" href="${home}">
   <meta property="og:title" content="Village Hub">
   <meta property="og:description" content="A free, community-owned home page for your village. Open source (AGPL-3.0).">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://villagehub.uk/">
+  <meta property="og:url" content="${home}">
   <meta property="og:image" content="https://villagehub.uk/img/og-villagehub.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -167,7 +169,7 @@ export async function handleDirectory(request, env) {
           <article class="card step">
             <span class="step-num">1</span>
             <h3>Claim your village</h3>
-            <p>New villages request a subdomain. A Site Owner approves it, and the page goes live at <span class="slug">yourvillage.${escapeHtml(domain)}</span>.</p>
+            <p>Request your village and choose its county. The page goes live at <span class="slug">${escapeHtml(domain)}/yourcounty/yourvillage</span>.</p>
           </article>
           <article class="card step">
             <span class="step-num">2</span>

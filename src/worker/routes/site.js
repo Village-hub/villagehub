@@ -1,4 +1,3 @@
-import { uatHost, villagePath } from '../lib/uat.js';
 /**
  * Site-level public routes available on every host (PR-4 launch readiness).
  *
@@ -14,24 +13,11 @@ import { uatHost, villagePath } from '../lib/uat.js';
  */
 import { getAll } from '../lib/db.js';
 import { contactLink, layout, escapeHtml } from '../lib/html.js';
-import { villageDomain } from '../lib/village.js';
+import { villagePath } from '../lib/village.js';
 
 /** The request's own origin - privacy page and robots/sitemap stay host-agnostic. */
 function siteOrigin(request) {
   return new URL(request.url).origin;
-}
-
-/**
- * Absolute URL for a village's subdomain, honouring the local-dev *.localhost convention
- * (same rule as routes/directory.js villageHref()): dev hosts render slug.localhost links so
- * they're clickable in a browser; production renders the real VILLAGE_DOMAIN.
- */
-function villageUrl(slug, hostname, env) {
-  if (hostname === uatHost) return 'https://' + uatHost + villagePath(slug);
-  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost')) {
-    return `http://${slug}.localhost`;
-  }
-  return `https://${slug}.${villageDomain(env)}`;
 }
 
 /* ---------- /privacy ---------- */
@@ -82,13 +68,13 @@ export async function handlePrivacy(request, env) {
 
 export async function handleSitemap(request, env) {
   const origin = siteOrigin(request);
-  // Village slugs come from D1 at request time - a newly approved village appears in the
+  // Village addresses come from D1 at request time - a newly approved village appears in the
   // sitemap immediately, no deploy needed. Suspension also removes a village from discovery.
-  const villages = await getAll(env, `SELECT slug FROM villages WHERE status = 'active' ORDER BY slug ASC`, []);
+  const villages = await getAll(env, `SELECT slug, county, place FROM villages WHERE status = 'active' ORDER BY county, place, slug`, []);
 
   const urls = [
     { loc: `${origin}/`, priority: '1.0' },
-    ...villages.map((v) => ({ loc: villageUrl(v.slug, new URL(request.url).hostname, env), priority: '0.8' })),
+    ...villages.map((v) => ({ loc: origin + villagePath(v), priority: '0.8' })),
   ];
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

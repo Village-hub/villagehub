@@ -26,7 +26,7 @@
 | Database | D1 | SQLite file via `db.js` adapter — restore from `npm run db:export` dump | One adapter + one dump restore |
 | Images | Separate private R2 Standard buckets | S3-compatible via `storage.js` | Copy objects with keys intact alongside the SQL export. Reconcile the budget before reopening writes. Replace the Cloudflare Images binding in entry.js with a full WebP decoder checking width and height and returning a boolean, as in smoke-covers.mjs. Retain the frame and size checks. |
 | Email | Resend / SMTP | Same — already provider-agnostic | None |
-| Subdomains | CF wildcard custom domain | Wildcard DNS + catch-all vhost (Caddy/nginx) → same hostname routing | DNS change + one config file |
+| Village addresses | Paths on the main host (`/<county>/<village>`) | The same paths. No wildcard DNS, wildcard certificate or catch-all vhost | None |
 | Analytics | CF Web Analytics | Optional; graceful degradation or self-hosted | None required |
 
 ## Proving the exit path (not just claiming it)
@@ -39,7 +39,7 @@
 
 - Growing reliance on CF-only bindings (KV / DO / Queues / Images / AI) — forbidden by rules 1–2 without a logged exception.
 - Email deliverability reputation tied to one provider — keep the adapter swappable and monitor bounces.
-- Subdomain routing assumptions — `slugFromHostname()` (lib/village.js) must stay a pure hostname→slug function with no CF-specific request properties (Phase 4).
+- Village address assumptions - `villageAddress()` (lib/village.js) must stay a pure path function with no CF-specific request properties. Villages need no subdomains since v0.16.0.
 - Asset-first routing — Wrangler serves `public/` assets *before* the Worker runs; `run_worker_first: ["/"]` in wrangler.jsonc keeps `/` reaching the hostname dispatcher. Any new asset-backed path that needs Worker logic must be added there or it will silently bypass the app.
 
 ### Rough visitor location
@@ -49,3 +49,9 @@
 ### Worker diagnostics
 
 Replace Cloudflare metrics and live logs with host request counts, duration and error metrics plus the existing fixed application error labels. No stored log history or telemetry SDK needs migration.
+
+## Optional UAT address
+
+The optional uat.villagehub.uk front end uses a Cloudflare Worker Custom Domain.
+On exit, drop the alias or replace src/uat-host.mjs with a reverse proxy preserving
+its fixed destination, origin checks, session cookie isolation and noindex header.

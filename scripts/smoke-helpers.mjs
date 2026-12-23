@@ -5,7 +5,7 @@ import worker from '../src/worker/index.js';
 import { buildCalendarIcs, buildEventIcs, escapeIcsText } from '../src/worker/lib/ics.js';
 import { ukParts, monthGrid, ukLocalToUtc, utcToUkNaive } from '../src/worker/lib/dates.js';
 import { EMAIL_RE, isVillageSlug } from '../src/worker/lib/validate.js';
-import { slugFromHostname } from '../src/worker/lib/village.js';
+import { villageAddress, villageHref, villagePath } from '../src/worker/lib/village.js';
 
 import { publicProfile, profileFields, parseProfile } from '../src/worker/lib/profile.js';
 
@@ -49,10 +49,19 @@ assert.ok(EMAIL_RE.test('test+club@example.org'));
 assert.ok(!EMAIL_RE.test('a b@example.org'));
 for (const slug of ['www', '-bad', 'two.parts', 'a'.repeat(64)]) {
   assert.equal(isVillageSlug(slug), false);
-  assert.equal(slugFromHostname(slug + '.localhost'), null);
+  assert.equal(villageAddress('/derbyshire/' + slug), null);
+  assert.equal(villageAddress('/v/' + slug), null);
 }
-assert.equal(slugFromHostname('High-Peak.villagehub.uk.'), 'high-peak');
-assert.equal(slugFromHostname('a'.repeat(63) + '.localhost'), 'a'.repeat(63));
+// Village addresses: /<county>/<place> for a county on the list, or /v/<slug>. Nothing else.
+assert.deepEqual(villageAddress('/derbyshire/tideswell/events/1'), { county: 'derbyshire', place: 'tideswell', prefix: '/derbyshire/tideswell' });
+assert.deepEqual(villageAddress('/v/high-peak'), { slug: 'high-peak', prefix: '/v/high-peak' });
+for (const path of ['/', '/derbyshire', '/derbyshire/', '/Derbyshire/tideswell', '/atlantis/tideswell', '/manage/tideswell',
+  '/api/manage', '/v', '/derbyshire/Tideswell', '//derbyshire/tideswell']) assert.equal(villageAddress(path), null, path);
+assert.equal(villagePath({ slug: 'newton-cheshire', county: 'cheshire', place: 'newton' }), '/cheshire/newton');
+assert.equal(villagePath({ slug: 'hill', county: '', place: '' }), '/v/hill');
+assert.equal(villagePath('hill'), '/v/hill');
+assert.equal(villageHref({ slug: 'tideswell', county: 'derbyshire', place: 'tideswell' }, null, {}), 'https://villagehub.uk/derbyshire/tideswell');
+assert.equal(villageHref('hill', null, { VILLAGE_DOMAIN: 'Example.net' }), 'https://example.net/v/hill');
 
 assert.equal(ukLocalToUtc('2026-02-29T12:00'), '');
 assert.equal(ukLocalToUtc('2026-03-29T01:30'), '');
@@ -130,3 +139,22 @@ for (const [a, b, expected] of [
 const known = [{ slug: 'tideswell', name: 'Tideswell' }];
 assert.equal(similarVillage(known, 'New Place', 'tideswell-2')?.slug, 'tideswell');
 assert.equal(similarVillage(known, 'Bakewell', 'bakewell'), null);
+// Within a county: the same name elsewhere is a different place, and a village with no county matches anywhere.
+const placed = [{ slug: 'newton', name: 'Newton', county: 'cheshire', place: 'newton' }];
+assert.equal(similarVillage(placed, 'Newton', 'newton', 'derbyshire'), null);
+assert.equal(similarVillage(placed, 'Newton', 'newton', 'cheshire')?.slug, 'newton');
+assert.equal(similarVillage(known, 'Tideswell', 'tideswell', 'cheshire')?.slug, 'tideswell');
+
+// The fixed county list: 95 unique slugs that are valid path labels and clear of reserved words.
+const { COUNTIES, countyBySlug, countyName, countyOptions } = await import('../src/worker/lib/counties.js');
+assert.equal(COUNTIES.length, 95);
+assert.equal(new Set(COUNTIES.map(c => c.slug)).size, 95);
+for (const c of COUNTIES) assert.match(c.slug, /^[a-z]+(-[a-z]+)*$/, c.slug);
+for (const word of ['api', 'manage', 'privacy', 'request-village', 'img', 'v', 'www']) assert.equal(countyBySlug(word), null, word);
+assert.deepEqual(countyBySlug(' Derbyshire '), { slug: 'derbyshire', name: 'Derbyshire', nation: 'England' });
+assert.equal(countyName('east-riding-of-yorkshire'), 'East Riding of Yorkshire');
+assert.equal(countyName(''), '');
+assert.equal(countyName('inverness-shire'), 'Inverness-shire');
+assert.equal(countyBySlug('highland'), null);
+assert.equal(countyName('derry'), 'Derry');
+assert.ok(countyOptions('fife').includes('<option value="fife" selected>Fife</option>'));

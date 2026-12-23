@@ -20,6 +20,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { request as nodeRequest } from 'node:http';
+import { villagePrefix } from './village-address.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8787';
@@ -101,9 +102,9 @@ function vfetch(pathname, { host = 'smokedir.localhost' } = {}) {
   return new Promise((resolve, reject) => {
     const req = nodeRequest(
       {
-        hostname: host,
+        hostname: '127.0.0.1',
         port: PORT,
-        path: pathname,
+        path: villagePrefix(host) + pathname,
         method: 'GET',
         // Node 24 calls custom lookups with all:true - must return an address array.
         lookup: (_hostname, _options, callback) => callback(null, [{ address: '127.0.0.1', family: 4 }]),
@@ -120,11 +121,11 @@ function vfetch(pathname, { host = 'smokedir.localhost' } = {}) {
   });
 }
 
-/** Count directory cards linking to a village's local-dev subdomain (one per card). */
-const countCards = (html, slug) => (html.match(new RegExp(`href="http://${slug}\\.localhost:${PORT}"`, 'g')) || []).length;
+/** Count directory cards linking to a village's address (one per card). */
+const countCards = (html, slug) => (html.match(new RegExp(`href="/v/${slug}"`, 'g')) || []).length;
 /** Extract the published-listing count from one village's own card (scoped by its href). */
 const countFor = (html, slug) => {
-  const m = html.match(new RegExp(`href="http://${slug}\\.localhost:${PORT}"[\\s\\S]{0,300}?>(\\d+) published listing`));
+  const m = html.match(new RegExp(`href="/v/${slug}"[\\s\\S]{0,300}?>(\\d+) published listing`));
   return m ? Number(m[1]) : -1;
 };
 const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)).text();
@@ -198,7 +199,7 @@ const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)
   const html = await fetch(`${BASE}/`).then((r) => r.text());
   check('configured village links only to its own page', countCards(html, 'smoketown') === 1 && !html.includes('facebook.com/smoketownpage'));
   // Negative branch: smokedir has none - no empty/placeholder link may render on its card.
-  const dirCard = (html.match(new RegExp(`href="http://smokedir\\.localhost:${PORT}"[\\s\\S]{0,400}?</article>`)) || [''])[0];
+  const dirCard = (html.match(new RegExp(`href="/v/smokedir"[\\s\\S]{0,400}?</article>`)) || [''])[0];
   check('village card shows no Facebook link when unset', !dirCard.includes('facebook.com'));
 
   // Defence-in-depth: a bad stored value must never navigate - render points re-check with isFacebookUrl().
@@ -220,8 +221,8 @@ const getQ = async (q) => (await fetch(`${BASE}/?${new URLSearchParams({ q })}`)
   const smXml = await sm.text();
   check('GET /sitemap.xml is valid XML listing the apex', sm.status === 200 && (sm.headers.get('content-type') || '').includes('xml') && smXml.includes('<urlset') && smXml.includes(`<loc>${BASE}/</loc>`));
   // Every village in D1 must appear - sitemap is built from the DB at request time.
-  const villages = d1(`SELECT slug FROM villages ORDER BY slug ASC`);
-  check('sitemap lists every village subdomain', villages.length > 0 && villages.every((v) => smXml.includes(`${v.slug}.localhost`)));
+  const villages = d1(`SELECT slug, county, place FROM villages ORDER BY slug ASC`);
+  check('sitemap lists every village address', villages.length > 0 && villages.every((v) => smXml.includes(`<loc>${BASE}${v.county ? '/' + v.county + '/' + v.place : '/v/' + v.slug}</loc>`)));
 
   const rb = await fetch(`${BASE}/robots.txt`);
   const rbText = await rb.text();

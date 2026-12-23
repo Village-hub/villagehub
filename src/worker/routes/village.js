@@ -1,18 +1,16 @@
 /**
- * Village subdomain routing (Phase 4).
+ * Village pages.
  *
- * <slug>.villagehub.uk → D1 lookup by slug. Pure string logic only - no CF-specific
- * APIs, so this works unchanged on any host that can set a custom domain / wildcard
- * route (EXIT_PLAN.md rules 2 & 4). Local dev uses the *.localhost convention
- * (browsers resolve every <slug>.localhost to loopback; Node does not, so the smoke
- * test overrides DNS lookup per-request - see scripts/smoke-village.mjs) and
- * lib/village.js.
+ * A village lives at /<county>/<place> on the main host (lib/village.js). index.js resolves
+ * that address and passes the village's slug in env.previewSlug with the rest of the path, so
+ * the routes here see '/', '/events' and so on. No CF-specific APIs and no wildcard DNS
+ * (EXIT_PLAN.md rules 2 & 4).
  *
  * Events, feeds, submissions, group pages, and shared helpers live in sibling
  * modules: village-events.js, village-content.js, and village-shared.js.
  */
 import { parseUtc } from '../lib/dates.js';
-import { scheduleClock, listingOverview } from '../lib/profile.js';
+import { scheduleClock, publicProfile } from '../lib/profile.js';
 import { ratingLink } from '../lib/ratings.js';
 import { listingCover } from './covers.js';
 import { reviewPageNumber, listingReviews, moderationPage, reviewAction } from './reviews.js';
@@ -22,7 +20,7 @@ import { villageNotice, villageWelcome } from '../lib/village-content.js';
 import { hubHome, pageTrail, PageTemplate } from '../lib/navigation.js';
 import { joinControl, saveControl } from './residents.js';
 import { isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
-import { slugFromHostname, villageDomain } from '../lib/village.js';
+import { villageDomain } from '../lib/village.js';
 import {
   getSessionEmail,
   claimLink,
@@ -50,18 +48,18 @@ import {
 } from './village-content.js';
 
 /**
- * Main entry: returns a Response or PageTemplate for village subdomains, or null to fall through
+ * Main entry: returns a Response or PageTemplate for a village address, or null to fall through
  * to static assets / other routes. Called from index.js before the ASSETS fallback.
  */
 export async function handleVillageHost(request, env) {
   const url = new URL(request.url);
-  const slug = env.previewSlug || slugFromHostname(url.hostname, env);
-  if (!slug) return null; // not a village subdomain → let other routes/assets handle it
+  const slug = env.previewSlug; // set by index.js for requests under a village address
+  if (!slug) return null; // not a village address → let other routes/assets handle it
 
   if (request.method === 'GET' && url.pathname === '/' && !url.search && !request.headers.has('cookie')) {
     return renderVillagePage(null, env, url, null, slug);
   }
-  const village = await getFirst(env, `SELECT * FROM villages WHERE slug = ?`, [slug]);
+  const village = env.previewVillage; // the row index.js read to resolve the address
   const unavailable = villageProblem(village, url, slug, env);
   if (unavailable) return unavailable;
 
@@ -112,7 +110,7 @@ export async function handleVillageHost(request, env) {
   // Phase 5: feed posting - owners only; everyone else gets the login nudge.
   if (path === '/post' || path === '/api/posts/create') return handleFeedPost(request, env, village, url);
 
-  // Unknown paths on a village subdomain → village-specific 404.
+  // Unknown paths under a village address → village-specific 404.
   return missingPage('Page');
 }
 
@@ -171,7 +169,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     return '/?' + escapeHtml(params.toString()) + '#directory';
   }
 
-  const home = url.hostname.endsWith('.localhost') ? `${url.protocol}//localhost${url.port ? ':' + url.port : ''}/` : `https://${villageDomain(env)}/`;
+  const home = hubHome(url, env);
   const content = JSON.parse(village.content_json || '{}');
   const facebook = isFacebookUrl(village.facebook_url) ? village.facebook_url : null;
   const body = `
@@ -308,7 +306,6 @@ async function renderListingPage(env, village, id, email, url) {
   const page = reviewPageNumber(url);
   const { listing, posts, rows, viewer } = await listingPageData(env, village.id, id, email, page);
   if (!listing) return missingPage('Listing');
-  const profile = listingOverview(listing);
   const reviews = listingReviews(village, id, email, url, page, rows, viewer);
   // Listing timelines put the next scheduled event first, ahead of past activity.
   const next = listing.kind === 'group' && parseUtc(posts[0]?.starts_at) >= Date.now() ? posts.shift() : null;
@@ -319,7 +316,7 @@ async function renderListingPage(env, village, id, email, url) {
     <a class="back-link" href="/#directory">← Back to ${escapeHtml(village.name)} directory</a>
     ${ownsPage ? `<nav class="manage-nav" aria-label="Page owner">
       <a class="page-action" href="/manage?listings=${encodeURIComponent(village.slug)}&amp;edit=${id}">Manage page</a>
-      <a href="/manage#owned-pages">My businesses and groups</a>
+      <a href="/manage?section=business#owned-pages">My businesses and groups</a>
     </nav>` : ''}
     <article class="card public-listing">
       <div class="place-heading">
@@ -328,9 +325,7 @@ async function renderListingPage(env, village, id, email, url) {
         </div>
         <h1>${escapeHtml(listing.title)}</h1>
         ${reviews.summary}
-        ${profile.overview ? `<div class="place-meta">${profile.overview}</div>` : ''}
         <div class="place-actions">
-          ${profile.actions}
           ${await saveControl(env, email, 'listing', id, Boolean(viewer?.saved))}
         </div>
       </div>
@@ -343,7 +338,7 @@ async function renderListingPage(env, village, id, email, url) {
     <section class="card" id="about">
       <h2>About</h2>
       ${listing.description ? `<p>${escapeHtml(listing.description)}</p>` : ''}
-      ${profile.details}
+      ${publicProfile(listing, Date.now(), listing.url)}
       ${claimLink(listing)}
       <p><a href="mailto:${contactAddress(env)}?subject=${encodeURIComponent('Listing correction: ' + village.slug + ' #' + id)}">Report incorrect information by email</a></p>
     </section>
@@ -361,7 +356,7 @@ async function renderListingPage(env, village, id, email, url) {
 }
 
 function missingVillage(url, slug, env) {
-  const directory = url.hostname.endsWith('.localhost') ? url.protocol + '//localhost' + (url.port ? ':' + url.port : '') : 'https://' + villageDomain(env);
+  const directory = 'https://' + villageDomain(env);
   const body = `
     <h1>Village not found</h1>
     <div class="banner err">No village with the slug <span class="slug">${escapeHtml(slug)}</span> exists yet.</div>

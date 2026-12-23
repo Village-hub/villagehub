@@ -8,8 +8,8 @@ const failures = await checkBeta('0.10.0', async (url, options) => {
   seen.push(url);
   if (url.endsWith('/api/health')) return Response.json({ ok: true, version: 'old' });
   if (url.endsWith('/feed')) throw Error('private details');
-  if (url.endsWith('/sitemap.xml')) return new Response('https://tideswell.villagehub.uk/');
-  if (url.includes('?q=')) return new Response('href="https://tideswell.villagehub.uk"');
+  if (url.endsWith('/sitemap.xml')) return new Response('https://villagehub.uk/derbyshire/tideswell');
+  if (url.includes('?q=')) return new Response('href="/derbyshire/tideswell"');
   return new Response('<a href="https://example.org/listings/7">External</a>');
 });
 assert.equal(seen.length, 7);

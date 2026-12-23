@@ -19,10 +19,11 @@ import { registry } from './registry.js';
 import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
 import { residentPanel, savedPage } from './residents.js';
-import { contributions } from './contributions.js';
-import { villageDomain, villageHref } from '../lib/village.js';
+import { contributions, contributionPanel } from './contributions.js';
+import { villageHref } from '../lib/village.js';
 import { onboardingVillages, findOrganisations, coverBudget, accountProfile, directoryVillages, homeVillage } from '../lib/db.js';
 import { approximateLocation, nearestFirst, postcodeDistrict, reordered, villageLocationForm } from '../lib/location.js';
+import { countyName, countyOptions } from '../lib/counties.js';
 
 export async function handleManage(request, env) {
   const url = new URL(request.url);
@@ -35,7 +36,8 @@ export async function handleManage(request, env) {
   }
   if (!email) return renderLogin(url, env, cookies.vh_inbox);
   if (url.searchParams.get('home-village') === '1') return homeVillagePage(request, env, email, url);
-  if (url.searchParams.get('contributions') === '1' || url.searchParams.get('github_callback') === '1') {
+  const showContributions = url.searchParams.get('contributions') === '1';
+  if ((showContributions && request.method === 'POST') || url.searchParams.get('github_callback') === '1') {
     return contributions(request, env, email, url, cookies[SESSION_COOKIE], htmlPage);
   }
   if (url.searchParams.get('saved') === '1') return htmlPage('Saved items', await savedPage(env, email, url));
@@ -45,8 +47,8 @@ export async function handleManage(request, env) {
   // Phase 4: list the villages this user belongs to (membership rows join via users.email).
   const memberships = await getAll(
     env,
-    `SELECT v.slug, v.name, v.moderation_level, v.facebook_url, v.instagram_url, v.content_json,
-            v.postcode_districts, v.latitude, v.longitude, vm.role
+    `SELECT v.slug, v.name, v.county, v.place, v.moderation_level, v.facebook_url, v.instagram_url, v.content_json,
+            vm.role
        FROM village_members vm
        JOIN users u ON u.id = vm.user_id
        JOIN villages v ON v.id = vm.village_id
@@ -54,27 +56,79 @@ export async function handleManage(request, env) {
       ORDER BY v.name ASC`,
     [email],
   );
-  // Phase 5: Site Owner admin data - pending village-request queue + current owners.
-  let admin = null;
-  if (await isSiteOwner(env, email)) {
-    const pending = await getAll(
-      env,
-      `SELECT id, requested_slug, requested_name, contact_email, note, created_at
-         FROM village_requests
-        WHERE status = 'pending'
-        ORDER BY created_at ASC`,
-    );
-    const owners = (await getAll(env, `SELECT email FROM users WHERE is_site_owner = 1 ORDER BY email`)).map(
-      (r) => r.email,
-    );
-    admin = { pending, owners, villages: await registryRows(env), unowned: await villagesWithoutOwners(env) };
-    if (env.COVERS && env.decodeCover) admin.budget = await coverBudget(env);
-  }
+  const siteOwner = await isSiteOwner(env, email);
+  const owned = memberships.filter(m => m.role === 'owner');
+  const sections = new Map([
+    ['account', 'My account'],
+    ['residents', 'My villages and saved items'],
+    ['business', 'Businesses and groups'],
+  ]);
+  if (siteOwner || owned.length) sections.set('village', 'Village admin');
+  if (siteOwner) sections.set('site', 'Site admin');
+  sections.set('contributions', 'My contributions');
+  const requested = showContributions ? 'contributions' : url.searchParams.has('residents') ? 'residents' : url.searchParams.get('section');
+  const section = sections.has(requested) ? requested : 'account';
+  const profile = await accountProfile(env, email);
+  // POST-redirect-GET banners from routes/admin.js mutations.
+  const okMsg = url.searchParams.get('ok');
+  const errMsg = url.searchParams.get('err');
+  const notice = okMsg ? { ok: true, msg: okMsg } : errMsg ? { ok: false, msg: errMsg } : null;
 
-  // Phase 5: pending listing queue for every village this user owns.
-  const owned = memberships.filter((m) => m.role === 'owner');
-  const claims = await myPendingClaims(env, email);
-  const queues = admin || owned.length ? await listingQueues(env, email, Boolean(admin)) : [];
+  // v0.2.0: /manage?confirm-delete=1 renders the typed-email erasure interstitial instead of
+  // the dashboard (a failed guard bounces back here with an err banner via failDelete()).
+  if (url.searchParams.get('confirm-delete') === '1') return renderConfirmDelete(email, notice);
+
+  let content;
+  switch (section) {
+    case 'contributions': content = await contributionPanel(env, email, url); break;
+    case 'site': content = await siteSettings(env); break;
+    case 'village': content = await villageSettings(env, email, url, owned, siteOwner); break;
+    case 'business': content = await businessSettings(env, email, url); break;
+    case 'residents': content = await residentPanel(env, email, url); break;
+    default: content = accountSettings(env, email, memberships, profile);
+  }
+  const links = [...sections].map(([key, label]) =>
+    `<a href="/manage?section=${key}"${section === key ? ' aria-current="page"' : ''}>${label}</a>`).join('');
+  return htmlPage(sections.get(section) + ' - Manage', `
+    <div class="settings-header">
+      <div><h1>Manage</h1>
+        <span class="muted">Signed in as <strong>${escapeHtml(profile.display_name || 'a Village Hub member')}</strong></span>
+      </div>
+      <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
+    </div>
+    <div class="settings-layout">
+      <nav aria-label="Manage settings">${links}</nav>
+      <div class="manage-sections">
+        ${notice ? `<div class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
+        ${content}
+      </div>
+    </div>`);
+}
+
+async function siteSettings(env) {
+  const pending = await getAll(
+    env,
+    `SELECT id, requested_slug, requested_county, requested_name, contact_email, note, created_at
+       FROM village_requests
+      WHERE status = 'pending'
+      ORDER BY created_at ASC`,
+  );
+  const owners = (await getAll(env, `SELECT email FROM users WHERE is_site_owner = 1 ORDER BY email`)).map(
+    (r) => r.email,
+  );
+  const admin = { pending, owners, villages: await registryRows(env), unowned: await villagesWithoutOwners(env) };
+  const budget = env.COVERS && env.decodeCover ? await coverBudget(env) : null;
+  const usage = budget ? `<section class="card"><h2>Cover storage budget ${budget.enabled ? '' : '· paused'}</h2>
+    <p>Reserved for this site, including failed attempts. These counters do not reset each month.</p>
+    <ul><li>${budget.bytes.toLocaleString('en-GB')} / 5,000,000,000 bytes</li>
+    <li>${budget.writes.toLocaleString('en-GB')} / 500,000 writes</li>
+    <li>${budget.reads.toLocaleString('en-GB')} / 5,000,000 reads</li></ul></section>` : '';
+
+  return renderAdminCard(admin) + registry(admin.villages) + usage;
+}
+
+async function villageSettings(env, email, url, owned, siteOwner) {
+  const queues = await listingQueues(env, email, siteOwner);
   let pendingListings = [];
   if (owned.length) {
     pendingListings = await getAll(
@@ -90,60 +144,9 @@ export async function handleManage(request, env) {
     );
   }
 
-  // Phase 5 addendum (migration 0006): listings this user OWNS as a business/group identity -
-  // the owner set is self-managed, so these cards appear regardless of village role. Each row
-  // carries its current co-owners and whether the caller is the primary pointer.
-  let myListings = [];
-  {
-    const rows = await getAll(
-      env,
-      `SELECT v.slug AS village_slug, v.name AS village_name, l.id, l.title, l.status, l.archived_at, l.owner_user_id, pu.email AS primary_email
-         FROM listing_owners lo
-         JOIN listings l ON l.id = lo.listing_id
-         JOIN villages v ON v.id = l.village_id
-         LEFT JOIN users pu ON pu.id = l.owner_user_id
-         JOIN users me ON me.id = lo.user_id
-        WHERE v.status = 'active' AND me.email = ?
-        ORDER BY v.name ASC, l.title ASC`,
-      [email],
-    );
-    // PR-3a hygiene (fleet review 2026-12-11): fetch every co-owner email for these listings
-    // in ONE grouped query instead of the old 1+N loop. Grouped into a Map keyed by listing_id,
-    // preserving the added_at ASC ordering the cards render. The subquery rides
-    // idx_listing_owners_user; portable plain SQL per EXIT_PLAN rule 1.
-    const ownerRows = rows.length
-      ? await getAll(
-          env,
-          `SELECT lo.listing_id, u.email
-             FROM listing_owners lo
-             JOIN users u ON u.id = lo.user_id
-            WHERE lo.listing_id IN (
-                    SELECT listing_id FROM listing_owners
-                     WHERE user_id = (SELECT id FROM users WHERE email = ?)
-                  )
-            ORDER BY lo.listing_id ASC, lo.added_at ASC`,
-          [email],
-        )
-      : [];
-    const ownersByListing = new Map();
-    for (const r of ownerRows) {
-      if (!ownersByListing.has(r.listing_id)) ownersByListing.set(r.listing_id, []);
-      ownersByListing.get(r.listing_id).push(r.email);
-    }
-    myListings = rows.map((row) => ({
-      ...row,
-      home: organisationHost(row.village_slug, url, env),
-      owner_emails: ownersByListing.get(row.id) ?? [],
-      is_primary: row.primary_email === email,
-    }));
-  }
-
-  // Phase 5: recent feed posts + group pages for every village this user can moderate
-  // (owner OR editor - content moderation is delegated to editors in Phase 5).
-  const moderatable = memberships.filter((m) => m.role === 'owner' || m.role === 'editor');
   let recentPosts = [];
   let groupPages = [];
-  if (moderatable.length) {
+  if (owned.length) {
     recentPosts = await getAll(
       env,
       `SELECT v.slug AS village_slug, p.id, p.body, p.author_email, p.featured, p.created_at
@@ -168,19 +171,98 @@ export async function handleManage(request, env) {
     );
   }
 
-  // Phase 6: "What best describes you?" onboarding answer (migration 0005).
-  const profile = await accountProfile(env, email);
+  const listingAdmin = queues.length ? `<section class="card"><h2>Village locations and listings</h2>
+    <p>Select a village to update its location, edit listings, review suggestions and handle ownership requests. New listings you add here are public and unclaimed.</p>
+    ${queues.map(v => `<details class="settings-row"${queues.length === 1 ? ' open' : ''}><summary>${escapeHtml(v.name)} · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'} · ${escapeHtml(countyName(v.county) || 'County not set')}</summary>
+      ${villageLocationForm(v, 'village', siteOwner)}
+      <a href="/manage?listings=${encodeURIComponent(v.slug)}">Manage listings in ${escapeHtml(v.name)}</a>
+      <p>${v.published} published · ${v.upcoming} upcoming events · <a href="/manage?listings=${encodeURIComponent(v.slug)}&amp;history=1">Recent activity</a></p>
+      <p><a href="${escapeHtml(villageHref(v, url, env))}/reviews">Moderate reviews<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
+      <p><a class="quick-add" href="/manage?listings=${encodeURIComponent(v.slug)}&amp;edit=new">Add an unclaimed business or group<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
+    </details>`).join('')}
+  </section>` : '';
 
-  // POST-redirect-GET banners from routes/admin.js mutations.
-  const okMsg = url.searchParams.get('ok');
-  const errMsg = url.searchParams.get('err');
-  const notice = okMsg ? { ok: true, msg: okMsg } : errMsg ? { ok: false, msg: errMsg } : null;
+  const ownerCards = owned
+    .map((v) => renderOwnerCard(v, pendingListings.filter((p) => p.village_slug === v.slug), recentPosts.filter((p) => p.village_slug === v.slug), groupPages.filter((g) => g.village_slug === v.slug)))
+    .join('');
 
-  // v0.2.0: /manage?confirm-delete=1 renders the typed-email erasure interstitial instead of
-  // the dashboard (a failed guard bounces back here with an err banner via failDelete()).
-  if (url.searchParams.get('confirm-delete') === '1') return renderConfirmDelete(email, notice);
+  return listingAdmin + ownerCards || '<p>No active villages to manage.</p>';
+}
 
-  return renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, profile, recentPosts, groupPages, myListings, queues, claims, await residentPanel(env, email, url), url.searchParams.has('account'), url);
+async function businessSettings(env, email, url) {
+  const claims = await myPendingClaims(env, email);
+// Phase 5 addendum (migration 0006): listings this user OWNS as a business/group identity -
+// the owner set is self-managed, so these cards appear regardless of village role. Each row
+// carries its current co-owners and whether the caller is the primary pointer.
+  const rows = await getAll(
+    env,
+    `SELECT v.slug AS village_slug, v.name AS village_name, l.id, l.title, l.status, l.archived_at, l.owner_user_id, pu.email AS primary_email
+       FROM listing_owners lo
+       JOIN listings l ON l.id = lo.listing_id
+       JOIN villages v ON v.id = l.village_id
+       LEFT JOIN users pu ON pu.id = l.owner_user_id
+       JOIN users me ON me.id = lo.user_id
+      WHERE v.status = 'active' AND me.email = ?
+      ORDER BY v.name ASC, l.title ASC`,
+    [email],
+  );
+  // PR-3a hygiene (fleet review 2026-12-11): fetch every co-owner email for these listings
+  // in ONE grouped query instead of the old 1+N loop. Grouped into a Map keyed by listing_id,
+  // preserving the added_at ASC ordering the cards render. The subquery rides
+  // idx_listing_owners_user; portable plain SQL per EXIT_PLAN rule 1.
+  const ownerRows = rows.length
+    ? await getAll(
+        env,
+        `SELECT lo.listing_id, u.email
+           FROM listing_owners lo
+           JOIN users u ON u.id = lo.user_id
+          WHERE lo.listing_id IN (
+                  SELECT listing_id FROM listing_owners
+                   WHERE user_id = (SELECT id FROM users WHERE email = ?)
+                )
+          ORDER BY lo.listing_id ASC, lo.added_at ASC`,
+        [email],
+      )
+    : [];
+  const ownersByListing = new Map();
+  for (const r of ownerRows) {
+    if (!ownersByListing.has(r.listing_id)) ownersByListing.set(r.listing_id, []);
+    ownersByListing.get(r.listing_id).push(r.email);
+  }
+  const myListings = rows.map((row) => ({
+    ...row,
+    home: organisationHost(row.village_slug, url, env),
+    owner_emails: ownersByListing.get(row.id) ?? [],
+    is_primary: row.primary_email === email,
+  }));
+
+  const pendingClaims = claims.length ? `<section class="card"><h2>Claims awaiting review</h2>
+    <ul>${claims.map(l => `<li><a href="/manage?claim=${l.id}">${escapeHtml(l.title)}</a> · ${escapeHtml(l.name)}</li>`).join('')}</ul>
+    <p class="muted">Approved claims appear under My businesses and groups. Closed requests disappear from this list.</p>
+  </section>` : '';
+
+  return `<a class="page-action" href="/manage?organisation=1">Find, claim or add your organisation</a>
+    ${pendingClaims}
+    ${myListings.length ? renderMyListingsCard(myListings, env) : '<p>You do not own any business or group pages yet.</p>'}`;
+}
+
+function accountSettings(env, email, memberships, profile) {
+  const villageLinks = memberships.length
+    ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
+        ${memberships.map(m => `<li><a href="${escapeHtml(villageHref(m, null, env))}">${escapeHtml(m.name)}</a> <span class="muted">(Village ${escapeHtml(m.role)})</span></li>`).join('\n        ')}
+      </ul>`
+    : `<p class="muted">No village management roles. Joining as a resident is separate.</p>`;
+
+  return `<div id="my-account">
+    <form class="card" action="/api/manage/account/display-name" method="post">
+      <label for="display-name">Display name</label>
+      <input id="display-name" name="display_name" autocomplete="nickname" maxlength="40" value="${escapeHtml(profile.display_name || '')}" aria-describedby="name-help">
+      <p id="name-help">New and edited reviews show this name. Setting a name also replaces your email on any reviews showing it. Reviews already signed with a name keep it until you edit them. If you clear this field, you’ll need to agree to show your email before publishing a review.</p>
+      <button>Save display name</button>
+    </form>
+    <div class="card"><h2>Village management roles</h2>${villageLinks}</div>
+    ${renderOnboardingCard(profile.role_intent || '')}${renderDangerZone(email)}
+  </div>`;
 }
 
 async function organisationFinder(env, url) {
@@ -190,7 +272,7 @@ async function organisationFinder(env, url) {
   const kind = url.searchParams.get('kind') === 'group' ? 'group' : 'business';
   let results = '';
   if (village && title) {
-    const base = escapeHtml(villageHref(village.slug, url, env));
+    const base = escapeHtml(villageHref(village, url, env));
     const matches = await findOrganisations(env, village.id, title);
     results = `<section class="card"><h2>Matches in ${escapeHtml(village.name)}</h2>
       ${matches.map(l => `<p><a href="${base}/listings/${l.id}">${escapeHtml(l.title)}</a> · ${l.kind === 'group' ? 'Group' : 'Business'} ·
@@ -291,67 +373,6 @@ function renderLogin(url, env = {}, inbox = '') {
     </div>
     <a class="back-link" href="${back ? destination : '/'}">← ${back || 'Back to home'}</a>`;
   return htmlPage('Sign in', body);
-}
-
-function renderDashboard(email, memberships, env, admin, notice, owned, pendingListings, profile, recentPosts, groupPages, myListings, queues, claims, residentCard, accountOpen, url) {
-  const domain = villageDomain(env); // 'villagehub.uk' by default; overridable via VILLAGE_DOMAIN
-  const villageLinks = memberships.length
-    ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${memberships.map(m => `<li><a href="https://${escapeHtml(m.slug)}.${domain}">${escapeHtml(m.name)}</a> <span class="muted">(Village ${escapeHtml(m.role)})</span></li>`).join('\n        ')}
-      </ul>`
-    : `<p class="muted">No village management roles. Joining as a resident is separate.</p>`;
-
-  const pendingClaims = claims.length ? `<section class="card"><h2>Claims awaiting review</h2>
-    <ul>${claims.map(l => `<li><a href="/manage?claim=${l.id}">${escapeHtml(l.title)}</a> · ${escapeHtml(l.name)}</li>`).join('')}</ul>
-    <p class="muted">Approved claims appear under My businesses and groups. Closed requests disappear from this list.</p>
-  </section>` : '';
-  const listingAdmin = queues.length ? `<section class="card"><h2>Manage listings</h2>
-    <p>Select a village to edit listings, review suggestions and handle ownership requests. New listings you add here are public and unclaimed.</p>
-    ${queues.map(v => `<div class="listing-row"><a href="/manage?listings=${encodeURIComponent(v.slug)}">${escapeHtml(v.name)}</a> · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'}
-      <p>${v.published} published · ${v.upcoming} upcoming events · <a href="/manage?listings=${encodeURIComponent(v.slug)}&amp;history=1">Recent activity</a></p>
-      <p><a href="${escapeHtml(villageHref(v.slug, url, env))}/reviews">Moderate reviews<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
-      <p><a class="quick-add" href="/manage?listings=${encodeURIComponent(v.slug)}&amp;edit=new">Add an unclaimed business or group<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
-    </div>`).join('')}
-  </section>` : '';
-  const budget = admin?.budget;
-  const usage = budget ? `<section class="card"><h2>Cover storage budget ${budget.enabled ? '' : '· paused'}</h2>
-    <p>Reserved for this site, including failed attempts. These counters do not reset each month.</p>
-    <ul><li>${budget.bytes.toLocaleString('en-GB')} / 5,000,000,000 bytes</li>
-    <li>${budget.writes.toLocaleString('en-GB')} / 500,000 writes</li>
-    <li>${budget.reads.toLocaleString('en-GB')} / 5,000,000 reads</li></ul></section>` : '';
-  const adminCard = admin ? usage + renderAdminCard(admin, notice) + registry(admin.villages) : '';
-  const ownerCards = owned
-    .map((v) => renderOwnerCard(v, pendingListings.filter((p) => p.village_slug === v.slug), recentPosts.filter((p) => p.village_slug === v.slug), groupPages.filter((g) => g.village_slug === v.slug)))
-    .join('');
-  const listingCards = myListings.length ? renderMyListingsCard(myListings, env) : '';
-  const dangerCard = renderDangerZone(email);
-  const body = `
-    <h1>Manage</h1>
-    <p class="muted">Signed in as <strong>${escapeHtml(profile.display_name || 'a Village Hub member')}</strong>
-      · <a href="/manage?account=1#my-account">${profile.display_name ? 'Edit' : 'Set'} display name</a></p>
-    ${notice ? `<div class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
-    <div class="manage-nav"><a href="/manage?saved=1">Saved items</a>
-      <a href="/manage?contributions=1">My contributions</a>
-      <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form></div>
-    <div class="manage-sections">
-      ${listingCards}
-      ${residentCard}
-      ${listingAdmin ? `<details id="village-admin" open><summary>Manage listings, pins and reviews · ${queues.reduce((n, v) => n + v.pending + v.requests, 0)} pending listings and claims</summary>${listingAdmin}</details>` : ''}
-      ${ownerCards}
-      ${adminCard ? `<details id="site-admin" open><summary>Site administration</summary>${adminCard}</details>` : ''}
-      ${pendingClaims ? `<details id="my-claims" open><summary>Claims awaiting review (${claims.length})</summary>${pendingClaims}</details>` : ''}
-      <details id="my-account" open><summary>My account</summary>
-        <form class="card" action="/api/manage/account/display-name" method="post">
-          <label for="display-name">Display name</label>
-          <input id="display-name" name="display_name" autocomplete="nickname" maxlength="40" value="${escapeHtml(profile.display_name || '')}" aria-describedby="name-help">
-          <p id="name-help">New and edited reviews show this name. Setting a name also replaces your email on any reviews showing it. Reviews already signed with a name keep it until you edit them. If you clear this field, you’ll need to agree to show your email before publishing a review.</p>
-          <button>Save display name</button>
-        </form>
-        <div class="card"><h2>Village management roles</h2>${villageLinks}</div>
-        ${renderOnboardingCard(profile.role_intent || '')}${dangerCard}
-      </details>
-    </div>`;
-  return htmlPage('Manage', body);
 }
 
 /**
@@ -462,7 +483,9 @@ function renderOnboardingCard(roleIntent) {
         <p class="muted" style="margin:.5rem 0"><strong>I'd like to start a village</strong> - it is created straight away unless one with a similar name already exists:</p>
         <label for="ob-name">Village name *</label>
         <input id="ob-name" name="name" type="text" required maxlength="200" autocomplete="off" placeholder="e.g. Smoky Vale" style="${textInput}">
-        <label for="ob-slug">Suggested subdomain (optional)</label>
+        <label for="ob-county">County *</label>
+        <select id="ob-county" name="county" required style="${textInput}">${countyOptions()}</select>
+        <label for="ob-slug">Village web address (optional)</label>
         <input id="ob-slug" name="slug" type="text" maxlength="63" autocomplete="off" placeholder="leave blank to use the village name" style="${textInput}">
         <button type="submit">Create my village</button>
       </form>
@@ -470,10 +493,10 @@ function renderOnboardingCard(roleIntent) {
 }
 
 /** Phase 5 Site Owner admin card - plain server-rendered forms, no client JS. */
-function renderAdminCard(admin, notice) {
+function renderAdminCard(admin) {
   const pendingList = admin.pending.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${admin.pending.map(r => `<li><strong>${escapeHtml(r.requested_slug)}</strong> - contact ${escapeHtml(r.contact_email)}${r.note ? ` (${escapeHtml(r.note)})` : ''} <form method="post" action="/api/manage/village-requests/${r.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/village-requests/${r.id}/reject" style="display:inline"><button type="submit" class="reject">Reject</button></form></li>`).join('\n        ')}
+        ${admin.pending.map(r => `<li><strong>${escapeHtml(r.requested_slug)}</strong>${r.requested_county ? ', ' + escapeHtml(countyName(r.requested_county)) : ''} - contact ${escapeHtml(r.contact_email)}${r.note ? ` (${escapeHtml(r.note)})` : ''} <form method="post" action="/api/manage/village-requests/${r.id}/approve" style="display:inline"><button type="submit">Approve</button></form> <form method="post" action="/api/manage/village-requests/${r.id}/reject" style="display:inline"><button type="submit" class="reject">Reject</button></form></li>`).join('\n        ')}
       </ul>`
     : '<p class="muted">Nothing waiting for review.</p>';
 
@@ -490,18 +513,20 @@ function renderAdminCard(admin, notice) {
   return `
     <div class="card">
       <h2 style="margin-top:0">Site Owner admin</h2>
-      ${admin.unowned.length ? `<h3>Villages without an owner</h3>
+      ${admin.unowned.length ? `<details class="settings-row"><summary>Villages without an owner (${admin.unowned.length})</summary>
       <p>Choose someone who has already signed in. Owners can appoint other owners and manage village content.</p>
       ${admin.unowned.map(v => `<form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/members/grant-owner">
+        <input type="hidden" name="section" value="site">
         <label>First owner email for ${escapeHtml(v.name)} (${escapeHtml(v.slug)})
           <input type="email" name="email" required autocomplete="off">
         </label>
         <button type="submit">Grant Village Owner</button>
-      </form>`).join("")}` : ""}
-      <h3>Pending village requests</h3>
+      </form>`).join("")}</details>` : ""}
+      <details class="settings-row"><summary>Pending village requests (${admin.pending.length})</summary>
       ${pendingList}
-      <h3>Site Owners</h3>
-      ${ownerList}
+      </details>
+      <details class="settings-row"><summary>Site Owners</summary>
+      ${ownerList}</details>
     </div>`;
 }
 
@@ -576,7 +601,6 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
       ${groups.length ? `<h3>Existing standalone group pages</h3>${groupList}` : ''}
       ${grantForm}
       ${villageContentForm(v)}
-      ${v.role === 'owner' ? villageLocationForm(v) : ''}
       <h3>Moderation level</h3>
       <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/settings">
         <fieldset>

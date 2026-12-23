@@ -2,9 +2,9 @@
 
 **Beta** · [Latest published release](https://github.com/Village-hub/villagehub/releases/latest) · [Live Worker version](https://villagehub.uk/api/health)
 
-[v0.15.0](docs/ROADMAP.md#v0150--resident-reviews-and-contributions) passed UAT on 21 December 2026. It adds reviews, contributions, postcode search, Find My Village and automatic village creation. [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) is next and will move villages from subdomains to county paths. Collect feedback in person using the [beta guide](docs/BETA.md).
+[v0.15.0](docs/ROADMAP.md#v0150--resident-reviews-and-contributions) was released on 21 December 2026. It adds reviews, contributions, postcode search, Find My Village and automatic village creation. [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) is on [UAT](https://uat.villagehub.uk/derbyshire/tideswell) with county paths and host-only sessions. Use test data only on UAT. Collect feedback in person using the [beta guide](docs/BETA.md).
 
-Village Hub is an open-source community directory. Anyone can browse [the villages](https://villagehub.uk/), read local news and events, and find businesses and groups. [Tideswell](https://tideswell.villagehub.uk/) is the first village.
+Village Hub is an open-source community directory. Anyone can browse [the villages](https://villagehub.uk/), read local news and events, and find businesses and groups. [Tideswell](https://villagehub.uk/?q=Tideswell) is the first village.
 
 A Cloudflare Worker serves HTML from [routes](src/worker/routes/) and uses D1 for storage. Shared [libraries](src/worker/lib/) handle permissions, email and data access. Styles and optional browser behaviour live in [public](public/).
 
@@ -26,7 +26,7 @@ npm run db:seed
 npm run dev > dev-server.log 2>&1
 ```
 
-Open [the directory](http://localhost:8787/) and [Tideswell](http://tideswell.localhost:8787/). Local sign-in links appear in `dev-server.log`. Keep the log private.
+Open [the directory](http://localhost:8787/) and [Tideswell](http://localhost:8787/derbyshire/tideswell). Local sign-in links appear in `dev-server.log`. Keep the log private.
 
 ## Contribute
 

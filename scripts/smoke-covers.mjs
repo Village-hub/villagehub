@@ -104,25 +104,25 @@ const url = k => '/api/covers/hill/1?v=' + k;
 for (const bad of [await image().png().toBuffer(), await image(656, 369).webp().toBuffer(), await image(800, 450).webp().toBuffer(),
   await image(64, 64).webp().toBuffer(), await image().withMetadata().webp().toBuffer(),
   bytes.subarray(0, 35), Buffer.concat([bytes, bytes])]) assert.equal(await validCover(bad, decode), false);
-const publicPage = await (await get('/hill/listings/1', owner)).text();
-assert.match(publicPage, /href="\/hill\/#directory">Directory/);
+const publicPage = await (await get('/v/hill/listings/1', owner)).text();
+assert.match(publicPage, /href="\/v\/hill\/#directory">Directory/);
 assert.match(publicPage, /aria-current="page">Cafe/);
-assert.match(publicPage, /href="\/hill\/manage\?listings=hill&amp;edit=1">Manage page/);
+assert.match(publicPage, /href="\/v\/hill\/manage\?listings=hill&amp;edit=1">Manage page/);
 assert.doesNotMatch(publicPage, /type="file"|Add cover photo/);
-assert.doesNotMatch(await (await get('/hill/listings/1', other)).text(), /Manage page|type="file"/);
-const edit = '/hill/manage?listings=hill&edit=1';
-const dashboard = await (await get('/manage', owner)).text();
+assert.doesNotMatch(await (await get('/v/hill/listings/1', other)).text(), /Manage page|type="file"/);
+const edit = '/v/hill/manage?listings=hill&edit=1';
+const dashboard = await (await get('/manage?section=business', owner)).text();
 assert.match(dashboard, /<section class="card" id="owned-pages">/);
-assert.match(dashboard, /href="\/hill\/manage\?listings=hill&amp;edit=1">Manage page/);
-assert.match(dashboard, /href="\/hill\/listings\/2">View public page/);
+assert.match(dashboard, /href="\/v\/hill\/manage\?listings=hill&amp;edit=1">Manage page/);
+assert.match(dashboard, /href="\/v\/hill\/listings\/2">View public page/);
 const editing = await (await get(edit, owner)).text();
-assert.match(editing, /href="\/hill\/listings\/1">View public page/);
-assert.match(editing, /href="\/hill\/manage#owned-pages">My businesses and groups/);
-assert.match(editing, /href="\/hill\/manage\?listings=hill&amp;edit=1&amp;tab=cover"/);
+assert.match(editing, /href="\/v\/hill\/listings\/1">View public page/);
+assert.match(editing, /href="\/v\/hill\/manage\?section=business#owned-pages">My businesses and groups/);
+assert.match(editing, /href="\/v\/hill\/manage\?listings=hill&amp;edit=1&amp;tab=cover"/);
 assert.match(await (await get(edit + '&tab=cover', owner)).text(), /Add cover photo/);
-assert.match(await (await get('/hill/manage?listings=hill&edit=2&tab=cover', co)).text(), /Add cover photo/);
+assert.match(await (await get('/v/hill/manage?listings=hill&edit=2&tab=cover', co)).text(), /Add cover photo/);
 assert.equal((await get(edit + '&tab=cover', other)).status, 302);
-assert.equal((await get('/vale/manage?listings=hill&edit=1&tab=cover', owner)).status, 302);
+assert.equal((await get('/v/vale/manage?listings=hill&edit=1&tab=cover', owner)).status, 302);
 assert.equal((await post(other)).status, 403);
 assert.equal((await post(await session('owner', 9001))).status, 403);
 assert.equal(db.prepare('SELECT cover_attempt FROM listings WHERE id=1').get().cover_attempt, null);
@@ -145,7 +145,7 @@ assert.equal(db.prepare('SELECT count(*) AS n FROM governance_events').get().n, 
 assert.equal(key(), first);
 assert.equal((await post(owner, 1, first)).status, 429);
 assert.equal(ledger().writes, 1);
-assert.match(await (await get('/hill/listings/1')).text(), /Café &lt;test&gt;/);
+assert.match(await (await get('/v/hill/listings/1')).text(), /Café &lt;test&gt;/);
 assert.deepEqual(Buffer.from(await (await get(url(first))).arrayBuffer()), bytes);
 assert.equal((await get(url(first), '', { 'if-none-match': '"' + first + '"' })).status, 304);
 assert.equal((await get(url(first).replace('hill', 'vale'))).status, 404);
@@ -168,7 +168,7 @@ assert.equal(puts, 3);
 assert.equal((await post(other, 1, key(), null)).status, 403);
 db.exec("INSERT INTO village_members(user_id,village_id,role) VALUES(2,1,'editor'),(2,2,'owner')");
 const groupKey = db.prepare('SELECT cover_key FROM listings WHERE id=2').get().cover_key;
-const groupPage = async () => (await get('/hill/listings/2', other)).text();
+const groupPage = async () => (await get('/v/hill/listings/2', other)).text();
 assert.doesNotMatch(await groupPage(), /Moderate cover photo|type="file"/);
 assert.equal((await post(other, 2, groupKey, null)).status, 403);
 db.exec("UPDATE village_members SET role='owner' WHERE village_id=1 AND user_id=2");
@@ -204,7 +204,8 @@ assert.equal(await reserveCover(env), false);
 db.exec('UPDATE cover_budget SET enabled=1; UPDATE listings SET cover_attempt=NULL');
 const live = { ...env, DEPLOYMENT_ENV: 'production', SITE_OWNER_EMAILS: 'site@example.org',
   MAIL_FROM: 'mail@example.org', BREVO_API_KEY: 'fixture' };
-const village = 'https://hill.villagehub.uk';
+const site = 'https://villagehub.uk';
+const village = site + '/v/hill';
 const livePage = await worker.fetch(new Request(village + '/listings/1', { headers: { cookie: owner } }), live);
 const markup = await livePage.text();
 assert.match(markup, /Manage page/);
@@ -213,15 +214,15 @@ const liveEditor = await worker.fetch(new Request(village + '/manage?listings=hi
   { headers: { cookie: owner } }), live);
 assert.match(await liveEditor.text(), /Add cover photo/);
 assert.doesNotMatch(markup, /UAT only/);
-const submit = host => worker.fetch(new Request(host + '/api/covers/hill/1', {
+const submit = (host, slug = 'hill') => worker.fetch(new Request(host + '/api/covers/' + slug + '/1', {
   method: 'POST', body: bytes, headers: { origin: host, cookie: owner, 'content-type': 'image/webp',
     'x-cover-alt': 'Coffee shop', 'x-cover-version': 'none', 'x-cover-rights': 'yes' },
 }), live);
-for (const host of ['https://villagehub.uk', 'https://vale.villagehub.uk']) {
-  assert.equal((await submit(host)).status, 404);
-}
-assert.equal((await submit(village)).status, 204);
-const liveImage = await worker.fetch(new Request(village + url(key())), live);
+// The slug in the address scopes a cover to its village. Retired subdomains serve nothing.
+assert.equal((await submit(site, 'vale')).status, 404);
+assert.equal((await submit('https://vale.villagehub.uk')).status, 404);
+assert.equal((await submit(site)).status, 204);
+const liveImage = await worker.fetch(new Request(site + url(key())), live);
 assert.equal(liveImage.status, 200);
 assert.deepEqual(Buffer.from(await liveImage.arrayBuffer()), bytes);
 assert.equal((await worker.fetch(new Request('https://vale.villagehub.uk' + url(key())), live)).status, 404);

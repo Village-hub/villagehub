@@ -52,6 +52,8 @@
 --   listings.kind  TEXT CHECK ('business'|'group') DEFAULT 'business' — Phase 5 signup-flow branching
 --   villages.postcode_districts TEXT DEFAULT '' (comma-separated outward codes), latitude, longitude REAL NULL -
 --                    postcode search and nearest-first ordering (0026)
+--   villages.county TEXT DEFAULT '' (slug from lib/counties.js), place TEXT DEFAULT '' (label in the county);
+--                    UNIQUE (county, place) WHERE county <> ''; village_requests.requested_county (0027)
 --   listings.pin_order INTEGER DEFAULT 0 — order within the village's pinned links (0019)
 --   village_residents (user_id, village_id, is_home) — voluntary joins, one optional home (0020)
 --   listing_reviews (id, listing_id, user_id, display_name, rating, body, updated_at, revision, reported, hidden) — one per resident and listing (0023)

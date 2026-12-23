@@ -3,9 +3,17 @@
 How code travels from idea to production, and the exact commands for each deploy.
 Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
+## v0.16.0 release checks
+
+Not yet released. Apply `0027_village_county.sql` before the Worker. It adds `county` and `place` to `villages` and `requested_county` to `village_requests`, sets Tideswell to Derbyshire and adds a unique index on county and place. It is additive. For rollback, restore the previous Worker and leave the columns in place.
+
+After applying 0027, a Site Owner sets the county of any other existing village in Manage > Village admin > Village locations and listings > County, postcode and location, or in the Site admin registry. Requests made before 0027 have no county and their villages need one set after approval. Until then such a village is served at `/v/<slug>`.
+
+Villages move to `/<county>/<village>` on the main host, for example `/derbyshire/tideswell`. Village subdomains serve a 404 that names the main site, with no redirect, so tell testers the new link. After verifying production, remove only the retired village wildcard route and wildcard DNS record. Preserve the apex, mail records and the exact UAT route and custom domain. Recheck both sites. Sessions are host-only from this release. A session from before it still works on the main host and signing out clears it. The deployment probes in `scripts/check-beta.mjs` and `scripts/deploy-uat.mjs` expect Tideswell at `/derbyshire/tideswell`.
+
 ## v0.15.0 release checks
 
-Signed off on UAT on 21 December 2026. Production runs v0.14.0 on schema 0022, so this release applies 0023 to 0026. All four only add tables, columns, indexes and triggers.
+Signed off on UAT on 21 December 2026. Production moved from v0.14.0 to v0.15.0 through #162 at ac5149d. The workflow verified the encrypted backup and applied migrations 0023 to 0026. All four only add tables, columns, indexes and triggers.
 
 Check the migration ledger, then apply through `0026_village_location.sql` before deploying the candidate. 0026 adds three columns to `villages` and is additive. For rollback, restore the previous Worker and leave the columns in place.
 
@@ -46,10 +54,10 @@ feat/* , fix/*  ──PR──▶  uat    integration branch — deploys to the 
 | | UAT | Production (future) |
 |---|---|---|
 | Cloudflare account | existing account | new account + `villagehub.uk` domain |
-| URL | `https://village-hub.<account-subdomain>.workers.dev` | `https://villagehub.uk` + wildcard `*.villagehub.uk` |
+| URL | `https://village-hub.<account-subdomain>.workers.dev` | `https://villagehub.uk` |
 | Branch deployed from | `uat` | `main` |
 | D1 database | `village-hub-db` (UAT account) | `village-hub-production-db` (production account) |
-| Village subdomains | Use /tideswell and other village paths | ✅ wildcard routing |
+| Village addresses | `/<county>/<village>`, such as /derbyshire/tideswell | The same paths |
 | Magic-link delivery | On-page display mode (`DISPLAY_MAGIC_LINKS` secret) — link rendered after requesting sign-in | Verified Brevo sender |
 
 The checked-in `wrangler.jsonc` and default npm commands always target local development or UAT, including on main. Use `node scripts/production.mjs` for production. It writes a temporary config with separate Worker, account and D1 identifiers, disables workers.dev and preview URLs, and removes the file after Wrangler exits.
@@ -129,10 +137,10 @@ Prerequisites: Node ≥ 18, `npm install`, a Cloudflare account with the Workers
 
 Path-routed features work on **any** host (`src/worker/index.js` matches paths before hostname dispatch), so these are fully testable in UAT: the landing page (`/`), magic-link auth + sessions, `/manage` (role-intent card, Site Owner admin queue, co-owner grants, listing approve/reject, moderation-level setting, account-deletion danger zone, "Your listings" succession card) and the public `/request-village` form.
 
-Use [Tideswell on UAT](https://village-hub.askewholdings.workers.dev/tideswell) to test the directory, listings, calendar, posts and sign-in with isolated data. Village paths are enabled only on this exact Worker hostname. Reserved names use `/v/<slug>`. Production keeps wildcard hosts. Always use synthetic data because anyone can use the displayed links.
+Use [Tideswell on UAT](https://village-hub.askewholdings.workers.dev/derbyshire/tideswell) to test the directory, listings, calendar, posts and sign-in with isolated data. UAT and production use the same village paths. A village with no county yet is served at `/v/<slug>`. Always use synthetic data because anyone can use the displayed links.
 
 Other UAT notes:
-- Session cookies are host-only on workers.dev (`cookieDomainFor()` returns undefined for non-village hosts) — correct behaviour; cross-subdomain single sign-in activates only with the real wildcard domain.
+- Session cookies are host-only on every host. Villages share the main host, so one sign-in covers them all.
 - Cookies get the `Secure` flag automatically over https (protocol-derived in `routes/auth.js`).
 - The landing page's canonical/OG tags point at `https://villagehub.uk`. UAT responses request no indexing.
 
@@ -144,7 +152,7 @@ For local debugging only, use the real UAT database with the local Worker. Never
 npm run dev:remote        # = wrangler dev --remote, serves on http://127.0.0.1:8787
 ```
 
-The Worker runs locally (fast iteration, breakpoints, `*.localhost` village hostnames still work via the in-Worker hostname dispatch), while resource bindings point at the remote D1 of whichever account `wrangler login` is authenticated to — on the `uat` branch that's the UAT database. Verified against wrangler 4.171.1; Cloudflare now deprecates the flag in favour of per-resource `"remote": true` config (see their [remote-bindings docs](https://developers.cloudflare.com/workers/development-testing/#remote-bindings)) — when the flag eventually disappears, move the recipe into a config variant and update this section.
+The Worker runs locally (fast iteration, breakpoints, village paths such as `/derbyshire/tideswell` work as usual), while resource bindings point at the remote D1 of whichever account `wrangler login` is authenticated to — on the `uat` branch that's the UAT database. Verified against wrangler 4.171.1; Cloudflare now deprecates the flag in favour of per-resource `"remote": true` config (see their [remote-bindings docs](https://developers.cloudflare.com/workers/development-testing/#remote-bindings)) — when the flag eventually disappears, move the recipe into a config variant and update this section.
 
 Caveats:
 - **Writes are real.** Anything you submit, approve or delete through this server mutates the live UAT database. Treat it as a staging environment, not a sandbox.
@@ -210,18 +218,20 @@ Record the commit, CI run, UAT deployment ID, migration state, tester and date f
 
 Leave the repository variable `PRODUCTION_DEPLOY_ENABLED` unset until the following controls have been reviewed. The manual procedure remains available. Use one deployment path per release.
 
-1. Protect `main` against direct pushes. Require the CI smoke check and a reviewed promotion from this repository's permanent `uat` branch. Use a merge commit to preserve the candidate revision.
+1. Protect `main` against direct pushes. Require the CI smoke check and a promotion from this repository's permanent `uat` branch. Use a merge commit to preserve the candidate revision.
 2. Restrict the GitHub production environment to the main branch. Store PRODUCTION_CLOUDFLARE_API_TOKEN there with the verified PRODUCTION_DATABASE_ID, PRODUCTION_ACCOUNT_ID and UAT_ACCOUNT_ID variables. Store BACKUP_PUBLIC_KEY as an environment variable. Set the BACKUP_REPO_TOKEN environment secret to a fine-grained token with Contents read/write on the private backup repository alone.
-3. After UAT sign-off the release owner (GitHub user ID 22677773) merges the same-repository uat → main PR using a merge commit. This merge authorises deployment. No second environment approval is required. Check the migration and rollback plan beforehand.
+3. Anyone may open the same-repository uat to main promotion. After UAT sign-off and explicit production approval, a Village-hub organisation owner merges it using a merge commit. That merge triggers deployment. The GitHub owner override applies only to the update restriction. It cannot skip PRs or required smoke checks.
+   - From v0.16, GitHub enforces owner membership at merge time. Ruleset 30123060 restricts main updates and only OrganisationAdmin can bypass it via PR. Rule 30123046 requires a PR and merge commit. Rule 30123069 requires the GitHub Actions smoke check on both branches. Rule 30123062 requires an independent approval on uat with an owner-only PR exception. Writers still need repository write access.
+   - The read-only workflow token cannot inspect private membership or the bypass list. The guard verifies the effective main update rule and its audited revision, the merger's numeric ID against the push actor and the triggering account on retries. If the ruleset changes, review its full bypass list and revision with owner access before updating the pin and tests. Never broaden the bypass to all repository admins. For a retry use the original merging account.
 4. Set PRODUCTION_DEPLOY_ENABLED=true at repository level after setup. Push CI reruns the smoke suites. Production requires the current main SHA, matching merged PR, release owner, identical UAT tree and verified production binding. Manual and PR runs cannot deploy.
-5. The job checks migration history, verifies the encrypted backup, applies outstanding migrations, verifies the ledger, deploys and probes the public site. Investigate failures before retrying. For retries verify the current main revision and backup evidence. If the release-owner check failed, rerunning the job cannot change who merged the PR. Review the next UAT change, verify its exact tree and renew sign-off. The authorised release owner must merge a fresh promotion PR. Keep the failed merge in history and leave the guard enabled.
+5. The job checks migration history, verifies the encrypted backup, applies outstanding migrations, verifies the ledger, deploys and probes the public site. Investigate failures before retrying. For retries verify the current main revision and backup evidence. If the release-owner check failed, rerunning the job cannot change who merged the PR. Review the next UAT change, verify its exact tree and renew sign-off. An organisation owner must merge a fresh promotion PR. Keep the failed merge in history and leave the guard enabled.
 6. Record the Worker version and commit, verify real sign-in and publish the tag and release notes. Disable the deployment switch to pause future deployments. The separate schedule switch controls daily backups.
 
 ## Initial production setup and recovery
 
 1. Buy `villagehub.uk` and add the zone to the production Cloudflare account (registrar nameservers → CF).
 2. Verify both account IDs and create `village-hub-production-db` in the production account. Use a dedicated shell with `UAT_ACCOUNT_ID`, `CLOUDFLARE_ACCOUNT_ID` (production), `PRODUCTION_DATABASE_ID` and a production-only `CLOUDFLARE_API_TOKEN`. Compare the IDs with the dashboard. Run `node scripts/production.mjs check` for a local bundle check. It cannot verify remote ownership.
-3. Plan apex and wildcard routing to `village-hub-production` in the production dashboard. Keep public traffic disabled until the database, secrets and release have been checked. Use a wildcard Worker route with proxied DNS for village hosts.
+3. Plan apex routing to `village-hub-production` in the production dashboard. Keep public traffic disabled until the database, secrets and release have been checked. Villages need no wildcard route or DNS since v0.16.0.
 4. Verify the Brevo domain. Use `node scripts/production.mjs secret NAME` for each of `SESSION_SECRET` (fresh random value), `SITE_OWNER_EMAILS`, `BREVO_API_KEY` and `MAIL_FROM` (verified sender). Wrangler prompts for values. Never supply a display-mode flag. Missing requirements return 503.
 5. Run `node scripts/production.mjs migrate` and `node scripts/production.mjs seed` with the verified production configuration. The latter uses only `seed-production.sql`. Never run demo fixtures here. Check Tideswell, four categories and `approve_all` on a fresh database. Existing settings and data are preserved. Verify the intended owner and approved content before opening access.
 6. Only with explicit production approval, run `node scripts/production.mjs deploy` from the signed-off main release. Verify both hosts, D1 content, real email, shared session and logout before announcement.
@@ -257,3 +267,25 @@ UAT enables live diagnostics with log persistence, automatic invocation logs and
 2. Use synthetic UAT traffic to check live output. Inspect metadata as well as messages for URL queries, cookies, addresses and bodies. If sensitive data appears, stop the session and keep production diagnostics disabled. Never export raw events or capture real sign-in traffic.
 3. For `database_error` check the binding, migrations and D1 status. For `mail_delivery_failed` check Brevo delivery status and sender verification. For `worker_error` compare the deployment time and reproduce in UAT. Hand repeated failures to the Site Owner for rollback review.
 4. Before beta, record the operator, UTC check time, environment and result. Test a notification to the monitored inbox and confirm receipt separately. Until then the Site Owner should check metrics manually after releases and daily during beta. No paid alerts or external log storage are configured. Check free usage before enabling additional features.
+
+## UAT hostname
+
+https://uat.villagehub.uk forwards to https://village-hub.askewholdings.workers.dev. The separate
+`wrangler.uat-host.json` config is manual only. Merging does not create a DNS record.
+
+The custom domain and exact route `uat.villagehub.uk/*` are live in the zone account. The exact route takes precedence over the production wildcard. The manual dashboard deployment inlines the two UAT constants and omits the Node-only duplex option. The forwarding Worker rejects its own workers.dev address. Before redeploying, check for route changes against the manual config.
+
+1. First verify the isolated UAT deployment and its county paths. Use only synthetic data.
+   Anyone with access can sign in as any address in display mode. Keep the workers.dev
+   endpoint in mind when setting access controls. The custom hostname alone cannot restrict it.
+2. Obtain explicit approval for a DNS-zone change. Confirm the zone account, a free
+   uat.villagehub.uk hostname, TLS, wildcard routing precedence and the available Worker quota.
+   Each request through this hostname adds a Worker invocation. Cross-account forwarding
+   can share an upstream IP rate limit and affect nearest-first location results.
+3. From the approved zone account, dry-run then deploy only the binding-free
+   village-hub-uat-host Worker using npx wrangler deploy --config wrangler.uat-host.json
+   (add --dry-run for rehearsal). Never add UAT bindings to the production Worker.
+4. Check HTTPS, noindex, /api/health, /derbyshire/tideswell, feeds, a test sign-in and logout.
+   Check the __Host-vh_uat cookie, no workers.dev jump, and unchanged apex behaviour.
+   To roll back, remove the exact UAT route, detach the custom domain and remove only the dedicated forwarding Worker.
+   Continue using the original workers.dev URL.

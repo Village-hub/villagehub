@@ -20,12 +20,13 @@ import { getFirst, run, villageNames, autoVillageToday, pendingVillageRequest, o
 import { grantVillageRole } from '../lib/roles.js';
 import { GOVERNANCE_ACTIONS as GA, recordGovernanceEvent } from '../lib/governance.js';
 import { similarVillage } from '../lib/similar.js';
+import { countyBySlug, countyOptions } from '../lib/counties.js';
 import { getSessionEmail } from '../lib/auth.js';
 import { layout, escapeHtml, formProblem } from '../lib/html.js';
 import { EMAIL_RE, isVillageSlug } from '../lib/validate.js';
 
 
-/** Derive a subdomain label from a free-text village name ('Smoky Vale' → 'smoky-vale'). */
+/** Derive an address label from a free-text village name ('Smoky Vale' → 'smoky-vale'). */
 export function slugifyName(name) {
   return String(name || '')
     .toLowerCase()
@@ -44,17 +45,18 @@ const titleCase = text => text.replace(/\b[a-z]/g, c => c.toUpperCase());
  */
 export async function openVillage(env, request, actor = null) {
   const slug = String(request.requested_slug || '').trim().toLowerCase();
-  if (!isVillageSlug(slug)) return { error: 'Requested slug is not a valid subdomain label.' };
+  if (!isVillageSlug(slug)) return { error: 'Requested web address is not valid.' };
   const name = String(request.requested_name || '').trim() || titleCase(slug.replace(/-/g, ' '));
-  const village = await openRequestedVillage(env, { ...request, requested_slug: slug }, name, actor || 'automatic');
+  const county = countyBySlug(request.requested_county)?.slug || '';
+  const village = await openRequestedVillage(env, { ...request, requested_slug: slug, requested_county: county }, name, actor || 'automatic');
   if (!village) return { error: `A village with the slug "${slug}" already exists.` };
   await grantVillageRole(env, request.contact_email, village.id, 'owner');
   // One governed act, one audit line: the owner membership is part of the same event.
   await recordGovernanceEvent(env, actor || request.contact_email, actor ? GA.villageRequestApproved : GA.villageAutoCreated, {
-    targetType: 'village_request', targetId: String(request.id), villageSlug: slug,
+    targetType: 'village_request', targetId: String(request.id), villageSlug: village.slug,
     detail: `created village; ${request.contact_email} is Village Owner`,
   });
-  return { slug, name };
+  return { slug: village.slug, name };
 }
 
 /**
@@ -65,29 +67,37 @@ export async function openVillage(env, request, actor = null) {
  * Returns { error }, or { ok: true } with `created` ({ slug, name }) when the village now
  * exists, or `similar` (an existing village's name) when that is why it waits for review.
  */
-export async function createVillageRequest(env, { slug = '', name = '', contactEmail = '', note = '', verified = false }) {
+export async function createVillageRequest(env, { slug = '', name = '', county = '', contactEmail = '', note = '', verified = false }) {
   const email = String(contactEmail).trim().toLowerCase();
   if (!EMAIL_RE.test(email)) return { error: 'Please enter a valid email address.' };
 
-  // Suggested subdomain label: use the provided one, else derive it from the village name.
+  // Suggested address label: use the provided one, else derive it from the village name.
   let label = String(slug).trim().toLowerCase();
   if (!label) label = slugifyName(name);
-  if (!label) return { error: 'Please enter a village name, or suggest a subdomain.' };
+  if (!label) return { error: 'Please enter a village name, or suggest a web address.' };
   if (!isVillageSlug(label)) {
-    return { error: 'The suggested subdomain is not valid - use lowercase letters, numbers and hyphens (e.g. my-village).' };
+    return { error: 'The suggested web address is not valid - use lowercase letters, numbers and hyphens (e.g. my-village).' };
   }
 
-  // An existing village already owns this label (mirrors the approve-side guard in routes/admin.js).
-  const existing = await getFirst(env, `SELECT id FROM villages WHERE slug = ?`, [label]);
-  if (existing) return { error: `A village with the subdomain "${label}" already exists.` };
+  // The county comes from the fixed list (lib/counties.js) and becomes part of the address.
+  const where = countyBySlug(county);
+  if (!where) return { error: 'Please choose the county your village is in.' };
+
+  // This county already has the label, or a village with no county yet holds it site-wide.
+  const existing = await getFirst(env,
+    `SELECT county FROM villages WHERE (county = ? AND place = ?) OR (county = '' AND slug = ?)`, [where.slug, label, label]);
+  // Two places in one county can share a name. The second adds something nearby to its address.
+  if (existing?.county) return { error: `A village with the web address "${label}" already exists in ${where.name}. If yours is a different place, add somewhere nearby to its web address, for example wootton-woodstock.` };
+  if (existing) return { error: `A village with the web address "${label}" already exists.` };
 
   // One pending request per contact email; also blocks a duplicate label in flight.
   const pending = await getFirst(
     env,
-    `SELECT id FROM village_requests WHERE status = 'pending' AND (contact_email = ? OR requested_slug = ?)`,
-    [email, label],
+    `SELECT id FROM village_requests WHERE status = 'pending'
+      AND (contact_email = ? OR (requested_slug = ? AND requested_county IN (?, '')))`,
+    [email, label, where.slug],
   );
-  if (pending) return { error: 'A request from this email (or for this subdomain) is already waiting for review.' };
+  if (pending) return { error: 'A request from this email (or for this web address) is already waiting for review.' };
 
   // 60-second per-email cooldown - same portable D1 counter pattern as /api/auth/request-link.
   const recent = await getFirst(
@@ -102,25 +112,25 @@ export async function createVillageRequest(env, { slug = '', name = '', contactE
   // submissions from one email can't both land; the loser sees changes = 0 and gets the dedupe error.
   const res = await run(
     env,
-    `INSERT INTO village_requests (requested_slug, requested_name, contact_email, note)
-     SELECT ?, ?, ?, ?
+    `INSERT INTO village_requests (requested_slug, requested_name, contact_email, note, requested_county)
+     SELECT ?, ?, ?, ?, ?
       WHERE NOT EXISTS (
         SELECT 1 FROM village_requests
-        WHERE status = 'pending' AND (contact_email = ? OR requested_slug = ?)
+        WHERE status = 'pending' AND (contact_email = ? OR (requested_slug = ? AND requested_county IN (?, '')))
       )`,
-    [label, String(name).trim().slice(0, 200), email, String(note).trim().slice(0, 1000), email, label],
+    [label, String(name).trim().slice(0, 200), email, String(note).trim().slice(0, 1000), where.slug, email, label, where.slug],
   );
   if (!(res?.meta?.changes ?? res?.changes ?? 0)) {
-    return { error: 'A request from this email (or for this subdomain) is already waiting for review.' };
+    return { error: 'A request from this email (or for this web address) is already waiting for review.' };
   }
 
-  // Rough duplicate check. A lookalike is never refused, it just waits for a Site Owner.
-  const match = similarVillage(await villageNames(env), String(name).trim(), label);
+  // Rough duplicate check within the county. A lookalike is never refused, it just waits for a Site Owner.
+  const match = similarVillage(await villageNames(env), String(name).trim(), label, where.slug);
   if (match) return { ok: true, similar: match.name };
   // Only a proven inbox may open a village unreviewed, and only one a day per account.
   if (!verified || await autoVillageToday(env, email)) return { ok: true };
 
-  const request = await pendingVillageRequest(env, email, label);
+  const request = await pendingVillageRequest(env, email, label, where.slug);
   if (!request) return { ok: true };
   const created = await openVillage(env, request);
   return created.error ? { ok: true } : { ok: true, created };
@@ -152,14 +162,16 @@ function villageRequestForm(email, sent, err, form, like) {
     ${sent ? `<div class="banner ok">${like
       ? `Thanks - a village with a similar name (${escapeHtml(like)}) already exists, so a Site Owner will check your request and contact you via email.`
       : 'Thanks - your request is in the queue. A Site Owner will review it and contact you via email.'}</div>` : ''}
-    ${err ? formProblem(err, err.includes('email') ? 'email' : 'slug') : ''}
+    ${err ? formProblem(err, err.includes('email') ? 'email' : err.includes('county') ? 'county' : 'slug') : ''}
     <div class="card">
       <form method="post" action="/api/village-requests">
         <input type="hidden" name="retry" value="inline">
         <label for="name">Village name *</label>
         <input id="name" name="name" type="text" required maxlength="200" autocomplete="off" value="${value('name',200)}" placeholder="e.g. Smoky Vale" style="${textInput}">
+        <label for="county">County *</label>
+        <select id="county" name="county" required style="${textInput}">${countyOptions(String(form?.get('county') || ''))}</select>
         <label for="slug">Village web address (optional)</label>
-        <p id="slug-help">Leave this blank to use your village name. For example, Smoky Vale becomes <strong>smoky-vale.villagehub.uk</strong>.</p>
+        <p id="slug-help">Leave this blank to use your village name. For example, Smoky Vale in Derbyshire becomes <strong>villagehub.uk/derbyshire/smoky-vale</strong>.</p>
         <input id="slug" name="slug" type="text" maxlength="63" autocomplete="off" value="${value('slug',63)}" aria-describedby="slug-help" placeholder="smoky-vale" style="${textInput}">
         ${emailField}
         <label for="note">Anything else we should know?</label>
@@ -189,6 +201,7 @@ export async function handleVillageRequestCreate(request, env) {
   const result = await createVillageRequest(env, {
     slug: String(form.get('slug') || ''),
     name: String(form.get('name') || ''),
+    county: String(form.get('county') || ''),
     contactEmail: sessionEmail || String(form.get('email') || ''),
     note: String(form.get('note') || ''),
     verified: Boolean(sessionEmail),

@@ -1,5 +1,6 @@
 // Find your village: postcode search, nearest-first ordering and the private home village.
 // Runs the Worker against disposable SQLite only. No server, network or deployed database.
+import { forward } from '../src/uat-host.mjs';
 import worker from '../src/worker/index.js';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -56,6 +57,15 @@ const env = {
     batch: statements => statements.map(statement => statement.read ? statement.all() : statement.run()),
   },
 };
+const preview = 'https://uat.villagehub.uk';
+const previewHome = await (await forward(new Request(preview + '/?q=Tideswell'), req => worker.fetch(req, env))).text();
+assert.ok(previewHome.includes('rel="canonical" href="' + preview + '/"'));
+assert.ok(previewHome.includes('property="og:url" content="' + preview + '/"'));
+const linkPage = await forward(new Request(preview + '/api/auth/request-link', {
+  method: 'POST', headers: { origin: preview },
+  body: new URLSearchParams({ email: 'preview@example.org' }),
+}), req => worker.fetch(req, env));
+assert.ok((await linkPage.text()).includes(preview + '/api/auth/verify?token='));
 const base = 'http://localhost';
 const value = (sql, ...args) => Object.values(db.prepare(sql).get(...args) ?? {})[0];
 
@@ -162,7 +172,7 @@ assert.ok(!(await page('/', other)).includes('Find My Village'));
 db.exec('DELETE FROM village_members');
 assert.equal(home('other@example.org'), null);
 assert.ok(!(await page('/')).includes('· Home'));
-assert.ok((await page('/manage', resident)).includes('<strong>Home village</strong>'));
+assert.ok((await page('/manage?residents=1', resident)).includes('<strong>Home village</strong>'));
 assert.ok((await page('/manage?home-village=1', resident)).includes('Your home village is <strong>Tideswell</strong>'));
 
 const signedOutAgain = await call('/api/auth/logout', { ...other, form: {} });
@@ -191,21 +201,105 @@ assert.equal(home('resident@example.org'), null);
 
 // Only a village owner or Site Owner can set a village's postcode and location.
 const site = await signIn('site@example.org');
+const account = await page('/manage', site);
+assert.match(account, /aria-current="page">My account/);
+assert.match(account, /section=village">Village admin/);
+assert.match(account, /section=site">Site admin/);
+assert.doesNotMatch(account, /Village registry|Site Owner admin|Village locations and listings|Joined villages/);
+const registry = await page('/manage?section=site', site);
+assert.match(registry, /aria-current="page">Site admin/);
+assert.match(registry, /Village registry/);
+assert.doesNotMatch(registry, /Danger zone|Village locations and listings|Joined villages/);
+assert.doesNotMatch(await page('/manage?section=site', resident), /Site admin|Village admin|Village registry/);
+assert.match(await page('/manage?section=unknown', site), /aria-current="page">My account/);
 const locate = (who, form) => call('/api/manage/villages/ashford/location', { ...who, form });
 const location = () => db.prepare("SELECT postcode_districts AS d, latitude AS lat, longitude AS lon FROM villages WHERE slug = 'ashford'").get();
 const details = { postcode_districts: 'de45, sk17', latitude: '53.2242', longitude: '-1.7081' };
 assert.match((await locate(resident, details)).headers.get('location'), /^\/manage\?err=/);
 assert.deepEqual({ ...location() }, { d: '', lat: null, lon: null });
-assert.match((await locate(site, details)).headers.get('location'), /^\/manage\?ok=/);
+assert.match((await locate(site, { ...details, section: 'site' })).headers.get('location'), /^\/manage\?ok=.*&section=site$/);
 assert.deepEqual({ ...location() }, { d: 'DE45,SK17', lat: 53.224, lon: -1.708 });
 assert.deepEqual(cards(await page('/?q=SK17')), ['Ashford in the Water', 'Tideswell']);
 for (const bad of [{ ...details, postcode_districts: 'DE45 1AB' }, { ...details, latitude: '' }, { ...details, longitude: '-74' }]) {
   assert.match((await locate(site, bad)).headers.get('location'), /^\/manage\?err=/);
 }
 assert.deepEqual({ ...location() }, { d: 'DE45,SK17', lat: 53.224, lon: -1.708 });
-assert.ok((await page('/manage', site)).includes('action="/api/manage/villages/ashford/location"'));
+const adminPage = () => page('/manage?section=village', site);
+const villageAdmin = await adminPage();
+assert.ok(villageAdmin.includes('County not set'));
+assert.ok(!villageAdmin.includes('county-hidden'));
+const ashfordForm = villageAdmin.split('action="/api/manage/villages/ashford/location"')[1].split('</form>')[0];
+for (const field of ['name="section" value="village"', 'id="county-ashford"', 'value="DE45,SK17"', 'value="53.224"', 'value="-1.708"']) {
+  assert.ok(ashfordForm.includes(field), field);
+}
+db.exec('SAVEPOINT countyForm');
+const changed = await locate(site, { ...details, section: 'village', county: 'derbyshire' });
+assert.match(changed.headers.get('location'), /^\/manage\?ok=.*&section=village$/);
+assert.deepEqual({ ...location() }, { d: 'DE45,SK17', lat: 53.224, lon: -1.708 });
+assert.ok((await adminPage()).includes('<option value="derbyshire" selected>Derbyshire</option>'));
+db.exec('ROLLBACK TO countyForm; RELEASE countyForm');
+assert.ok(registry.includes('action="/api/manage/villages/ashford/location"'));
 assert.match((await locate(site, { postcode_districts: '', latitude: '', longitude: '' })).headers.get('location'), /^\/manage\?ok=/);
 assert.deepEqual({ ...location() }, { d: '', lat: null, lon: null });
+
+// County (0027). Only a Site Owner sets a village's county, from the fixed list, and it is audited.
+const county = slug => db.prepare('SELECT county, place FROM villages WHERE slug = ?').get(slug);
+const blank = { postcode_districts: '', latitude: '', longitude: '' };
+const place = (slug, who, name) => call('/api/manage/villages/' + slug + '/location', { ...who, form: { ...blank, section: 'site', county: name } });
+assert.ok(registry.includes('<optgroup label="Scotland">') && registry.includes('<option value="derbyshire">Derbyshire</option>'));
+const owner = await signIn('owner@example.org');
+db.prepare("INSERT INTO village_members (village_id, user_id, role) SELECT v.id, u.id, 'owner' FROM villages v, users u WHERE v.slug = 'tideswell' AND u.email = 'owner@example.org'").run();
+const villageOwnerPage = await page('/manage?section=village', owner);
+assert.ok(villageOwnerPage.includes('id="districts-tideswell"'));
+assert.ok(!villageOwnerPage.includes('name="county"'));
+assert.match((await place('tideswell', owner, 'derbyshire')).headers.get('location'), /^\/manage\?ok=/);
+assert.deepEqual({ ...county('tideswell') }, { county: '', place: '' });
+assert.match((await place('tideswell', site, 'atlantis')).headers.get('location'), /^\/manage\?err=Choose/);
+assert.match((await place('tideswell', site, 'derbyshire')).headers.get('location'), /^\/manage\?ok=/);
+assert.deepEqual({ ...county('tideswell') }, { county: 'derbyshire', place: 'tideswell' });
+assert.equal(value("SELECT detail FROM governance_events WHERE village_slug = 'tideswell' ORDER BY id DESC"), 'county derbyshire');
+assert.ok((await page('/')).includes('<a href="/derbyshire/tideswell">Tideswell</a>'));
+assert.ok((await page('/')).includes('Derbyshire · villagehub.uk/derbyshire/tideswell'));
+// The county address serves the village. The slug address redirects to it once a county is set.
+const moved = await call('/v/tideswell/events?month=2027-01');
+assert.equal(moved.status, 308);
+assert.equal(moved.headers.get('location'), '/derbyshire/tideswell/events?month=2027-01');
+assert.match(await page('/derbyshire/tideswell'), /<h1[^>]*>\s*Tideswell/);
+assert.ok((await page('/derbyshire/tideswell')).includes('href="/derbyshire/tideswell/events"'));
+assert.equal((await call('/v/ashford')).status, 200);
+assert.ok((await page('/')).includes('<a href="/v/ashford">Ashford in the Water</a>'));
+for (const missing of ['/cheshire/tideswell', '/derbyshire/ashford', '/derbyshire']) assert.equal((await call(missing)).status, 404, missing);
+
+// A request needs a county. The same name in another county is a new place with its own slug.
+const ask = (who, form) => call('/api/village-requests', { ...who, form });
+const asked = async (who, form) => decodeURIComponent((await ask(who, form)).headers.get('location'));
+const starter = await signIn('starter@example.org');
+assert.match(await asked(starter, { name: 'Tideswell' }), /err=Please choose the county/);
+assert.match(await asked(starter, { name: 'Tideswell', county: 'atlantis' }), /err=Please choose the county/);
+assert.match(await asked(starter, { name: 'Tideswell', county: 'derbyshire' }), /already exists in Derbyshire.*add somewhere nearby/);
+assert.match(await asked(starter, { name: 'Tideswell', county: 'cheshire' }), /^\/manage\?ok=Tideswell is now live/);
+assert.deepEqual({ ...county('tideswell-cheshire') }, { county: 'cheshire', place: 'tideswell' });
+assert.equal((await call('/cheshire/tideswell')).status, 200);
+assert.ok((await page('/manage', starter)).includes('href="/cheshire/tideswell">Tideswell'));
+assert.ok((await page('/manage?section=village', starter)).includes('href="/cheshire/tideswell/reviews"'));
+assert.ok((await page('/manage?listings=tideswell-cheshire', starter)).includes('href="/cheshire/tideswell/">View village'));
+assert.equal((await call('/v/tideswell-cheshire')).headers.get('location'), '/cheshire/tideswell');
+assert.equal(value("SELECT m.role FROM village_members m JOIN users u ON u.id = m.user_id WHERE u.email = 'starter@example.org'"), 'owner');
+// A lookalike in the same county waits for review, and approval keeps the county.
+const second = await signIn('second@example.org');
+assert.match(await asked(second, { name: 'Tideswel', county: 'derbyshire' }), /sent=1&like=Tideswell/);
+assert.equal(value("SELECT requested_county FROM village_requests WHERE contact_email = 'second@example.org'"), 'derbyshire');
+assert.ok((await page('/manage?section=site', site)).includes('<strong>tideswel</strong>, Derbyshire'));
+const queued = value("SELECT id FROM village_requests WHERE status = 'pending'");
+assert.match((await call('/api/manage/village-requests/' + queued + '/approve', { ...site, form: {} })).headers.get('location'), /ok=/);
+assert.deepEqual({ ...county('tideswel') }, { county: 'derbyshire', place: 'tideswel' });
+// A namesake in the same county adds somewhere nearby to its address and a Site Owner checks it.
+assert.match(await asked(await signIn('third@example.org'), { name: 'Tideswell', slug: 'tideswell-litton', county: 'derbyshire' }), /sent=1&like=Tideswell/);
+assert.equal(value("SELECT requested_slug FROM village_requests WHERE status = 'pending'"), 'tideswell-litton');
+// Two villages in one county cannot share a place.
+assert.match((await place('tideswell-cheshire', site, 'derbyshire')).headers.get('location'), /err=Derbyshire%20already%20has/);
+assert.deepEqual({ ...county('tideswell-cheshire') }, { county: 'cheshire', place: 'tideswell' });
+db.prepare("DELETE FROM villages WHERE slug IN ('tideswell-cheshire', 'tideswel')").run();
 
 // Account deletion removes the home village with the account. The notice explains all of this.
 await choose('tideswell');

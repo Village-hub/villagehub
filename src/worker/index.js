@@ -3,8 +3,8 @@
  *
  * Routing note (Cloudflare default with static assets): files in ./public are
  * served automatically WITHOUT invoking this script; only requests that match
- * no asset reach here. Phase 4 adds village subdomain routing
- * (<slug>.villagehub.uk -> D1 lookup) on top of this.
+ * no asset reach here. Villages live at /<county>/<place> on the main host
+ * (lib/village.js). There are no village subdomains.
  *
  * PR-2 abuse hardening (PREPROD_PLAN): security headers on every Worker-rendered response, a
  * same-origin check for state-changing methods, /api/health uptime probe, and a global error
@@ -18,14 +18,16 @@ import { handleVillageHost } from './routes/village.js';
 import { handleDirectory } from './routes/directory.js';
 import { handlePrivacy, handleSitemap, handleRobots } from './routes/site.js';
 import { pageNavigation } from './lib/navigation.js';
-import { previewRoute, uatHost } from './lib/uat.js';
+import { uatHost, uatOrigin } from './lib/uat.js';
+import { villageAddress, villageDomain, villagePath } from './lib/village.js';
+import { villageAt } from './lib/db.js';
 import { handleCover } from './routes/covers.js';
 import { layout } from './lib/html.js';
 
 /** Bump alongside package.json at release time (PREPROD_PLAN PR-2); surfaced by /api/health.
  *  NOT exported from this module - workerd treats every named export as a Handler entry, so a plain
  *  string export crashes the runtime ("Incorrect type for map entry"). */
-const VERSION = '0.15.0';
+const VERSION = '0.16.0';
 
 // PREPROD_PLAN PR-2: CSP is strict for scripts - the app's only inline handler (the event-delete
 // confirm in routes/village.js) moved to public/app.js + data-confirm, so no script unsafe-inline
@@ -118,21 +120,38 @@ export default {
       );
     }
 
+    // Village subdomains were retired in v0.16.0. Anything still pointing at one gets a plain
+    // 404 that names the main site, with no redirect and no session.
+    const domain = villageDomain(env);
+    if (host.endsWith('.' + domain) && host !== 'www.' + domain) {
+      return secure(new Response(layout({ title: 'This address has moved', body: `
+        <h1>This address has moved</h1>
+        <p>Village pages now live on the main Village Hub site. Find your village there.</p>
+        <p><a href="https://${domain}/">Go to Village Hub</a></p>` }),
+        { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }));
+    }
+
     try {
-      if (!production && host === uatHost) {
-        const route = previewRoute(request, url);
-        const preview = Object.assign(Object.create(env), {
-          previewSlug: route?.slug, previewPrefix: route?.prefix || '',
-        });
-        const response = await dispatch(route?.request || request, preview);
-        const page = await pageNavigation(response, route?.url || url, preview);
-        const result = secure(page);
-        result.headers.set('X-Robots-Tag', 'noindex, nofollow');
-        const location = result.headers.get('Location');
-        if (route && /^\/(?!\/)/.test(location)) result.headers.set('Location', route.prefix + location);
-        return result;
+      // Only the isolated Worker can render links for the optional UAT front door.
+      // Validate the real inbound host and Origin first. Never accept a caller-supplied URL.
+      if (!production && host === uatHost && request.headers.get('X-Village-UAT') === '1') {
+        url.hostname = new URL(uatOrigin).hostname;
+        request = new Request(url, request);
       }
-      return secure(await pageNavigation(await dispatch(request, env), url, env));
+      // A village address is resolved here. The routes see the rest of the path, and the
+      // prefix goes back on the page's links (lib/navigation.js) and on local redirects.
+      const route = await villageRoute(request, url, env);
+      if (route?.redirect) return secure(new Response(null, { status: 308, headers: { Location: route.redirect } }));
+      const uatPreview = !production && host === uatHost;
+      const scoped = Object.assign(Object.create(env), {
+        previewSlug: route?.slug, previewVillage: route?.village, previewPrefix: route?.prefix || '', uatPreview,
+      });
+      const response = await dispatch(route?.request || request, scoped);
+      const result = secure(await pageNavigation(response, route?.url || url, scoped));
+      if (uatPreview) result.headers.set('X-Robots-Tag', 'noindex, nofollow');
+      const location = result.headers.get('Location');
+      if (route && /^\/(?!\/)/.test(location)) result.headers.set('Location', route.prefix + location);
+      return result;
     } catch (err) {
       // PR-2 global error boundary: friendly 500 + structured log instead of Cloudflare's default page.
       console.error(err?.message?.startsWith?.('D1_ERROR:') ? 'database_error' : 'worker_error');
@@ -140,6 +159,24 @@ export default {
     }
   },
 };
+
+/**
+ * The village a request addresses, if any: /<county>/<place>/... or /v/<slug>/... . Returns the
+ * village's slug, the prefix and the request with the prefix removed. /v/<slug> redirects to
+ * the county address once the village has a county. An unknown county address returns null.
+ */
+async function villageRoute(request, url, env) {
+  const address = villageAddress(url.pathname);
+  if (!address) return null;
+  const rest = url.pathname.slice(address.prefix.length);
+  if (rest.startsWith('//')) return null;
+  const village = await villageAt(env, address);
+  if (address.slug && village?.county) return { redirect: villagePath(village) + rest + url.search };
+  if (!village && !address.slug) return null;
+  const inner = new URL(url);
+  inner.pathname = rest || '/';
+  return { slug: village?.slug || address.slug, village, prefix: address.prefix, url: inner, request: new Request(inner.href, request) };
+}
 
 /** Original route dispatcher - routing order unchanged; wrapped by fetch() above (PR-2). */
 async function dispatch(request, env) {
@@ -180,7 +217,7 @@ async function dispatch(request, env) {
     return Response.json({ error: 'Not implemented yet' }, { status: 501 });
   }
 
-  // Phase 4: village subdomains (<slug>.villagehub.uk). Pure string logic - no CF APIs.
+  // Village pages. Only requests under a village address carry env.previewSlug.
   const villageResponse = await handleVillageHost(request, env);
   if (villageResponse) return villageResponse;
 

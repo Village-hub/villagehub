@@ -36,22 +36,31 @@ const env = {
     },
   },
 };
+const village = '/derbyshire/tideswell';
 for (const [host, path, status] of [
   ['', '/', 200], ['', '/sitemap.xml', 200], ['', '/missing', 404],
-  ['tideswell.', '/', 200], ['tideswell.', '/events', 200], ['tideswell.', '/submit', 200],
-  ['tideswell.', '/feed', 200], ['tideswell.', '/events.ics', 200],
-  ['missing.', '/', 404], ['tideswell.', '/events/999', 404],
-  ['tideswell.', '/events/999/ics.ics', 404], ['tideswell.', '/groups/unknown', 404],
+  [village, '/', 200], [village, '/events', 200], [village, '/submit', 200],
+  [village, '/feed', 200], [village, '/events.ics', 200], ['/v/tideswell', '/events', 308],
+  ['/derbyshire/missing', '/', 404], ['/v/missing', '/', 404], [village, '/events/999', 404],
+  [village, '/events/999/ics.ics', 404], [village, '/groups/unknown', 404],
 ]) {
-  const url = 'https://' + host + 'villagehub.uk' + path;
+  const url = 'https://villagehub.uk' + host + path;
   const response = await worker.fetch(new Request(url), env);
   assert.equal(response.status, status, url);
   const body = await response.text();
   assert.ok(!body.includes('[demo]'), url);
+  if (status === 200 && path === '/') {
+    assert.ok(body.includes('rel="canonical" href="' + url + '"'), url);
+    assert.ok(body.includes('property="og:url" content="' + url + '"'), url);
+  }
   if (!host && path === '/') assert.ok(body.includes('href="mailto:contact@villagehub.uk"'));
-  if (host === 'missing.') assert.ok(body.includes('href="https://villagehub.uk/"'));
-  if (path === '/sitemap.xml') assert.ok(body.includes('https://tideswell.villagehub.uk'));
+  if (host === '/v/missing') assert.ok(body.includes('Village not found') && body.includes('href="/"'));
+  if (path === '/sitemap.xml') assert.ok(body.includes('<loc>https://villagehub.uk/derbyshire/tideswell</loc>'));
 }
+// Retired village subdomains serve a plain 404 that names the main site.
+const retired = await worker.fetch(new Request('https://tideswell.villagehub.uk/'), env);
+assert.equal(retired.status, 404);
+assert.ok((await retired.text()).includes('href="https://villagehub.uk/"'));
 assert.equal(count('village_members'), 0);
 
 // No network calls. Exercise remote display mode and a failed provider configuration.

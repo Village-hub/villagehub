@@ -9,15 +9,13 @@ import { EMAIL_RE, isHttpUrl } from '../lib/validate.js';
 import { isListingOwner, isVillageOwner, isSiteOwner } from '../lib/roles.js';
 import { GOVERNANCE_ACTIONS as GA, recordGovernanceEvent } from '../lib/governance.js';
 import { pageTrail } from '../lib/navigation.js';
-import { uatHost } from '../lib/uat.js';
-import { villageHref, slugFromHostname } from '../lib/village.js';
+import { villageHref } from '../lib/village.js';
 import { listingCover } from './covers.js';
 
 const panel = slug => '/manage?listings=' + encodeURIComponent(slug);
 const endpoint = slug => '/api/manage/villages/' + encodeURIComponent(slug) + '/listings';
 
 const fail = message => redirect('/manage?err=' + encodeURIComponent(message));
-const ok = message => redirect('/manage?ok=' + encodeURIComponent(message));
 const governs = async (env, email, village) =>
   (await isVillageOwner(env, email, village.id)) || (await isSiteOwner(env, email));
 
@@ -205,6 +203,8 @@ export async function listingPage(env, email, params, url) {
   }
   const village = await db.listingVillage(env, params.get('listings'));
   if (!village) return fail('Village not found.');
+  // Reuse this lookup for the View village link in this request.
+  env.listingVillage = village;
   const moderator = await governs(env, email, village);
   if (params.has('share')) {
     const id = Number(params.get('share'));
@@ -232,17 +232,17 @@ export async function listingPage(env, email, params, url) {
   const l = edit === 'new' ? (moderator ? {} : null) : await db.managedListing(env, village.id, Number(edit));
   const ownsPage = Boolean(l?.id && await isListingOwner(env, email, l.id));
   if (!l || (!moderator && !ownsPage)) return fail('Listing unavailable.');
-  const home = villageHref(village.slug, url || { hostname: '' }, env);
+  const home = villageHref(village, url || { hostname: '' }, env);
   const trail = [['/manage', 'Manage']];
-  if (ownsPage) trail.push(['/manage#owned-pages', 'My businesses and groups']);
+  if (ownsPage) trail.push(['/manage?section=business#owned-pages', 'My businesses and groups']);
   trail.push([home + '/', village.name]);
   const published = l.status === 'published' && !l.archived_at;
   const canEditCover = published && ownsPage && env.COVERS && env.decodeCover &&
-    (env.DEPLOYMENT_ENV === 'production' || env.previewSlug || url?.hostname === uatHost);
+    (env.DEPLOYMENT_ENV === 'production' || env.uatPreview);
   const manage = home + panel(village.slug) + '&edit=' + l.id;
   const publicLink = published ? `<a href="${esc(home)}/listings/${l.id}">View public page</a>` : '';
   if (params.get('tab') === 'cover') {
-    if (!canEditCover || !url || (env.previewSlug || slugFromHostname(url.hostname, env)) !== village.slug) {
+    if (!canEditCover || !url || env.previewSlug !== village.slug) {
       return fail('Cover editing unavailable.');
     }
     const cover = await listingCover(env, village, l.id, email, { ownsPage, editing: true });
@@ -285,9 +285,11 @@ async function fields(env, village, form, actor) {
 export async function listingAction(env, email, form, slug, id, action) {
   const village = await db.listingVillage(env, slug);
   if (!village) return fail('Village not found.');
+  const moderator = await governs(env, email, village);
+  const section = ['request-claim', 'share'].includes(action) || !moderator ? 'business' : 'village';
+  const ok = message => redirect('/manage?ok=' + encodeURIComponent(message) + '&section=' + section);
   const audit = (event, target, detail = '') => recordGovernanceEvent(env, email, event,
     { targetType: 'listing', targetId: target, villageSlug: slug, detail });
-  const moderator = await governs(env, email, village);
   const retry = async (data, listing = {}, matches = []) => editor(village, {
     ...listing, ...data, category_id: data.categoryId, contact_email: data.contact,
   }, await db.listingCategories(env, village.id), moderator, form, matches);

@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { request } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { villagePrefix } from './village-address.mjs';
 
 const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:8787');
 assert.equal(base.hostname, '127.0.0.1');
@@ -34,12 +35,14 @@ async function action(path, cookie, fields = {}, allowed = true) {
 }
 function home(path = '/', cookie = '', fields = null, status = 200, village = 'smokeorg') {
   return new Promise((resolve, reject) => {
-    const req = request({ path, method: fields ? 'POST' : 'GET', hostname: '127.0.0.1', port: base.port, headers: { cookie, 'content-type': 'application/x-www-form-urlencoded', host: village + '.localhost:' + base.port } }, res => {
+    const req = request({ path: villagePrefix(village) + path, method: fields ? 'POST' : 'GET', hostname: '127.0.0.1', port: base.port, headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' } }, res => {
       if (res.statusCode !== status) reject(Error(path + ' ' + res.statusCode + ' ' + res.headers.location));
       let body = '';
       res.setEncoding('utf8');
       res.on('data', chunk => { body += chunk; });
-      res.on('end', () => resolve(body));
+      // Links inside a village carry its address. These checks are about content, so read
+      // them as village-relative. Prefixing itself is covered by smoke-location and smoke-village.
+      res.on('end', () => resolve(body.replaceAll('="' + villagePrefix(village) + '/', '="/')));
     }).on('error', reject);
     req.end(fields ? new URLSearchParams(fields).toString() : '');
   });
@@ -71,12 +74,12 @@ const admin = await signIn('owner');
 const site = await signIn('site');
 const editor = await signIn('editor');
 const panel = '/manage?listings=smokeorg';
-const ownerDashboard = await get('/manage', admin);
-assert.ok(ownerDashboard.includes('<details id="village-admin" open>') && ownerDashboard.includes('<details id="my-account" open>'));
-assert.ok(ownerDashboard.includes(panel + '&amp;edit=new') && !ownerDashboard.includes('id="site-admin"'));
+const ownerDashboard = await get('/manage?section=village', admin);
+assert.ok(ownerDashboard.includes('aria-current="page">Village admin') && !ownerDashboard.includes('id="my-account"'));
+assert.ok(ownerDashboard.includes(panel + '&amp;edit=new') && !ownerDashboard.includes('>Site admin</a>'));
 assert.ok(ownerDashboard.includes('Create a business or club/group page') && !ownerDashboard.includes('Add a group page'));
-assert.ok((await get('/manage', site)).includes('<details id="site-admin" open>'));
-assert.ok(!(await get('/manage', editor)).includes(panel + '&amp;edit=new'));
+assert.ok((await get('/manage?section=site', site)).includes('aria-current="page">Site admin'));
+assert.ok(!(await get('/manage?section=village', editor)).includes(panel + '&amp;edit=new'));
 const form = await get(panel + '&edit=new', admin);
 const category = form.match(/value="(\d+)">Societies/)[1];
 const hours = { start_0: '09:00', end_0: '12:30', mode_1: 'closed', mode_2: 'arrange' };
@@ -173,9 +176,9 @@ await action(id + '/edit', match, details, false);
 await action(id + '/edit', match, edit);
 await home(publicPath, '', null, 404);
 assert.ok(!(await home()).includes('New name'));
-assert.ok((await get('/manage', admin)).includes('New name'));
+assert.ok((await get('/manage?section=village', admin)).includes('New name'));
 for (const reviewer of [admin, site]) {
-  assert.ok((await get('/manage', reviewer)).includes('Smoke Organisations</a> · 1 pending listing · 0 ownership requests'));
+  assert.ok((await get('/manage?section=village', reviewer)).includes('Smoke Organisations · 1 pending listing · 0 ownership requests'));
   const queue = await get(panel, reviewer);
   assert.ok(queue.includes(prefix + id + '/approve') && queue.includes(prefix + id + '/reject'));
 }
@@ -226,7 +229,7 @@ assert.equal(moved.headers.get('location'), panel + '#pins');
 assert.match(await pinned(), /Café.*New name/s);
 for (const n of [id, second]) await post(prefix + n + '/unpin', admin, {});
 await action(second + '/request-claim', other);
-assert.ok((await get('/manage', other)).includes('Claims awaiting review'));
+assert.ok((await get('/manage?section=business', other)).includes('Claims awaiting review'));
 const requestId = async () => (await get(panel, admin)).match(/name="claim_id" value="(\d+)"/)[1];
 const review = { decision: 'approve', claim_id: await requestId() };
 await action(second + '/review-claim', editor, review, false);
@@ -236,7 +239,7 @@ await action(second + '/review-claim', admin, review, false);
 review.claim_id = await requestId();
 await action(second + '/review-claim', admin, review);
 await action(second + '/review-claim', admin, review, false);
-assert.ok((await get('/manage', other)).includes('Café'));
+assert.ok((await get('/manage?section=business', other)).includes('Café'));
 const cross = await post('/api/manage/villages/tideswell/listings/' + second + '/archive', other, {});
 assert.match(cross.headers.get('location'), /^\/manage\?err=/);
 const records = d1('--command', `SELECT l.id, l.contact_email, u.email, count(o.user_id) AS owners
@@ -274,17 +277,17 @@ const change = async (cookie, fields, allowed) => {
   assert.equal(res.status, 302);
   assert.ok(res.headers.get('location').startsWith(allowed ? '/manage?ok=' : '/manage?err='));
 };
-assert.ok(!(await get('/manage', admin)).includes('Village registry'));
-const dashboard = await get('/manage', site);
+assert.ok(!(await get('/manage?section=site', admin)).includes('Village registry'));
+const dashboard = await get('/manage?section=site', site);
 assert.ok(dashboard.includes('Village registry') && dashboard.includes('2 events'));
 await change(admin, { action: 'suspend' }, false);
 await change(site, { action: 'moderation', level: 'unknown' }, false);
 await change(site, { action: 'moderation', level: 'auto' }, true);
-assert.ok((await get('/manage', admin)).includes('value="auto" checked'));
+assert.ok((await get('/manage?section=village', admin)).includes('value="auto" checked'));
 await change(site, { action: 'suspend' }, true);
 await home(publicPath, '', null, 403);
 assert.ok(!(await get('/?q=smokeorg')).includes('Smoke Organisations'));
-assert.ok(!(await get('/sitemap.xml')).includes('smokeorg.'));
+assert.ok(!(await get('/sitemap.xml')).includes('/v/smokeorg</loc>'));
 assert.ok((await home('/', '', null, 403)).includes('temporarily unavailable'));
 await home('/events.ics', '', null, 403);
 await home(eventPath, admin, event, 403);
@@ -298,6 +301,6 @@ await home('/submit', admin, suggestion);
 assert.match(await home(), /Shared library[\s\S]*?Unclaimed · <a [^>]*href="\/manage\?claim=/);
 assert.equal(d1('--command', "SELECT count(*) AS n FROM listings l JOIN villages v ON l.village_id=v.id WHERE v.slug='smokeorg' AND l.title='Shared library' AND l.owner_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM listing_owners o WHERE o.listing_id=l.id)")[0].n, 1);
 assert.ok((await home()).includes('New name'));
-assert.ok((await get('/sitemap.xml')).includes('smokeorg.'));
+assert.ok((await get('/sitemap.xml')).includes('/v/smokeorg</loc>'));
 assert.equal(d1('--command', "SELECT count(*) AS n FROM governance_events WHERE village_slug='smokeorg' AND action='village_registry_changed'")[0].n, 3);
 console.log('Profiles, event attribution, calendar filtering and village suspension checks passed.');
