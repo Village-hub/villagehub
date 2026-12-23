@@ -47,7 +47,7 @@ export async function handleManage(request, env) {
   // Phase 4: list the villages this user belongs to (membership rows join via users.email).
   const memberships = await getAll(
     env,
-    `SELECT v.slug, v.name, v.moderation_level, v.facebook_url, v.instagram_url, v.content_json,
+    `SELECT v.slug, v.name, v.county, v.place, v.moderation_level, v.facebook_url, v.instagram_url, v.content_json,
             v.postcode_districts, v.latitude, v.longitude, vm.role
        FROM village_members vm
        JOIN users u ON u.id = vm.user_id
@@ -176,7 +176,7 @@ async function villageSettings(env, email, url, owned, siteOwner) {
     ${queues.map(v => `<details class="settings-row"${queues.length === 1 ? ' open' : ''}><summary>${escapeHtml(v.name)} · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'}</summary>
       <a href="/manage?listings=${encodeURIComponent(v.slug)}">Manage listings in ${escapeHtml(v.name)}</a>
       <p>${v.published} published · ${v.upcoming} upcoming events · <a href="/manage?listings=${encodeURIComponent(v.slug)}&amp;history=1">Recent activity</a></p>
-      <p><a href="${escapeHtml(villageHref(v.slug, url, env))}/reviews">Moderate reviews<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
+      <p><a href="${escapeHtml(villageHref(v, url, env))}/reviews">Moderate reviews<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
       <p><a class="quick-add" href="/manage?listings=${encodeURIComponent(v.slug)}&amp;edit=new">Add an unclaimed business or group<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
     </details>`).join('')}
   </section>` : '';
@@ -248,7 +248,7 @@ async function businessSettings(env, email, url) {
 function accountSettings(env, email, memberships, profile) {
   const villageLinks = memberships.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
-        ${memberships.map(m => `<li><a href="${escapeHtml(villageHref(m.slug, null, env))}">${escapeHtml(m.name)}</a> <span class="muted">(Village ${escapeHtml(m.role)})</span></li>`).join('\n        ')}
+        ${memberships.map(m => `<li><a href="${escapeHtml(villageHref(m, null, env))}">${escapeHtml(m.name)}</a> <span class="muted">(Village ${escapeHtml(m.role)})</span></li>`).join('\n        ')}
       </ul>`
     : `<p class="muted">No village management roles. Joining as a resident is separate.</p>`;
 
@@ -271,7 +271,7 @@ async function organisationFinder(env, url) {
   const kind = url.searchParams.get('kind') === 'group' ? 'group' : 'business';
   let results = '';
   if (village && title) {
-    const base = escapeHtml(villageHref(village.slug, url, env));
+    const base = escapeHtml(villageHref(village, url, env));
     const matches = await findOrganisations(env, village.id, title);
     results = `<section class="card"><h2>Matches in ${escapeHtml(village.name)}</h2>
       ${matches.map(l => `<p><a href="${base}/listings/${l.id}">${escapeHtml(l.title)}</a> · ${l.kind === 'group' ? 'Group' : 'Business'} ·

@@ -253,6 +253,9 @@ assert.match(await asked(starter, { name: 'Tideswell', county: 'derbyshire' }), 
 assert.match(await asked(starter, { name: 'Tideswell', county: 'cheshire' }), /^\/manage\?ok=Tideswell is now live/);
 assert.deepEqual({ ...county('tideswell-cheshire') }, { county: 'cheshire', place: 'tideswell' });
 assert.equal((await call('/cheshire/tideswell')).status, 200);
+assert.ok((await page('/manage', starter)).includes('href="/cheshire/tideswell">Tideswell'));
+assert.ok((await page('/manage?section=village', starter)).includes('href="/cheshire/tideswell/reviews"'));
+assert.ok((await page('/manage?listings=tideswell-cheshire', starter)).includes('href="/cheshire/tideswell/">View village'));
 assert.equal((await call('/v/tideswell-cheshire')).headers.get('location'), '/cheshire/tideswell');
 assert.equal(value("SELECT m.role FROM village_members m JOIN users u ON u.id = m.user_id WHERE u.email = 'starter@example.org'"), 'owner');
 // A lookalike in the same county waits for review, and approval keeps the county.
