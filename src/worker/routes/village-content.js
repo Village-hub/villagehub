@@ -50,12 +50,12 @@ export function villageFeed(village, url, canPost, { size, filter, page }, rows)
     <nav class="feed-links" aria-label="Filter village feed">
       ${['all', 'posts', 'events'].map(kind => `<a href="${link(kind, 1)}"${kind === filter ? ' aria-current="true"' : ''}>${kind[0].toUpperCase() + kind.slice(1)}</a>`).join('')}
     </nav>
-    ${activityCards(rows.slice(0, size), village, true) || `<p class="card">No updates here yet.
+    ${activityCards(rows.slice(0, size), village, true) || `<p class="card">No updates here yet. <a href="/events">See upcoming events</a>.
       ${filter !== 'all' || page > 1 ? `<a href="${link('all', 1)}">Show all updates</a>` : '<a href="#directory">Explore local businesses and groups</a>'}</p>`}
     ${page > 1 || rows.length > size ? `<nav class="feed-links" aria-label="Village feed pages">
-      ${page > 1 ? `<a href="${link(filter, page - 1)}">Previous</a>` : ''}
+      ${page > 1 ? `<a href="${link(filter, page - 1)}">Newer updates</a>` : ''}
       <span>Page ${page}</span>
-      ${rows.length > size ? `<a href="${link(filter, page + 1)}">Next</a>` : ''}
+      ${rows.length > size ? `<a href="${link(filter, page + 1)}">Older updates</a>` : ''}
     </nav>` : ''}
   </section>`;
 }

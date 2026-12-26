@@ -154,6 +154,8 @@ article.public-listing {
 .activity .share-actions a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 .activity .share-actions button, .place-heading .share-actions button { min-height: 44px; margin: 0; font-weight: 600; }
 .activity .share-actions button:hover, .place-heading .share-actions button:hover { background: #e1eee2; }
+.share-actions [role=status] { min-width: 0; overflow-wrap: anywhere; }
+.share-actions input { width: 100%; min-height: 44px; font-size: 1rem; }
 .share-actions [role=status]:empty { display: none; }
 @media (max-width: 480px) { .activity { padding: 1rem .9rem .65rem; } }
 .feed-links { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }

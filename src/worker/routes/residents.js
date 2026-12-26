@@ -32,6 +32,7 @@ export async function residentAction(env, email, parts, fields) {
 export function joinControl(village, email, { joined, total }) {
   return `<div class="residency" id="residency">
     <span>${total} resident${total === 1 ? '' : 's'} joined</span>
+    ${email && !joined ? '<span>Join to see updates on your home page. Only the count is public. Joining gives no management access.</span>' : ''}
     ${!email ? '<a href="/manage?task=join">Sign in to join</a>' :
       joined ? `<strong>Joined</strong><a href="${manage}">Manage my villages</a>` :
         form('join/' + encodeURIComponent(village.slug), 'Join village')}
@@ -44,7 +45,9 @@ export async function saveControl(env, email, type, id, knownSaved) {
   const label = type === 'event' ? (saved ? 'Remove saved event' : 'Save event') :
     (saved ? 'Remove from favourites' : 'Add to favourites');
   return `<div id="bookmark">${form((saved ? 'remove' : 'save') + '/' + type + '/' + id, label)}
-    ${saved ? `<a href="${savedPath}">View saved items</a>` : ''}</div>`;
+    ${saved ? `<strong role="status">Saved privately</strong> <a href="${savedPath}">View saved items</a>` :
+      type === 'event' ? '<p>Only you can see your saved events. Saving here does not add this to your calendar.</p>' :
+        '<p>Only you can see your favourites.</p>'}</div>`;
 }
 
 function savedRows(items, url, env, from) {
