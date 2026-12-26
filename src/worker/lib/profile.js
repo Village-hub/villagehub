@@ -238,7 +238,7 @@ export function directoryDetails(listing, clock) {
   const place = [address, postcode].filter(Boolean).join(', ');
   const { today, active, override } = scheduleAt(profile, clock);
   const group = listing.kind === 'group';
-  let status = group ? 'Meeting times unknown' : 'Hours unknown';
+  let status = group ? 'No meeting time listed' : 'Hours unknown';
   if (!group && availability === 'call') status = 'On call';
   else if (!group && availability === 'flexible') status = 'No fixed hours';
   else if (active) status = group ? 'Meeting now' : 'Open now';
