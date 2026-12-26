@@ -27,7 +27,7 @@ import { layout } from './lib/html.js';
 /** Bump alongside package.json at release time (PREPROD_PLAN PR-2); surfaced by /api/health.
  *  NOT exported from this module - workerd treats every named export as a Handler entry, so a plain
  *  string export crashes the runtime ("Incorrect type for map entry"). */
-const VERSION = '0.16.0';
+const VERSION = '0.17.0';
 
 // PREPROD_PLAN PR-2: CSP is strict for scripts - the app's only inline handler (the event-delete
 // confirm in routes/village.js) moved to public/app.js + data-confirm, so no script unsafe-inline

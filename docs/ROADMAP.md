@@ -12,9 +12,23 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 - [ ] **Next** — test a familiar village feed, directory, listing pages, events and saved items with older and less confident users (UX06–12).
 - [ ] **Then** — simplify publishing and moderation, apply the review criteria below and trial optional features (UX13–18).
 
+## v0.17.0 - Mobile usability and recovery
+
+Production remains on v0.16.0 until explicit sign-off and promotion. No new migration, dependency or paid service. See the [mobile review](UX-BACKLOG.md#v017-mobile-review) and [release checks](DEPLOYMENT.md#v0170-release-checks).
+
+| Change | Evidence | What to try on UAT |
+|---|---|---|
+| [#175](https://github.com/Village-hub/villagehub/pull/175) - Search and navigation | Edge viewport review and listing feed suite | Search SK17, then try a misspelling. Filter Tideswell by type and keyword. Remove one filter. Groups should ignore business hours. |
+| [#176](https://github.com/Village-hub/villagehub/pull/176) - Village requests | Sign-in return and invalid county tests | Start signed out. Sign in from the request page before typing. Check the preview, then try an invalid address and correct it without losing the name. Use synthetic data. |
+| [#177](https://github.com/Village-hub/villagehub/pull/177) - Event deletion | Event and recurrence suites | With JavaScript off, review a disposable series, check the affected dates and cancel. Confirm only a disposable occurrence. |
+| [#178](https://github.com/Village-hub/villagehub/pull/178) - News, sharing and saves | Resident suite and browser sharing checks | Move through older and newer updates, copy a public link and open it signed out. Save an event and find it in Saved items. |
+
+- [ ] Check the candidate on an actual phone, with keyboard only and with a screen reader. Record device, task and any blocker.
+- [ ] Record the deployed UAT commit and maintainer sign-off before proposing a promotion.
+
 ## v0.16.0 - County paths for villages
 
-Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one address at `villagehub.uk/<county>/<village>`, for example `villagehub.uk/derbyshire/tideswell`. UAT uses county paths (#168, #169) and the dedicated [UAT hostname](https://uat.villagehub.uk/) (#170). Production still needs sign-off.
+Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one address at `villagehub.uk/<county>/<village>`, for example `villagehub.uk/derbyshire/tideswell`. UAT uses county paths (#168, #169) and the dedicated [UAT hostname](https://uat.villagehub.uk/) (#170). Released on 23 December via [#174](https://github.com/Village-hub/villagehub/pull/174) at `d46b502`.
 
 - [x] Protect both permanent branches, allow independent owner merges, require contributor review on UAT and restrict production promotions to organisation owners. See [deployment checks](DEPLOYMENT.md#production-delivery-from-main) and `scripts/smoke-production-deploy.mjs`.
 - [x] Verified on UAT after #171. Village admin saved Tideswell at 53.28, -1.77 with SK17 and postcode search returned its card. HTTP /app.js redirected to HTTPS on both UAT and production.
@@ -25,8 +39,9 @@ Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one add
 - [x] Serve villages from paths on the main host, with one routing mode for production, UAT and local runs. County names come from the fixed list, so they cannot clash with routes such as `manage` and `api`. A village with no county yet is served at `/v/<slug>`, which redirects to the county address once one is set.
 - [x] Update `villageHref` and every absolute link: emails, RSS, ICS, canonical and Open Graph tags and the sitemap.
 - [x] Use a host-only session cookie. A session from before the change still works on the main host, and signing out clears it.
-- [x] Switch every village to its new address with no redirect from the old subdomain. A retired subdomain shows a 404 that names the main site.
-- [ ] Tell the testers the new link. After production verification remove the wildcard Worker route and DNS record. Keep the exact UAT route and custom domain.
+- [x] Switch every village to its new address with no redirect from the old subdomain. The wildcard DNS record was retired, so old village names normally do not resolve.
+- [x] Removed wildcard DNS and Worker routing. Verified UAT and the production www redirect with a path and query.
+- [ ] Give testers the [Tideswell link](https://villagehub.uk/derbyshire/tideswell).
 - [x] Tested #168-171 on UAT. Signed in from Derbyshire Tideswell, checked village and home links, and published in an isolated Cheshire namesake. Checked RSS, the calendar feed and a single event download. Removed the post and event and suspended the test village.
 - [x] Update the smoke suites that address villages by host, and the exit plan and deployment guide. The privacy notice needed no change.
 

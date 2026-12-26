@@ -2,6 +2,10 @@
 
 Village Hub is already publicly readable. Invite a small group of friends to try the live site. Invitations identify who we ask for feedback. They do not restrict who can see listings or posts.
 
+## v0.17.0 candidate rehearsal
+
+Use the [UAT task list](ROADMAP.md#v0170---mobile-usability-and-recovery) with isolated test data. Keep the public beta on production. After promotion, ask participants to find a group, remove a search filter and find a saved event. Ask what they expect others can see. Avoid recording email addresses and sign-in links.
+
 ## v0.13.0 candidate rehearsal
 
 Confirm migration 0020 is present before testing the new Worker. Start with an existing account that chose “I'm a resident”. It should have no automatic joins. Check that signing in from a village page returns there and still requires an explicit join.
@@ -29,9 +33,9 @@ Record the commit, environment, date, tester and result for each check. Keep bac
 
 ## Before inviting friends
 
-Run `node scripts/check-beta.mjs 0.12.0` after promotion. This reads public production pages without credentials. It checks both versions, canonical and social tags, security headers, search, one listing, RSS and the sitemap. A failure returns a nonzero exit code after the other probes finish. Record the time and release alongside the manual checks below. CI uses fake responses only.
+Run `node scripts/check-beta.mjs 0.16.0` for the current production baseline. Substitute the deployed version after promotion. This reads public production pages without credentials. It checks both versions, canonical and social tags, security headers, search, one listing, RSS and the sitemap. A failure returns a nonzero exit code after the other probes finish. Record the time and release alongside the manual checks below. CI uses fake responses only.
 
-- Verify the signed-off v0.12.0 build on [Village Hub](https://villagehub.uk/) and [Tideswell](https://villagehub.uk/derbyshire/tideswell). Check sign-in, sign-out, privacy, public attribution and the backup and recovery procedure. Confirm who monitors feedback and handles corrections.
+- Verify the signed-off production build on [Village Hub](https://villagehub.uk/) and [Tideswell](https://villagehub.uk/derbyshire/tideswell). Check sign-in, sign-out, privacy, public attribution and the backup and recovery procedure. Confirm who monitors feedback and handles corrections.
 - Use the live site for real businesses. Keep invented listings, destructive tests and simulated identities in isolated UAT. Never share the UAT display-link environment with beta participants.
 - In **Manage → Village administration**, choose Tideswell and **Add an unclaimed business or group**. Use accurate, publicly shareable details. Check category, website, opening hours and claim status while signed out. Keep a listing unclaimed until the business confirms who should manage it.
 
