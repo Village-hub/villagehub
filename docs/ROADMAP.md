@@ -25,6 +25,8 @@ Production remains on v0.16.0 until explicit sign-off and promotion. No new migr
 
 ### Additional 0.17 sign-off tasks
 
+See [county browsing and homepage cards](https://github.com/Village-hub/villagehub/pull/180), [facilities and public contacts](https://github.com/Village-hub/villagehub/pull/181), [events and previews](https://github.com/Village-hub/villagehub/pull/182), [Help and recovery](https://github.com/Village-hub/villagehub/pull/183) and [mobile fixes](https://github.com/Village-hub/villagehub/pull/184). The [expanded review](UX-BACKLOG.md#expanded-review) records the checks already run.
+
 - [ ] Open [Counties](https://uat.villagehub.uk/counties) and Derbyshire. Match each name to its county on the homepage. Check a card with a public description and one without. Confirm there is no printed URL.
 - [ ] Combine two facilities, a category and a keyword. Remove one facility. Test a no-match search. Check a published number dials correctly and a private claim contact never appears.
 - [ ] Choose Today, Tomorrow and This weekend from a village. Compare a one-off calendar download to the subscription. Open a post, event and listing from a copied URL. Check the preview title and image without sharing private query strings.
