@@ -35,7 +35,7 @@ export function loginQuery(url, separator = '?') {
   const id = url.searchParams.get('claim');
   if (/^[1-9][0-9]{0,15}$/.test(id)) return separator + 'claim=' + id;
   const task = url.searchParams.get('task');
-  if (/^(?:join|post|events|(?:listing|review|event)-[1-9]\d{0,14})$/.test(task)) return separator + 'task=' + task;
+  if (/^(?:request|join|post|events|(?:listing|review|event)-[1-9]\d{0,14})$/.test(task)) return separator + 'task=' + task;
   for (const key of ['home', 'account', 'saved', 'residents', 'contributions']) {
     if (url.searchParams.get(key) === '1') return separator + key + '=1';
   }
@@ -48,6 +48,7 @@ export function loginDestination(url) {
   if (!query.startsWith('?task=')) return '/manage' + query;
   const [task, id] = query.slice(6).split('-');
   switch (task) {
+    case 'request': return '/request-village';
     case 'join': return '/#residency';
     case 'post': return '/post';
     case 'events': return '/events/manage';

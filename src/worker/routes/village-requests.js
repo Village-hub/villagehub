@@ -69,26 +69,26 @@ export async function openVillage(env, request, actor = null) {
  */
 export async function createVillageRequest(env, { slug = '', name = '', county = '', contactEmail = '', note = '', verified = false }) {
   const email = String(contactEmail).trim().toLowerCase();
-  if (!EMAIL_RE.test(email)) return { error: 'Please enter a valid email address.' };
+  if (!EMAIL_RE.test(email)) return { field: 'email', error: 'Please enter a valid email address.' };
 
   // Suggested address label: use the provided one, else derive it from the village name.
   let label = String(slug).trim().toLowerCase();
   if (!label) label = slugifyName(name);
-  if (!label) return { error: 'Please enter a village name, or suggest a web address.' };
+  if (!label) return { field: 'name', error: 'Please enter a village name, or suggest a web address.' };
   if (!isVillageSlug(label)) {
-    return { error: 'The suggested web address is not valid - use lowercase letters, numbers and hyphens (e.g. my-village).' };
+    return { field: 'slug', error: 'The suggested web address is not valid - use lowercase letters, numbers and hyphens (e.g. my-village).' };
   }
 
   // The county comes from the fixed list (lib/counties.js) and becomes part of the address.
   const where = countyBySlug(county);
-  if (!where) return { error: 'Please choose the county your village is in.' };
+  if (!where) return { field: 'county', error: 'Please choose the county your village is in.' };
 
   // This county already has the label, or a village with no county yet holds it site-wide.
   const existing = await getFirst(env,
     `SELECT county FROM villages WHERE (county = ? AND place = ?) OR (county = '' AND slug = ?)`, [where.slug, label, label]);
   // Two places in one county can share a name. The second adds something nearby to its address.
-  if (existing?.county) return { error: `A village with the web address "${label}" already exists in ${where.name}. If yours is a different place, add somewhere nearby to its web address, for example wootton-woodstock.` };
-  if (existing) return { error: `A village with the web address "${label}" already exists.` };
+  if (existing?.county) return { field: 'slug', error: `A village with the web address "${label}" already exists in ${where.name}. If yours is a different place, add somewhere nearby to its web address, for example wootton-woodstock.` };
+  if (existing) return { field: 'slug', error: `A village with the web address "${label}" already exists.` };
 
   // One pending request per contact email; also blocks a duplicate label in flight.
   const pending = await getFirst(
@@ -147,32 +147,36 @@ export async function handleVillageRequestPage(request, env) {
   return villageRequestForm(email, sent, err, undefined, url.searchParams.get('like'));
 }
 
-function villageRequestForm(email, sent, err, form, like) {
+function villageRequestForm(email, sent, err, form, like, field) {
   const value = (name, max) => escapeHtml(String(form?.get(name) || '').slice(0, max));
+  const invalid = key => field === key ? ' aria-invalid="true" aria-describedby="request-error"' : '';
+  const correction = key => field === key ? `<p id="request-error" class="banner err">${escapeHtml(err)}</p>` : '';
   const textInput = 'width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;background:#fff';
   const emailField = email
     ? `<label for="email">Your email</label>
-       <input id="email" name="email" type="email" value="${escapeHtml(email)}" readonly autocomplete="email">
+       ${correction('email')}<input id="email" name="email"${invalid('email')} type="email" value="${escapeHtml(email)}" readonly autocomplete="email">
        <p class="muted">Using your signed-in address - you will be the Village Owner.</p>`
     : `<label for="email">Your email *</label>
-       <input id="email" name="email" type="email" required autocomplete="email" value="${value('email',254)}" placeholder="you@example.org">`;
+       ${correction('email')}<input id="email" name="email"${invalid('email')} type="email" required autocomplete="email" value="${value('email',254)}" placeholder="you@example.org">`;
 
   const body = `
     <h1>Request a village</h1>
     ${sent ? `<div class="banner ok">${like
       ? `Thanks - a village with a similar name (${escapeHtml(like)}) already exists, so a Site Owner will check your request and contact you via email.`
       : 'Thanks - your request is in the queue. A Site Owner will review it and contact you via email.'}</div>` : ''}
-    ${err ? formProblem(err, err.includes('email') ? 'email' : err.includes('county') ? 'county' : 'slug') : ''}
+    ${field ? formProblem(err, field) : err ? `<div class="banner err" role="alert" tabindex="-1" autofocus>${escapeHtml(err)}</div>` : ''}
+    ${!email && !sent ? '<p><a href="/manage?task=request">Sign in before filling in this form</a> to create a village straight away unless a similar name needs review. You can also request a review without signing in.</p>' : ''}
     <div class="card">
       <form method="post" action="/api/village-requests">
         <input type="hidden" name="retry" value="inline">
         <label for="name">Village name *</label>
-        <input id="name" name="name" type="text" required maxlength="200" autocomplete="off" value="${value('name',200)}" placeholder="e.g. Smoky Vale" style="${textInput}">
+        ${correction('name')}<input id="name" name="name"${invalid('name')} type="text" required maxlength="200" autocomplete="off" value="${value('name',200)}" placeholder="e.g. Smoky Vale" style="${textInput}">
         <label for="county">County *</label>
-        <select id="county" name="county" required style="${textInput}">${countyOptions(String(form?.get('county') || ''))}</select>
+        ${correction('county')}<select id="county" name="county"${invalid('county')} required style="${textInput}">${countyOptions(String(form?.get('county') || ''))}</select>
         <label for="slug">Village web address (optional)</label>
         <p id="slug-help">Leave this blank to use your village name. For example, Smoky Vale in Derbyshire becomes <strong>villagehub.uk/derbyshire/smoky-vale</strong>.</p>
-        <input id="slug" name="slug" type="text" maxlength="63" autocomplete="off" value="${value('slug',63)}" aria-describedby="slug-help" placeholder="smoky-vale" style="${textInput}">
+        ${correction('slug')}<input id="slug" name="slug" type="text" maxlength="63" autocomplete="off" value="${value('slug',63)}" ${field === 'slug' ? 'aria-invalid="true" aria-describedby="request-error slug-help"' : 'aria-describedby="slug-help"'} placeholder="smoky-vale" style="${textInput}">
+        <output id="address-preview" for="name county slug"></output>
         ${emailField}
         <label for="note">Anything else we should know?</label>
         <textarea id="note" name="note" rows="3" maxlength="1000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit">${value('note',1000)}</textarea>
@@ -180,7 +184,7 @@ function villageRequestForm(email, sent, err, form, like) {
       </form>
       <p class="muted">${email
         ? 'Your village is created straight away unless one with a similar name already exists. Then a Site Owner checks it first.'
-        : 'A Site Owner reviews requests made without signing in. <a href="/manage?home=1">Sign in</a> first and your village is created straight away, unless one with a similar name already exists.'}</p>
+        : 'A Site Owner will review your request and contact you by email.'}</p>
     </div>
     <p><a href="/">← Village Hub home</a>${email ? ' · <a href="/manage">Manage</a>' : ''}</p>`;
   return new Response(layout({ title: 'Request a village', body }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -207,7 +211,7 @@ export async function handleVillageRequestCreate(request, env) {
     verified: Boolean(sessionEmail),
   });
 
-  if (!result.ok && form.get('retry') === 'inline') return villageRequestForm(sessionEmail, false, result.error, form);
+  if (!result.ok && form.get('retry') === 'inline') return villageRequestForm(sessionEmail, false, result.error, form, undefined, result.field);
   if (!result.ok) return redirect(`/request-village?err=${encodeURIComponent(result.error)}`);
   if (result.created) return redirect('/manage?ok=' + encodeURIComponent(createdMessage(result.created)));
   return redirect('/request-village?sent=1' + (result.similar ? '&like=' + encodeURIComponent(result.similar) : ''));

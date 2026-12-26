@@ -375,6 +375,30 @@ assert.doesNotMatch(nextAgenda, /Busy day 10</);
 assert.match(nextAgenda, /Previous events/);
 assert.doesNotMatch(await visit('/events?month=2092-06'), /Busy day/);
 
+const requestPage = await (await fetchPreview('/request-village')).text();
+assert.ok(requestPage.includes('href="/manage?task=request"'));
+assert.ok(requestPage.includes('id="address-preview"'));
+const invalidCounty = await fetchPreview('/api/village-requests', {
+  method: 'POST', headers: { origin: preview },
+  body: new URLSearchParams({ retry: 'inline', name: 'Hill & Dale', email: 'test@example.org' }),
+});
+const countyRetry = await invalidCounty.text();
+assert.ok(countyRetry.includes('href="#county"') && countyRetry.includes('value="Hill &amp; Dale"'));
+assert.ok(countyRetry.includes('name="county" aria-invalid="true" aria-describedby="request-error"'));
+const requestLogin = await (await fetchPreview('/manage?task=request')).text();
+assert.ok(requestLogin.includes('action="/api/auth/request-link?task=request"'));
+const requestLink = await fetchPreview('/api/auth/request-link?task=request', {
+  method: 'POST', headers: { 'content-type': 'application/json', origin: preview },
+  body: JSON.stringify({ email: 'request-task@example.org' }),
+});
+const requestVerify = new URL((await requestLink.json()).magicLink);
+assert.equal(requestVerify.searchParams.get('task'), 'request');
+const requestResult = await fetchPreview('/api/auth/verify?task=request', {
+  method: 'POST', headers: { origin: preview },
+  body: new URLSearchParams({ token: requestVerify.searchParams.get('token') }),
+});
+assert.equal(requestResult.headers.get('location'), '/request-village');
+
 for (const [task, destination] of [
   ['listing-2', '/listings/2#bookmark'], ['event-1', '/events/1#bookmark'],
   ['review-2', '/listings/2#reviews'], ['join', '/#residency'], ['post', '/post'],

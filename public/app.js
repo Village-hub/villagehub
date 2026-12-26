@@ -1,5 +1,20 @@
 /* Progressive enhancements. Forms and public links work without JavaScript. */
 
+// Match slugifyName for a suggested address. Only the server can check availability.
+for (const preview of document.querySelectorAll('output#address-preview')) {
+  const { name, county, slug } = preview.form.elements;
+  const update = () => {
+    const place = slug.value.trim().toLowerCase() ||
+      name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 63).replace(/^-+|-+$/g, '');
+    preview.textContent = !county.value || !place ? '' :
+      place !== 'www' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(place)
+        ? 'Suggested address: villagehub.uk/' + county.value + '/' + place
+        : 'Use letters, numbers and hyphens, or leave the web address blank.';
+  };
+  preview.form.addEventListener('input', update);
+  update();
+}
+
 // Read the live fields so a copied day can immediately be copied again.
 for (const button of document.querySelectorAll('button[data-copy-hours]')) {
   const day = Number(button.dataset.copyHours);
