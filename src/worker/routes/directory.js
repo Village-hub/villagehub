@@ -68,7 +68,7 @@ export async function handleDirectory(request, env) {
     ? `${villages.length === 1 ? '1 village matches' : `${villages.length} villages match`} “${escapeHtml(q)}”.`
     : 'Tideswell is our first village. More are joining soon.';
   const banner = q && !cards
-    ? '<div class="banner err">No villages match that search - try a shorter term or the first half of your postcode, or request your own.</div>'
+    ? '<div class="banner err">No villages match that search - try a shorter term or the first half of your postcode, or <a href="/request-village">request your village</a>.</div>'
     : '';
   const hints = [
     nearby ? 'Nearer villages are listed first, based on the rough area of your internet connection. We do not store it.' : '',
@@ -136,15 +136,15 @@ export async function handleDirectory(request, env) {
     ${personal}
     <section class="${personal ? 'resident-search' : 'hero'}">
       <div class="wrap">
-        ${personal ? '' : `<p class="badge">Open source · AGPL-3.0 · Free for communities</p>
-        <h1>Every village deserves a hub</h1>
-        <p class="lede">Village Hub is a free, community-owned home page for your village - linking the groups, clubs, pubs and people that make it tick.</p>`}
+        ${personal ? '' : '<h1>Every village deserves a hub</h1>'}
         <label class="search-label" for="q">Find your village by name or postcode</label>
         <form class="search" action="/#villages" method="get" role="search">
           <input id="q" name="q" type="search" value="${escapeHtml(q)}" placeholder="Village name or postcode…" autocomplete="off">
           <button class="btn btn-green" type="submit">Search</button>
         </form>
         <p class="note"><a href="#villages">${q ? 'View results' : 'Browse villages'} <span aria-hidden="true">↓</span></a></p>
+        ${personal ? '' : `<p class="lede">Village Hub is a free, community-owned home page for your village - linking the groups, clubs, pubs and people that make it tick.</p>
+        <p class="badge">Open source · AGPL-3.0 · Free for communities</p>`}
       </div>
       <img class="hero-art" src="/img/hero-village.webp" width="1493" height="640" alt="" aria-hidden="true">
     </section>

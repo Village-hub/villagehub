@@ -117,7 +117,7 @@ h1, h2, h3 {
 .account-menu summary:hover, .account-menu[open] summary { background: var(--green-900); }
 .account-panel {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 20;
-  display: grid; gap: 10px; width: max-content; min-width: 14rem; max-width: min(20rem, 88vw);
+  display: grid; gap: 10px; width: max-content; min-width: min(14rem, 88vw); max-width: min(20rem, 88vw);
   padding: 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
   box-shadow: var(--shadow); overflow-wrap: anywhere;
 }
@@ -134,7 +134,7 @@ h1, h2, h3 {
   padding: clamp(16px, 5vh, 56px) 0 0;
   text-align: center;
 }
-.hero h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); margin-top: 18px; }
+.hero h1 { overflow-wrap: anywhere; font-size: clamp(2.2rem, 5vw, 3.4rem); margin: 0 0 1.25rem; }
 /* Full-bleed illustration frieze at the foot of the hero; its cream sky blends into the page */
 .hero-art { display: block; width: 100%; height: auto; max-height: min(32vh,420px); object-fit: cover; object-position: center 68%; }
 .note a, .results-summary a { color: var(--green-700); font-weight: 700; text-underline-offset: .2em; }
@@ -151,8 +151,9 @@ h1, h2, h3 {
   font-size: 0.85rem; font-weight: 600;
   margin: 0;
 }
+.hero .lede { margin: 1rem auto; }
 .lede { font-size: 1.15rem; color: var(--muted); max-width: 46em; margin: 0 auto 28px; }
-.note { color: var(--muted); font-size: 0.9rem; margin-top: 14px; }
+.note { color: var(--muted); font-size: 1rem; margin-top: 14px; }
 
 .search {
   display: flex; gap: 10px; justify-content: center;
@@ -163,7 +164,7 @@ h1, h2, h3 {
   flex: 1;
   padding: 0.7em 1.1em;
   border-radius: 999px;
-  border: 2px solid var(--line);
+  border: 2px solid #887e68;
   background: var(--paper);
   font-size: 1rem;
 }
@@ -277,6 +278,7 @@ h1, h2, h3 {
 }
 .search input:focus-visible { outline: 3px solid #1f3d2b; outline-offset: 1px; }
 .search-label { display: block; font-weight: 700; margin-bottom: .4rem; }
+.note a, .site-footer a, .results-summary a, .resident-home nav a,
 .site-header nav a, .btn, .residency a, .residency button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 :focus-visible, :target { scroll-margin-block: 7rem 2rem; }
 @media (forced-colors: active) {
