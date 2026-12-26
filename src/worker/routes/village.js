@@ -129,13 +129,13 @@ function villageProblem(village, url, slug, env) {
 }
 
 async function renderVillagePage(knownVillage, env, url, email, slug) {
-  const onlyOpen = url.searchParams.get('open') === '1';
+  const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
+  const onlyOpen = kind !== 'group' && url.searchParams.get('open') === '1';
   const now = Date.now();
   const dates = calendarSelection(url.searchParams.get('month'), now);
   const selection = feedSelection(url);
   const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
   const clock = onlyOpen ? scheduleClock(now) : null;
-  const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
   const rawPage = url.searchParams.get('directoryPage');
   const size = 24;
   const directory = { clock, kind, category: url.searchParams.get('category'), query: query.toLowerCase(),
@@ -160,6 +160,19 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     const key = l.category_name || 'Other';
     if (!byCategory.has(key)) byCategory.set(key, []);
     byCategory.get(key).push(l);
+  }
+  const filters = [
+    ['q', query, query],
+    ['kind', kind, kind === 'group' ? 'Groups' : 'Businesses'],
+    ['category', category, category],
+    ['open', onlyOpen && '1', 'Businesses open now'],
+  ].filter(([, value]) => value);
+  function withoutFilter(key) {
+    const params = new URLSearchParams();
+    for (const [name, value] of filters) {
+      if (name !== key) params.set(name, value);
+    }
+    return '/' + (params.size ? '?' + escapeHtml(params.toString()) : '') + '#directory';
   }
   function directoryPage(number) {
     const params = new URLSearchParams({ directoryPage: String(number) });
@@ -199,8 +212,8 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     <nav class="wrap village-tools" aria-label="Explore the village">
       ${feed ? '<a href="#village-feed">Village news</a>' : ''}
       <a href="#calendar">Events</a>
-      <a href="/?kind=business#directory">Businesses</a>
-      <a href="/?kind=group#directory">Clubs &amp; groups</a>
+      <a href="/?kind=business#directory"${kind === 'business' ? ' aria-current="true"' : ''}>Businesses</a>
+      <a href="/?kind=group#directory"${kind === 'group' ? ' aria-current="true"' : ''}>Clubs &amp; groups</a>
     </nav>
     <div class="wrap village-grid">
     <div class="village-content">
@@ -225,7 +238,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
     ${categories.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
-      <label class="directory-query">Search in ${escapeHtml(village.name)}
+      <label class="directory-query">Search businesses and groups in ${escapeHtml(village.name)}
         <input type="search" name="q" placeholder="Name or keyword" maxlength="100" value="${escapeHtml(query)}">
       </label>
       <label>Listing type
@@ -238,11 +251,12 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       <select name="category"><option value="">All categories</option>
         ${categories.map(c => `<option${category === c ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('')}
       </select></label>
-      <label class="open-filter"><input type="checkbox" name="open" value="1"${onlyOpen ? ' checked' : ''}> Businesses open now</label>
+      <label class="open-filter"><input type="checkbox" name="open" value="1"${onlyOpen ? ' checked' : ''}> Businesses open now (ignored for groups)</label>
       <button class="btn btn-green" type="submit">Search</button>
     </form>` : ''}
-    ${query || kind || category || onlyOpen ? `<p class="directory-results"><strong>${resultCount} ${resultCount === 1 ? 'result' : 'results'}</strong>
-      <a href="/#directory">Clear filters</a></p>` : ''}
+    ${categories.length ? `<div class="directory-results"><strong>${resultCount} ${resultCount === 1 ? 'result' : 'results'}</strong>
+      ${filters.map(([key, , label]) => `<a href="${withoutFilter(key)}">${key === 'open' ? 'Show all opening times' : 'Remove: ' + escapeHtml(label)}</a>`).join('')}
+      ${filters.length > 1 ? '<a href="/#directory">Clear filters</a>' : ''}</div>` : ''}
     ${pages > 1 ? `<p>Showing ${offset+1}-${Math.min(resultCount, offset+size)} of ${resultCount}</p>` : ''}
     ${[...byCategory.entries()].map(([catName, items]) => `
       <h3 class="directory-heading">${escapeHtml(catName)} <span>${items.length}</span></h3>
@@ -256,7 +270,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
           ${claimLink(l)}
         </article>`).join('\n        ')}
       </div>`).join('\n    ') || (categories.length
-        ? (onlyOpen && kind === 'group' ? '<p>To see groups, untick “Businesses open now” and search again.</p>' : '<p>No listings match these filters.</p>')
+        ? '<p>No listings match these filters. Check the spelling or remove a filter.</p>'
         : '<p class="muted">No published listings yet - be the first to <a href="/submit">suggest one</a>.</p>')}
     ${pages > 1 ? `<nav class="feed-links" aria-label="Directory pages">
       ${page > 1 ? `<a href="${directoryPage(page-1)}">Previous listings</a>` : ''}
