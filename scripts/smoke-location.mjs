@@ -259,6 +259,7 @@ assert.match((await place('tideswell', site, 'derbyshire')).headers.get('locatio
 assert.deepEqual({ ...county('tideswell') }, { county: 'derbyshire', place: 'tideswell' });
 assert.equal(value("SELECT detail FROM governance_events WHERE village_slug = 'tideswell' ORDER BY id DESC"), 'county derbyshire');
 assert.ok((await page('/')).includes('<a href="/derbyshire/tideswell">Tideswell</a>'));
+assert.match(await page('/'), /href="\/derbyshire\/tideswell">Tideswell<\/a><\/h3>\s*<p class="village-county">Derbyshire<\/p>/);
 db.exec('SAVEPOINT countyCards');
 db.prepare('UPDATE villages SET content_json=? WHERE slug=?').run(JSON.stringify({description:'Hills & <fields>'}), 'tideswell');
 for (const path of ['/', '/derbyshire']) {

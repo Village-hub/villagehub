@@ -62,6 +62,7 @@ export async function savedPage(env, email, url) {
   const events = saved.filter(s => s.type === 'event');
   const listings = saved.filter(s => s.type === 'listing');
   return `<h1>Saved items</h1><p>Only you can see this list. Removing an item keeps it on the village page.</p>
+    ${!saved.length ? `<p>No saved items yet. <a class="back-link" href="https://${esc(villageDomain(env))}/#villages">Find a village to explore</a></p>` : ''}
     <section class="card"><h2>Favourite businesses and groups (${listings.length})</h2>
       ${savedRows(listings, url, env, 'saved') || '<p>Choose “Add to favourites” on a business or group page.</p>'}</section>
     <section class="card"><h2>Saved events (${events.length})</h2>

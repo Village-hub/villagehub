@@ -228,7 +228,10 @@ function errorResponse(request, status, message) {
   return new Response(
     layout({
       title: 'Sign-in problem',
-      body: `<h1>Couldn't sign you in</h1><div class="banner err" role="alert">${escapeHtml(message)}</div><p><a href="/manage${loginQuery(new URL(request.url))}">Request a new sign-in link</a></p>`,
+      body: `<h1>Couldn't sign you in</h1><div class="banner err" role="alert">${escapeHtml(message)}</div>
+        ${status === 400 ? '<p>Use the newest link and check the email address before confirming. Each link works only once.</p>' : ''}
+        <p><a class="page-action" href="/manage${loginQuery(new URL(request.url))}">Request a new sign-in link</a></p>
+        <a class="back-link" href="/help#sign-in">Get help signing in</a>`,
     }),
     // PR-2: session-dependent HTML must never be cached (PREPROD_PLAN).
     { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } },

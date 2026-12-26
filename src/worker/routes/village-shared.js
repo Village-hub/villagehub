@@ -104,7 +104,8 @@ export function invalidForm() {
 export function missingPage(kind) {
   const title = kind + ' not found';
   return htmlPage(title, `<h1>${title}</h1>
-    <p>This page may have moved or been removed.</p>
+    <p>This page may have moved or been removed. Check the address or try one of these links.</p>
+    <p><a class="back-link" href="/#directory">Find a business or group</a> · <a class="back-link" href="/#village-feed">Village news</a></p>
     <p><a href="/">Village home</a> · <a href="/events">Events calendar</a></p>`, { status: 404 });
 }
 
