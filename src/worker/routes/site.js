@@ -74,6 +74,8 @@ export async function handleSitemap(request, env) {
 
   const urls = [
     { loc: `${origin}/`, priority: '1.0' },
+    { loc: origin + '/counties', priority: '0.7' },
+    ...Array.from(new Set(villages.map(v => v.county).filter(Boolean)), county => ({ loc: origin + '/' + county, priority: '0.7' })),
     ...villages.map((v) => ({ loc: origin + villagePath(v), priority: '0.8' })),
   ];
 

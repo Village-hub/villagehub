@@ -15,7 +15,8 @@ import { handleManage } from './routes/manage.js';
 import { handleAdminAction } from './routes/admin.js';
 import { handleVillageRequestPage, handleVillageRequestCreate } from './routes/village-requests.js';
 import { handleVillageHost } from './routes/village.js';
-import { handleDirectory } from './routes/directory.js';
+import { countyBySlug } from './lib/counties.js';
+import { handleCounties, handleDirectory } from './routes/directory.js';
 import { handlePrivacy, handleSitemap, handleRobots } from './routes/site.js';
 import { pageNavigation } from './lib/navigation.js';
 import { uatHost, uatOrigin } from './lib/uat.js';
@@ -225,6 +226,10 @@ async function dispatch(request, env) {
   // directory + ?q= search), replacing the former static public/index.html. Only non-village
   // hosts reach here, so '/' always means the apex landing on this branch.
   if (path === '/' || path === '' || path === '/index.html') return handleDirectory(request, env);
+
+  const section = path.match(/^\/([a-z0-9-]+)\/?$/)?.[1];
+  const county = countyBySlug(section);
+  if (section === 'counties' || county) return handleCounties(request, env, county);
 
   // Delegate everything else to the static assets in ./public.
   if (env.ASSETS) {

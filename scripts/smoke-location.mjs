@@ -259,7 +259,18 @@ assert.match((await place('tideswell', site, 'derbyshire')).headers.get('locatio
 assert.deepEqual({ ...county('tideswell') }, { county: 'derbyshire', place: 'tideswell' });
 assert.equal(value("SELECT detail FROM governance_events WHERE village_slug = 'tideswell' ORDER BY id DESC"), 'county derbyshire');
 assert.ok((await page('/')).includes('<a href="/derbyshire/tideswell">Tideswell</a>'));
-assert.ok((await page('/')).includes('Derbyshire · villagehub.uk/derbyshire/tideswell'));
+db.exec('SAVEPOINT countyCards');
+db.prepare('UPDATE villages SET content_json=? WHERE slug=?').run(JSON.stringify({description:'Hills & <fields>'}), 'tideswell');
+for (const path of ['/', '/derbyshire']) {
+  const cards = await page(path);
+  assert.ok(cards.includes('Hills &amp; &lt;fields&gt;'));
+  assert.ok(!cards.includes('Derbyshire · villagehub.uk/derbyshire/tideswell'));
+}
+assert.ok((await page('/counties')).includes('href="/derbyshire"'));
+assert.ok((await page('/cheshire')).includes('No villages listed here yet'));
+db.exec("UPDATE villages SET status='suspended' WHERE slug='tideswell'");
+assert.ok(!(await page('/derbyshire')).includes('Hills &amp;'));
+db.exec('ROLLBACK TO countyCards; RELEASE countyCards');
 // The county address serves the village. The slug address redirects to it once a county is set.
 const moved = await call('/v/tideswell/events?month=2027-01');
 assert.equal(moved.status, 308);
@@ -268,7 +279,7 @@ assert.match(await page('/derbyshire/tideswell'), /<h1[^>]*>\s*Tideswell/);
 assert.ok((await page('/derbyshire/tideswell')).includes('href="/derbyshire/tideswell/events"'));
 assert.equal((await call('/v/ashford')).status, 200);
 assert.ok((await page('/')).includes('<a href="/v/ashford">Ashford in the Water</a>'));
-for (const missing of ['/cheshire/tideswell', '/derbyshire/ashford', '/derbyshire']) assert.equal((await call(missing)).status, 404, missing);
+for (const missing of ['/cheshire/tideswell', '/derbyshire/ashford', '/atlantis']) assert.equal((await call(missing)).status, 404, missing);
 
 // A request needs a county. The same name in another county is a new place with its own slug.
 const ask = (who, form) => call('/api/village-requests', { ...who, form });

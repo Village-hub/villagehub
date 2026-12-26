@@ -13,12 +13,45 @@
  * (handleVillageHost answers <slug>.villagehub.uk/ first and returns a Response).
  */
 import { getSessionEmail } from '../lib/auth.js';
-import { accountProfile, directoryVillages, hasVillage } from '../lib/db.js';
+import { accountProfile, directoryVillages, hasVillage, onboardingVillages } from '../lib/db.js';
 import { approximateLocation, nearestFirst, postcodeDistrict, reordered } from '../lib/location.js';
-import { contactLink, escapeHtml } from '../lib/html.js';
-import { villageDomain, villageHref, villagePath } from '../lib/village.js';
-import { countyName } from '../lib/counties.js';
+import { contactLink, escapeHtml, layout } from '../lib/html.js';
+import { villageDomain, villageHref } from '../lib/village.js';
+import { pageTrail } from '../lib/navigation.js';
+import { COUNTIES, countyName } from '../lib/counties.js';
 import { residentHome } from './residents.js';
+
+function summary(v) {
+  const text = Array.from((v.description || '').trim());
+  return text.length ? '<p>' + escapeHtml(text.slice(0, 160).join('')) + (text.length > 160 ? '…' : '') + '</p>' : '';
+}
+
+function countiesFor(villages) {
+  const counts = new Map();
+  for (const v of villages) counts.set(v.county, (counts.get(v.county) || 0) + 1);
+  return COUNTIES.filter(c => counts.has(c.slug)).sort((a,b) => a.name.localeCompare(b.name))
+    .map(c => `<a class="back-link" href="/${c.slug}">${escapeHtml(c.name)} (${counts.get(c.slug)})</a>`).join(' ');
+}
+
+export async function handleCounties(request, env, county) {
+  if (!['GET','HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
+  const url = new URL(request.url);
+  const villages = county ? await directoryVillages(env, '', '', county.slug) : await onboardingVillages(env);
+  const title = county ? 'Villages in ' + county.name : 'Browse by county';
+  const links = [['/', 'Village Hub']];
+  if (county) links.push(['/counties', 'Counties']);
+  const results = county ? villages.map(v => `<article class="card">
+    <h2><a class="back-link" href="${villageHref(v, url, env)}">${escapeHtml(v.name)}</a></h2>
+    ${summary(v)}<p>${v.listing_count} published ${v.listing_count === 1 ? 'listing' : 'listings'}</p></article>`).join('') :
+    countiesFor(villages);
+  const body = `${pageTrail(links, title)}<h1>${escapeHtml(title)}</h1>
+    ${county ? '' : '<p>Choose a county to see its villages. The number shows how many have joined.</p>'}
+    ${results ? county ? results : `<nav class="manage-nav" aria-label="Counties">${results}</nav>` : '<p>No villages listed here yet.</p>'}
+    <p><a class="back-link" href="/#villages">Find a village</a> or <a class="back-link" href="/request-village">request your village</a>.</p>`;
+  const canonical = url.origin + '/' + (county?.slug || 'counties');
+  const headMeta = `<link rel="canonical" href="${escapeHtml(canonical)}">${results ? '' : '<meta name="robots" content="noindex">'}`;
+  return new Response(layout({ title, body, headMeta }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+}
 
 /**
  * GET / (apex host) - hero + search form + one card per live village, ordered by name.
@@ -52,7 +85,8 @@ export async function handleDirectory(request, env) {
   const cards = villages.map((v) => `
           <article class="card village-card">
             <h3><a href="${villageHref(v, url, env)}">${escapeHtml(v.name)}</a></h3>
-            <p class="slug">${v.county ? countyName(v.county) + ' · ' : ''}${escapeHtml(domain + villagePath(v))}</p>
+            ${v.county ? `<p class="village-county">${escapeHtml(countyName(v.county))}</p>` : ''}
+            ${summary(v)}
             <p>${Number(v.listing_count)} published ${Number(v.listing_count) === 1 ? 'listing' : 'listings'}</p>
           </article>`).join('');
 
@@ -66,7 +100,7 @@ export async function handleDirectory(request, env) {
   // Keep the match count next to the results after the jump.
   const note = q
     ? `${villages.length === 1 ? '1 village matches' : `${villages.length} villages match`} “${escapeHtml(q)}”.`
-    : 'Tideswell is our first village. More are joining soon.';
+    : 'Choose a village to see local news, events and listings.';
   const banner = q && !cards
     ? '<div class="banner err">No villages match that search - try a shorter term or the first half of your postcode, or <a href="/request-village">request your village</a>.</div>'
     : '';
@@ -154,6 +188,8 @@ export async function handleDirectory(request, env) {
         <h2>Find your village</h2>
         <p class="results-summary">${note}${q ? ' <a href="/#villages">Show all villages</a>' : ''}</p>
         ${hints}
+        <nav class="county-links" aria-label="Browse by county"><a href="/counties">Browse by county</a>
+          ${!q && new Set(found.map(v => v.county)).size <= 6 ? countiesFor(found) : ''}</nav>
         ${banner}
         <div class="card-grid">
           ${cards}
