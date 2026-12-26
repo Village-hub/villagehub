@@ -23,6 +23,7 @@ a:not(.btn) { color: var(--green-700); text-underline-offset: .18em; }
 .village-banner img { width: 100%; height: auto; align-self: end; mix-blend-mode: multiply; }
 .village-banner nav, .village-tools { display: flex; align-items: center; gap: .75rem 1.25rem; flex-wrap: wrap; font-weight: 600; }
 .village-tools { padding-block: 1rem; border-bottom: 1px solid var(--line); font-size: 1rem; }
+.village-footer a { min-width: 44px; }
 .village-tools a[aria-current] { font-weight: 700; text-decoration-thickness: .18em; }
 @media (max-width: 560px) {
   nav.village-tools { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .25rem .75rem; padding-block: .5rem; }
@@ -152,7 +153,12 @@ article.public-listing {
 .activity .post-text { font-size: 1.1rem; line-height: 1.6; white-space: pre-wrap; margin: .75rem 0 .25rem; }
 .event-preview { background: #faf6ec; border-left: 4px solid #d79531; border-radius: 6px; padding: 1rem; margin: .75rem 0 .25rem; }
 .event-preview strong { display: block; font: bold 1.3rem/1.25 Georgia, serif; margin-bottom: .45rem; }
-.byline .share-actions, .place-intro .share-actions { flex: none; max-width: 7rem; justify-content: flex-end; }
+.byline .share-actions, .place-intro .share-actions { flex: none; max-width: min(100%, 7rem); justify-content: flex-end; }
+.share-actions button { max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .byline, .place-intro { flex-wrap: wrap; }
+  .byline .share-actions, .place-intro .share-actions { flex-basis: 100%; max-width: 100%; justify-content: flex-start; }
+}
 .activity .share-actions a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 .activity .share-actions button, .place-heading .share-actions button { min-height: 44px; margin: 0; font-weight: 600; }
 .activity .share-actions button:hover, .place-heading .share-actions button:hover { background: #e1eee2; }
