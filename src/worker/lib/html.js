@@ -200,7 +200,7 @@ button, summary, .back-link, #bookmark { scroll-margin-block:6rem 2rem; }
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site"><!--primary-navigation--><span class="muted" style="color:#d8e2cf">${escapeHtml(title)}</span></header>
 <main id="main">${body}</main>
-<!-- PR-2 CSP hardening: progressive-enhancement helpers live in /app.js (data-confirm dialogs) - no inline handlers anywhere. -->
+<!-- PR-2 CSP hardening: progressive-enhancement helpers live in /app.js - no inline handlers anywhere. -->
 <script src="/app.js" defer></script>
 </body>
 </html>`;

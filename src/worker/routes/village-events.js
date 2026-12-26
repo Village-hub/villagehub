@@ -3,6 +3,7 @@
  */
 import { occurrences, shiftSeries } from '../lib/recurrence.js';
 import { publicEvent, upcoming, calendarPage, saveEvent, managedEvents, deleteEvent, seriesDates } from '../lib/db.js';
+import { sha256Hex } from '../lib/auth.js';
 import { escapeHtml } from '../lib/html.js';
 import { saveControl } from './residents.js';
 import { londonMidnights, discoveryWindow, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
@@ -310,6 +311,27 @@ export async function handleEventsManage(request, env, village, url) {
   if (scope !== 'one' && !selected.series_id) return invalidForm();
 
   if (action === 'delete') {
+    // Recheck permission and the affected dates on both submissions. A changed
+    // selection needs a fresh review, even when JavaScript is unavailable.
+    const rows = scope === 'one' ? [selected] : await seriesDates(env, village.id, selected, scope, access);
+    rows.sort((a, b) => a.starts_at.localeCompare(b.starts_at) || a.id - b.id);
+    const review = await sha256Hex(JSON.stringify([village.id, id, scope, rows.map(e => [e.id, e.title, e.starts_at])]));
+    if (formData.get('review') !== review) {
+      const label = scope === 'all' ? 'Entire series, including past dates' :
+        scope === 'following' ? 'This and all later dates' : 'This date only';
+      return htmlPage('Review event deletion', `
+        <h1>Review event deletion</h1>
+        ${formData.has('review') ? '<p role="alert">The selection changed. Check the dates again.</p>' : ''}
+        <p>${label}. This cannot be undone.</p>
+        <ul>${rows.map(e => `<li><strong>${escapeHtml(e.title)}</strong> - ${formatEventWhen(e.starts_at)}</li>`).join('')}</ul>
+        <a class="back-link" href="/events/manage">Cancel and keep events</a>
+        <form method="post" action="/events/manage">
+          <input type="hidden" name="action" value="delete">
+          <input type="hidden" name="id" value="${id}">
+          <input type="hidden" name="scope" value="${scope}">
+          <button type="submit" class="reject" name="review" value="${review}">Delete ${rows.length} ${rows.length === 1 ? 'event' : 'events'}</button>
+        </form>`);
+    }
     const result = await deleteEvent(env, village.id, selected, scope, access);
     if (!result.meta.changes) return redirect('/events/manage?err=missing-id');
     return redirect('/events/manage?msg=deleted');
@@ -391,10 +413,10 @@ async function renderEventsManageList(env, village, access, selected, msg, err) 
         <td style="padding:.5rem .4rem"><strong>${escapeHtml(e.title)}</strong>${e.location ? `<div class="muted">${escapeHtml(e.location)}</div>` : ''}</td>
         <td style="padding:.5rem .4rem;white-space:nowrap;text-align:right">
           <a href="/events/manage/${e.id}" aria-label="Edit ${escapeHtml(e.title)}">Edit</a> ·
-          <form method="post" action="/events/manage" style="display:inline" data-confirm="Delete “${escapeHtml(e.title)}” for the selected dates? This cannot be undone.">
+          <form method="post" action="/events/manage" style="display:inline">
             <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${e.id}">
             ${seriesScope(e)}
-            <button type="submit" class="reject" aria-label="Delete ${escapeHtml(e.title)}" style="padding:.2rem .6rem;font-size:.85rem;margin:0">Delete</button>
+            <button type="submit" class="reject" aria-label="Delete ${escapeHtml(e.title)}" style="padding:.2rem .6rem;margin:0">Delete...</button>
           </form>
         </td>
       </tr>`).join('')}</tbody>
