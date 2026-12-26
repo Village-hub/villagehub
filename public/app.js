@@ -8,8 +8,7 @@ document.addEventListener('submit', (event) => {
 });
 
 // Match slugifyName for a suggested address. Only the server can check availability.
-const preview = document.getElementById('address-preview');
-if (preview) {
+for (const preview of document.querySelectorAll('output#address-preview')) {
   const { name, county, slug } = preview.form.elements;
   const update = () => {
     const place = slug.value.trim().toLowerCase() ||
