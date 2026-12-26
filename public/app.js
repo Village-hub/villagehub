@@ -1,11 +1,4 @@
-/* Progressive enhancements for confirmations and public sharing.
- * Forms and public links remain usable without JavaScript. */
-document.addEventListener('submit', (event) => {
-  const form = event.target;
-  if (!form || typeof form.getAttribute !== 'function') return;
-  const message = form.getAttribute('data-confirm');
-  if (message && !window.confirm(message)) event.preventDefault();
-});
+/* Progressive enhancements. Forms and public links work without JavaScript. */
 
 // Read the live fields so a copied day can immediately be copied again.
 for (const button of document.querySelectorAll('button[data-copy-hours]')) {

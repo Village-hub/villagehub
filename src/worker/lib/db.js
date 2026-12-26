@@ -478,7 +478,7 @@ export function managedEvents(env, villageId, access, id = null) {
 }
 
 export function seriesDates(env, villageId, selected, scope, access) {
-  return getAll(env, `SELECT id, starts_at FROM events WHERE village_id = ? AND series_id = ?
+  return getAll(env, `SELECT id, title, starts_at FROM events WHERE village_id = ? AND series_id = ?
     AND listing_id IS ? AND starts_at >= ?` + eventScope,
     [villageId, selected.series_id, selected.listing_id, scope === 'following' ? selected.starts_at : '',
       +access.owner, access.email]);
