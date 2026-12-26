@@ -27,7 +27,7 @@ export function handleHelp(request, env) {
   const body = `${pageTrail([[home, 'Village Hub']], 'Help')}
     <h1>Help centre</h1>
     <nav class="manage-nav" aria-label="Help topics">
-      <a href="#residents">Residents</a><a href="#sign-in">Sign in</a>
+      <a href="#residents">Residents</a><a href="#sign-in">Sign in</a><a href="#rss">RSS feeds</a>
       <a href="#listings">Businesses and groups</a><a href="#owners">Village owners</a>
       <a href="#contact">Report a problem</a>
     </nav>
@@ -35,7 +35,7 @@ export function handleHelp(request, env) {
       <p><a href="${escapeHtml(home)}#villages">Find a village</a> by name or postcode, or <a href="${escapeHtml(home)}counties">browse by county</a>. You can read public pages without an account.</p>
       <p>Open Businesses or Clubs &amp; groups. Access and facilities shows places that have confirmed every option you tick. A missing facility may simply be unrecorded.</p>
       <p>Choose Events for the calendar. Save event keeps a private bookmark in <a href="/manage?saved=1">Saved items</a>. Add to my calendar downloads a copy. Subscribe in your calendar app to get updates.</p>
-      <h3>Follow news in an RSS reader</h3>
+      <h3 id="rss">Follow news in an RSS reader</h3>
       <p>At the bottom of a village page, copy the RSS feed link. Paste it into the subscribe box in your RSS reader. It checks for new public posts and events automatically. A browser may show raw XML when you open the feed directly.</p>
       <p>Joining brings updates to your homepage. It gives no management access. Leave in <a href="/manage?residents=1#residents">My villages</a>.</p></section>
     <section class="card" id="sign-in"><h2>Sign in without a password</h2>
