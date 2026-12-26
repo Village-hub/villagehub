@@ -3,13 +3,19 @@
 How code travels from idea to production, and the exact commands for each deploy.
 Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
+## v0.17.0 release checks
+
+Keep schema 0027. No new secrets, DNS changes or migrations. Verify the deployment commit and version on UAT, the DB-backed Tideswell directory and the [0.17 tasks](ROADMAP.md#v0170---mobile-usability-and-recovery). UAT shows the link directly. Verify real email separately with the account holder after an approved production deployment.
+
+After promotion run `node scripts/check-beta.mjs 0.17.0`. Check that HTTP and HTTPS on `www.villagehub.uk/derbyshire/tideswell?q=shop` return 301 to the same path and query on `https://villagehub.uk`. Check UAT separately. Rollback can restore the v0.16.0 Worker and assets together without changing D1.
+
 ## v0.16.0 release checks
 
-Not yet released. Apply `0027_village_county.sql` before the Worker. It adds `county` and `place` to `villages` and `requested_county` to `village_requests`, sets Tideswell to Derbyshire and adds a unique index on county and place. It is additive. For rollback, restore the previous Worker and leave the columns in place.
+Released through #174 at `d46b502` with `0027_village_county.sql` applied. It adds `county` and `place` to `villages` and `requested_county` to `village_requests`, sets Tideswell to Derbyshire and adds a unique index on county and place. It is additive. For rollback, restore the previous Worker and leave the columns in place.
 
 After applying 0027, a Site Owner sets the county of any other existing village in Manage > Village admin > Village locations and listings > County, postcode and location, or in the Site admin registry. Requests made before 0027 have no county and their villages need one set after approval. Until then such a village is served at `/v/<slug>`.
 
-Villages move to `/<county>/<village>` on the main host, for example `/derbyshire/tideswell`. Village subdomains serve a 404 that names the main site, with no redirect, so tell testers the new link. After verifying production, remove only the retired village wildcard route and wildcard DNS record. Preserve the apex, mail records and the exact UAT route and custom domain. Recheck both sites. Sessions are host-only from this release. A session from before it still works on the main host and signing out clears it. The deployment probes in `scripts/check-beta.mjs` and `scripts/deploy-uat.mjs` expect Tideswell at `/derbyshire/tideswell`.
+Villages move to `/<county>/<village>` on the main host, for example `/derbyshire/tideswell`. Wildcard DNS and Worker routing have been removed. Old village subdomains normally do not resolve. Only the explicit www hostname redirects to the apex. Preserve the apex, mail records and the exact UAT route and custom domain. Recheck both sites. Sessions are host-only from this release. A session from before it still works on the main host and signing out clears it. The deployment probes in `scripts/check-beta.mjs` and `scripts/deploy-uat.mjs` expect Tideswell at `/derbyshire/tideswell`.
 
 ## v0.15.0 release checks
 
@@ -273,13 +279,13 @@ UAT enables live diagnostics with log persistence, automatic invocation logs and
 https://uat.villagehub.uk forwards to https://village-hub.askewholdings.workers.dev. The separate
 `wrangler.uat-host.json` config is manual only. Merging does not create a DNS record.
 
-The custom domain and exact route `uat.villagehub.uk/*` are live in the zone account. The exact route takes precedence over the production wildcard. The manual dashboard deployment inlines the two UAT constants and omits the Node-only duplex option. The forwarding Worker rejects its own workers.dev address. Before redeploying, check for route changes against the manual config.
+The custom domain and exact route `uat.villagehub.uk/*` are live in the zone account. No wildcard route is needed. The manual dashboard deployment inlines the two UAT constants and omits the Node-only duplex option. The forwarding Worker rejects its own workers.dev address. Before redeploying, check for route changes against the manual config.
 
 1. First verify the isolated UAT deployment and its county paths. Use only synthetic data.
    Anyone with access can sign in as any address in display mode. Keep the workers.dev
    endpoint in mind when setting access controls. The custom hostname alone cannot restrict it.
 2. Obtain explicit approval for a DNS-zone change. Confirm the zone account, a free
-   uat.villagehub.uk hostname, TLS, wildcard routing precedence and the available Worker quota.
+   uat.villagehub.uk hostname, TLS, exact routing and the available Worker quota.
    Each request through this hostname adds a Worker invocation. Cross-account forwarding
    can share an upstream IP rate limit and affect nearest-first location results.
 3. From the approved zone account, dry-run then deploy only the binding-free

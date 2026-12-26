@@ -2,7 +2,7 @@
 
 **Beta** · [Latest published release](https://github.com/Village-hub/villagehub/releases/latest) · [Live Worker version](https://villagehub.uk/api/health)
 
-[v0.15.0](docs/ROADMAP.md#v0150--resident-reviews-and-contributions) was released on 21 December 2026. It adds reviews, contributions, postcode search, Find My Village and automatic village creation. [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) is on [UAT](https://uat.villagehub.uk/derbyshire/tideswell) with county paths and host-only sessions. Use test data only on UAT. Collect feedback in person using the [beta guide](docs/BETA.md).
+[v0.16.0](https://github.com/Village-hub/villagehub/releases/tag/v0.16.0) is live on [production](https://villagehub.uk/derbyshire/tideswell). The [v0.17.0 candidate](docs/ROADMAP.md#v0170---mobile-usability-and-recovery) improves mobile search, registration, event management and sharing. Use synthetic data only on [UAT](https://uat.villagehub.uk/derbyshire/tideswell). See the [beta guide](docs/BETA.md).
 
 Village Hub is an open-source community directory. Anyone can browse [the villages](https://villagehub.uk/), read local news and events, and find businesses and groups. [Tideswell](https://villagehub.uk/?q=Tideswell) is the first village.
 

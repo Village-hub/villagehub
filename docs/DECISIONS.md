@@ -123,3 +123,7 @@ cookies and sets noindex. Activation requires separate approval. See DEPLOYMENT.
 ## 2026-12-23 - County path release scope
 
 The dedicated UAT hostname is active. Keep its exact route when retiring the production wildcard. Site Owners can change a county in either Village admin or the registry (#171). A county change moves public links. Keep canonical metadata absolute on both hosts (#172). County landing pages and a county sitemap split can follow the routing release.
+
+## 2026-12-26 - Mobile usability and recovery
+
+Keep the production apex canonical. The exact www redirect preserves paths and queries. UAT remains separate and wildcard routing stays off. Build v0.17 on the earlier usability work (#145). Keep essential tasks server-rendered, including review before event deletion. Use an allowlisted registration return after sign-in. Address previews and device sharing are optional enhancements. No infrastructure or schema change.
