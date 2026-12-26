@@ -66,7 +66,7 @@ for (const link of document.querySelectorAll('a[data-share]')) {
   status.setAttribute('role', 'status');
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = 'Share';
+  button.textContent = navigator.share ? 'Share' : 'Copy link';
   button.addEventListener('click', async () => {
     status.textContent = '';
     try {
@@ -78,8 +78,16 @@ for (const link of document.querySelectorAll('a[data-share]')) {
       }
     } catch (error) {
       if (error.name !== 'AbortError') {
+        const address = document.createElement('input');
+        address.type = 'text';
+        address.readOnly = true;
+        address.value = url;
+        address.setAttribute('aria-label', 'Public link to copy');
+        address.size = 10;
         status.textContent = 'Copy this address: ';
-        status.append(link);
+        status.append(address, link);
+        address.focus();
+        address.select();
       }
     }
   });
