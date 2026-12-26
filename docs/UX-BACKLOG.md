@@ -14,7 +14,13 @@ On 26 December 2026, Edge emulation covered the homepage, Tideswell and its dire
 
 The finder now comes before the introductory copy. Individual directory filters can be removed. Sign-in can resume a village request. Review event dates before deleting them, including with scripts disabled. For sharing, Edge tests simulated successful copy, denied access, cancellation and missing browser APIs.
 
-Keep the participant, assistive technology and physical device checks below open. The next review should include 200% text, the agenda, returning from a filtered result, and people using their own phones.
+### Expanded review
+
+Edge emulation covered 13 pages and states including the county index, Derbyshire, Help, filtered directory, listing, weekend agenda and two missing pages. We added 568px landscape to the six widths above and tested 100%, 150% and 200% text. The listing share buttons overflowed by 6px at 320px with 200% text. The homepage Help link was 38px wide. [#184](https://github.com/Village-hub/villagehub/pull/184) addresses both. The repeat check found no horizontal page overflow or undersized sampled controls. Tab and Shift+Tab in forced colours found no off-screen focus or missing outlines in these states.
+
+Disposable organisation tests checked moderation and claim details. Preview tests checked public URLs without query strings. Resident, review, cover, security, account deletion and location tests covered withdrawn content, private saves, suspended villages and escaped descriptions. The filters test combined dog-friendly and on-site parking, then removed one selection.
+
+Physical phones, screen readers and observed participant tasks remain open. Test returning from a filtered result and reading the calendar on a real phone before sign-off.
 
 ## What the pages should feel like
 
