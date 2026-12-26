@@ -7,6 +7,22 @@ document.addEventListener('submit', (event) => {
   if (message && !window.confirm(message)) event.preventDefault();
 });
 
+// Match slugifyName for a suggested address. Only the server can check availability.
+const preview = document.getElementById('address-preview');
+if (preview) {
+  const { name, county, slug } = preview.form.elements;
+  const update = () => {
+    const place = slug.value.trim().toLowerCase() ||
+      name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 63).replace(/^-+|-+$/g, '');
+    preview.textContent = !county.value || !place ? '' :
+      place !== 'www' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(place)
+        ? 'Suggested address: villagehub.uk/' + county.value + '/' + place
+        : 'Use letters, numbers and hyphens, or leave the web address blank.';
+  };
+  preview.form.addEventListener('input', update);
+  update();
+}
+
 // Read the live fields so a copied day can immediately be copied again.
 for (const button of document.querySelectorAll('button[data-copy-hours]')) {
   const day = Number(button.dataset.copyHours);
