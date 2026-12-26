@@ -23,6 +23,12 @@ Production remains on v0.16.0 until explicit sign-off and promotion. No new migr
 | [#177](https://github.com/Village-hub/villagehub/pull/177) - Event deletion | Event and recurrence suites | With JavaScript off, review a disposable series, check the affected dates and cancel. Confirm only a disposable occurrence. |
 | [#178](https://github.com/Village-hub/villagehub/pull/178) - News, sharing and saves | Resident suite and browser sharing checks | Move through older and newer updates, copy a public link and open it signed out. Save an event and find it in Saved items. |
 
+### Additional 0.17 sign-off tasks
+
+- [ ] Open [Counties](https://uat.villagehub.uk/counties) and Derbyshire. Match each name to its county on the homepage. Check a card with a public description and one without. Confirm there is no printed URL.
+- [ ] Combine two facilities, a category and a keyword. Remove one facility. Test a no-match search. Check a published number dials correctly and a private claim contact never appears.
+- [ ] Choose Today, Tomorrow and This weekend from a village. Compare a one-off calendar download to the subscription. Open a post, event and listing from a copied URL. Check the preview title and image without sharing private query strings.
+- [ ] Follow breadcrumbs from an event, group, post and listing. Check Help, RSS instructions, an expired sign-in link, an empty saved list and missing pages. Complete the [owner walkthrough](VILLAGE-OWNERS.md) on synthetic data.
 - [ ] Check the candidate on an actual phone, with keyboard only and with a screen reader. Record device, task and any blocker.
 - [ ] Record the deployed UAT commit and maintainer sign-off before proposing a promotion.
 
@@ -47,8 +53,14 @@ Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one add
 
 ### Follow-ups after v0.16.0
 
-- [ ] Add county pages at `/<county>` and a county index on the directory.
+- [x] [#180](https://github.com/Village-hub/villagehub/pull/180) adds county pages and a county index. The location suite covers descriptions, active villages and suspension.
 - [ ] Split the sitemap by county before it nears 50,000 addresses.
+
+### Facebook Page feeds - backlog only
+
+- [ ] Investigate an opt-in timeline for a business or club that uses a public Facebook Page. Compare [Meta's Page Plugin](https://developers.facebook.com/docs/plugins/page-plugin/) with an authorised import. Verify current support, permissions, review requirements, running cost and how an owner disconnects a Page. Keep this outside 0.17.
+- [ ] Review privacy, accessibility, moderation, caching, attribution, edited or deleted posts and the content security policy first. Load no Meta content before the visitor chooses to see it. Keep a normal link and local updates usable without scripts, cookies or a Facebook login.
+- [ ] Keep Facebook Groups link-only. [Meta retired the Groups API](https://developers.facebook.com/docs/graph-api/changelog/version19.0/). Do not scrape groups or import private content.
 
 ## v0.15.0 — Resident reviews and contributions
 

@@ -6,6 +6,8 @@ Village Hub is already publicly readable. Invite a small group of friends to try
 
 Use the [UAT task list](ROADMAP.md#v0170---mobile-usability-and-recovery) with isolated test data. Keep the public beta on production. After promotion, ask participants to find a group, remove a search filter and find a saved event. Ask what they expect others can see. Avoid recording email addresses and sign-in links.
 
+For an owner rehearsal, use [First steps for village owners](VILLAGE-OWNERS.md). Test the county card while signed out. Ask a resident to find a dog-friendly place with parking and subscribe to events. Record whether they distinguish saving, downloading and subscribing. Do not send test links to social networks.
+
 ## v0.13.0 candidate rehearsal
 
 Confirm migration 0020 is present before testing the new Worker. Start with an existing account that chose “I'm a resident”. It should have no automatic joins. Check that signing in from a village page returns there and still requires an explicit join.

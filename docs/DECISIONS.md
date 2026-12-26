@@ -127,3 +127,7 @@ The dedicated UAT hostname is active. Keep its exact route when retiring the pro
 ## 2026-12-26 - Mobile usability and recovery
 
 Keep the production apex canonical. The exact www redirect preserves paths and queries. UAT remains separate and wildcard routing stays off. Build v0.17 on the earlier usability work (#145). Keep essential tasks server-rendered, including review before event deletion. Use an allowlisted registration return after sign-in. Address previews and device sharing are optional enhancements. No infrastructure or schema change.
+
+### County browsing and public listing cards
+
+Show the county and optional public description instead of printing each URL. The name remains the link. Only list counties with active villages in discovery. Keep facility filters in the URL and require all selected options before pagination. Display only public profile fields. Generate previews from public content and canonical item paths. Do not send browsing data to social services. Facebook feeds remain a backlog item.

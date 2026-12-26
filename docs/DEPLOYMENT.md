@@ -7,6 +7,8 @@ Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision 
 
 Keep schema 0027. No new secrets, DNS changes or migrations. Verify the deployment commit and version on UAT, the DB-backed Tideswell directory and the [0.17 tasks](ROADMAP.md#v0170---mobile-usability-and-recovery). UAT shows the link directly. Verify real email separately with the account holder after an approved production deployment.
 
+Check `/help`, `/counties`, `/derbyshire` and `/derbyshire/tideswell` on the target host. Verify that the county index and sitemap omit suspended villages. Check a public listing, post and event. Canonical and Open Graph URLs must use the serving origin, exclude query strings and point to the same public item. Confirm the preview image returns an image and UAT still sends noindex.
+
 After promotion run `node scripts/check-beta.mjs 0.17.0`. Check that HTTP and HTTPS on `www.villagehub.uk/derbyshire/tideswell?q=shop` return 301 to the same path and query on `https://villagehub.uk`. Check UAT separately. Rollback can restore the v0.16.0 Worker and assets together without changing D1.
 
 ## v0.16.0 release checks
