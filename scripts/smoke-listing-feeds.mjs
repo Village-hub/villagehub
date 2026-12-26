@@ -150,6 +150,14 @@ assert.match(await visit('/events/1'), /data-share href="\/v\/hill\/events\/1"/)
 const calendar = await visit('/events?month=2090-05&listing_id=1');
 assert.match(calendar, /href="\/v\/hill\/events\/1\?month=2090-05&amp;listing_id=1"/);
 assert.match(calendar, /month=2090-05&amp;listing_id=1&amp;range=tomorrow/);
+for (const path of ['/posts/2', '/events/1', '/listings/1', '/']) {
+  const html = await visit(path + '?q=private-search&token=private-token');
+  const head = html.split('</head>')[0];
+  assert.ok(head.includes('property="og:url" content="http://localhost/v/hill' + path + '"'));
+  assert.ok(head.includes('name="twitter:card" content="summary_large_image"'));
+  assert.doesNotMatch(head, /private-search|private-token/);
+}
+assert.ok((await visit('/')).includes('/events?range=weekend#calendar-results'));
 const eventDetail = await visit('/events/1?month=2090-05&listing_id=1&range=weekend');
 assert.match(eventDetail, /href="\/v\/hill\/events\?month=2090-05&amp;listing_id=1&amp;range=weekend#calendar-results"/);
 assert.match(eventDetail, /data-share href="\/v\/hill\/events\/1"/);

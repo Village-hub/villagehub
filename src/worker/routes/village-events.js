@@ -13,6 +13,7 @@ import {
   publisherAccess,
   canPublishAs,
   organiserSelect,
+  publicMeta,
   shareLink,
   formatEventWhen,
   htmlPage,
@@ -53,6 +54,9 @@ export function villageCalendar({ current, month, parsed, today, next }, counts,
   }
   return `<aside class="card diary" id="calendar" aria-label="Events calendar">
     <h2>Events calendar</h2>
+    <div class="event-shortcuts" role="navigation" aria-label="Find upcoming events">
+      ${Object.entries(periods).map(([key, name]) => `<a href="/events?range=${key}#calendar-results">${name}</a>`).join('')}
+    </div>
     <nav aria-label="Calendar month">
       <a href="?month=${shiftMonthKey(month,-1)}#calendar" aria-label="Previous month">←</a>
       <strong>${label}</strong>
@@ -152,11 +156,14 @@ export async function handleEventsRoute(request, env, village, url) {
     ${day ? `<input type="hidden" name="day" value="${day}">` : ''}
     ${organiserSelect(choices, selected, 'All organisers')}
     <button>Filter calendar</button></form>` : '';
+  const subscription = `<details class="card" id="subscription"><summary>Follow the village calendar</summary>
+    <p>For updates, copy the link below into your calendar app's subscribe by URL option. Opening the file once may only import a snapshot.</p>
+    <a class="back-link" href="/events.ics">Subscribe to the calendar (.ics)</a></details>`;
   if (window) {
     return htmlPage(periods[range], `<a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>${filters}${choose}
       <h2 id="calendar-results">${periods[range]}</h2>
       <div id="agenda">${agenda(events)}${pager}</div>
-      <a href="/">Village home</a>`);
+      ${subscription}<a class="back-link" href="/">Village home</a>`);
   }
   const totals = new Map(counts.map(row => [row.day, row.count]));
   const weeks = monthGrid(parsed.year, parsed.month);
@@ -183,7 +190,7 @@ export async function handleEventsRoute(request, env, village, url) {
 
   const body = `
     <a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>
-    <p class="muted">All times shown in UK local time. <a href="/events.ics">Subscribe to the calendar (.ics)</a> - works with Outlook, Apple Calendar and Google Calendar.</p>
+    <p class="muted">All times shown in UK local time. <a href="#agenda">Jump to the event list</a></p>
     ${filters}${choose}
     <nav id="calendar-results" class="month-nav" aria-label="Choose month">
       <a href="/events?month=${prevMonth}${filter}" class="btn" aria-label="Previous month, ${escapeHtml(monthKeyLabel(prevMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem"><span aria-hidden="true">←</span> ${escapeHtml(monthKeyLabel(prevMonth))}</a>
@@ -196,6 +203,7 @@ export async function handleEventsRoute(request, env, village, url) {
       ${day ? `<p><a href="/events${calendarQuery(monthKey, selected)}#agenda">Show the whole month</a></p>` : ''}
       <div class="agenda">${agenda(events)}</div>${pager}
     </section>
+    ${subscription}
     <p style="margin-top:1.5rem"><a href="/">← Village home</a>${canManageEvents ? ` · <a href="/events/manage">Manage events</a>` : ''} · <a href="/privacy">Privacy</a></p>`;
 
   return htmlPage(`${village.name} events`, body);
@@ -222,11 +230,12 @@ export async function handleEventDetailRoute(request, env, village, url, path) {
     <p class="muted">${eventTimes(event)}${event.location ? ` · ${escapeHtml(event.location)}` : ''}${hostedBy(event)}</p>
     ${event.description ? `<div class="card" style="white-space:pre-wrap">${escapeHtml(event.description)}</div>` : ''}
     <p>${shareLink('/events/' + event.id, 'Event')}</p>
-    <p><a href="/events/${event.id}/ics.ics" download>Add to my calendar (.ics)</a></p>
+    <p><a href="/events/${event.id}/ics.ics" download class="back-link">Add to my calendar (.ics)</a><br>Downloads this event once. For future changes, <a href="/events#subscription">follow the village calendar</a>.</p>
     ${canManageEvents ? `<p><a href="/events/manage/${event.id}">Edit this event</a></p>` : ''}
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
 
-  return htmlPage(event.title, body);
+  return htmlPage(event.title, body, { headMeta: publicMeta(url, env, '/events/' + event.id,
+    event.title + ' · ' + village.name, [eventTimes(event), event.location, event.description].filter(Boolean).join(' · ')) });
 }
 
 /** GET /events/<id>/ics.ics - downloadable calendar file for one event (RFC 5545). */

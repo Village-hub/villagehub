@@ -104,6 +104,8 @@ article.public-listing {
 .muted, .village-footer { color: #625f54; font-size: 1rem; }
 .directory-list .muted { margin: 1rem 0 0; padding-top: .75rem; border-top: 1px solid var(--line); }
 .diary { padding: 20px; border-top: 5px solid var(--honey); scroll-margin-top: 6rem; }
+.event-shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .4rem; margin-bottom: .75rem; }
+.event-shortcuts a { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 44px; background: #edf3ea; padding: .3rem; border-radius: .5rem; font-size: 1rem; }
 .diary nav { display: flex; align-items: center; justify-content: space-between; background: var(--green-900); color: white; border-radius: 10px; }
 .diary nav a { flex-shrink: 0; color: white; text-align: center; width: 44px; line-height: 44px; font-size: 1.3rem; text-decoration: none; }
 .diary table { margin: .75rem 0; width: 100%; text-align: center; table-layout: fixed; border-spacing: 0; font-variant-numeric: tabular-nums; }

@@ -40,6 +40,26 @@ export function claimLink(listing) {
   return listing.owner_user_id ? '' : `<p class="muted">Unclaimed · <a href="/manage?claim=${listing.id}">Claim this listing</a></p>`;
 }
 
+// Build social metadata only from public content and a server-selected permalink.
+export function publicMeta(url, env, path, title, description) {
+  const href = escapeHtml(url.origin + env.previewPrefix + path);
+  const image = escapeHtml(url.origin + '/img/og-villagehub.png');
+  const name = escapeHtml(title + ' · Village Hub');
+  const text = escapeHtml(Array.from(description.replace(/\s+/g, ' ').trim()).slice(0, 180).join(''));
+  return `<link rel="canonical" href="${href}">
+    <meta name="description" content="${text}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Village Hub">
+    <meta property="og:title" content="${name}">
+    <meta property="og:description" content="${text}">
+    <meta property="og:url" content="${href}">
+    <meta property="og:image" content="${image}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="${image}">
+    <meta name="twitter:title" content="${name}">
+    <meta name="twitter:description" content="${text}">`;
+}
+
 export function shareLink(path, label, text = label + ' link') {
   return `<span class="share-actions"><a data-share href="${path}">${escapeHtml(text)}</a></span>`;
 }

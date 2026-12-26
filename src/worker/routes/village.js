@@ -24,6 +24,7 @@ import { villageDomain } from '../lib/village.js';
 import {
   getSessionEmail,
   claimLink,
+  publicMeta,
   shareLink,
   activityCards,
   htmlPage,
@@ -86,7 +87,8 @@ export async function handleVillageHost(request, env) {
     return htmlPage('Village update', `<h1>Update from ${escapeHtml(item.publisher || village.name)}</h1>
       <section class="card">${activityCards([item], village)}</section>
       <p><a href="/#village-feed">Back to village feed</a></p>`,
-      { headMeta: '<link rel="stylesheet" href="/village.css">' });
+      { headMeta: '<link rel="stylesheet" href="/village.css">' +
+        publicMeta(url, env, '/posts/' + item.id, 'Update from ' + (item.publisher || village.name), item.body) });
   }
   const listing = path.match(/^\/listings\/([1-9]\d*)$/);
   if (listing && Number.isSafeInteger(+listing[1])) {
@@ -288,17 +290,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
   // <head> (layout() renders it) so feed readers can find /feed automatically.
   const origin = url.origin + (env.previewPrefix || '');
   const description = content.description || `Community hub for ${village.name}: local events, listings and news.`;
-  const headMeta = [
-    `<link rel="canonical" href="${escapeHtml(origin)}/">`,
-    `<meta property="og:type" content="website">`,
-    `<meta property="og:site_name" content="Village Hub">`,
-    `<meta property="og:title" content="${escapeHtml(village.name)} · Village Hub">`,
-    `<meta property="og:description" content="${escapeHtml(description)}">`,
-    `<meta property="og:url" content="${escapeHtml(origin)}/">`,
-    `<meta name="twitter:card" content="summary">`,
-    `<meta name="twitter:title" content="${escapeHtml(village.name)} · Village Hub">`,
-    `<meta name="twitter:description" content="${escapeHtml(description)}">`,
-  ].join('\n');
+  const headMeta = publicMeta(url, env, '/', village.name, description);
 
   return new PageTemplate(`<!doctype html><html lang="en-GB"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -366,7 +358,9 @@ async function renderListingPage(env, village, id, email, url) {
     </section>
     ${reviews.section}
     </div></div>`,
-    { headMeta: '<link rel="stylesheet" href="/village.css">' });
+    { headMeta: '<link rel="stylesheet" href="/village.css">' +
+      publicMeta(url, env, '/listings/' + id, listing.title + ' · ' + village.name,
+        listing.description || 'Find ' + listing.title + ' in ' + village.name + '.') });
 }
 
 function missingVillage(url, slug, env) {

@@ -68,26 +68,22 @@ for (const section of sections) {
 // Share only the public permalink provided by the server. Never copy the current
 // location, which may include search terms or private sign-in parameters.
 for (const link of document.querySelectorAll('a[data-share]')) {
-  if (link.origin !== location.origin || !(navigator.share || navigator.clipboard?.writeText)) continue;
+  if (link.origin !== location.origin || link.search || link.hash ||
+      !/\/(listings|events|posts)\/[1-9]\d*$/.test(link.pathname)) continue;
   const url = link.href;
   const status = document.createElement('span');
   status.setAttribute('role', 'status');
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.textContent = navigator.share ? 'Share' : 'Copy link';
-  button.addEventListener('click', async () => {
-    status.textContent = '';
-    try {
-      if (navigator.share) {
-        await navigator.share({ url });
-      } else {
-        await navigator.clipboard.writeText(url);
-        status.textContent = 'Link copied';
-      }
-    } catch (error) {
-      if (error.name !== 'AbortError') {
+  const action = (label, run) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('click', async () => {
+      status.textContent = '';
+      try {
+        await run();
+      } catch (error) {
+        if (error.name === 'AbortError') return;
         const address = document.createElement('input');
-        address.type = 'text';
         address.readOnly = true;
         address.value = url;
         address.setAttribute('aria-label', 'Public link to copy');
@@ -97,7 +93,14 @@ for (const link of document.querySelectorAll('a[data-share]')) {
         address.focus();
         address.select();
       }
-    }
-  });
-  link.replaceWith(button, status);
+    });
+    return button;
+  };
+  const controls = [];
+  if (navigator.share) controls.push(action('Share', () => navigator.share({ url })));
+  if (navigator.clipboard?.writeText) controls.push(action('Copy link', async () => {
+    await navigator.clipboard.writeText(url);
+    status.textContent = 'Link copied';
+  }));
+  if (controls.length) link.replaceWith(...controls, status);
 }
