@@ -347,7 +347,7 @@ const directorySource = `FROM listings l
   LEFT JOIN categories c ON c.id=l.category_id AND c.village_id=l.village_id
   WHERE l.village_id=? AND l.status='published' AND l.archived_at IS NULL`;
 
-export function directoryQueries(villageId, { query, kind, category, clock, page, size }, unicodeIds) {
+export function directoryQueries(villageId, { query, kind, category, clock, page, size, facilities = [] }, unicodeIds) {
   const where = [];
   const params = [villageId];
   if (kind) {
@@ -358,6 +358,10 @@ export function directoryQueries(villageId, { query, kind, category, clock, page
     where.push(`(coalesce(c.name,'Other')=? OR NOT EXISTS (
       SELECT 1 ${directorySource} AND coalesce(c.name,'Other')=?))`);
     params.push(category, villageId, category);
+  }
+  for (const key of facilities) {
+    where.push("EXISTS (SELECT 1 FROM json_each(l.profile_json,'$.features') WHERE value=?)");
+    params.push(key);
   }
   if (unicodeIds) {
     where.push('l.id IN (SELECT value FROM json_each(?))');
@@ -390,7 +394,7 @@ export function directoryQueries(villageId, { query, kind, category, clock, page
       totals AS (SELECT count(*) AS total FROM matches),
       page AS (SELECT * FROM matches ORDER BY ${order} LIMIT ?
         OFFSET min(?, (SELECT max(0,(total-1)/?) * ? FROM totals)))
-      SELECT p.id,p.title,p.featured,p.name AS category_name,l.kind,l.owner_user_id,
+      SELECT p.id,p.title,p.featured,p.name AS category_name,l.kind,l.owner_user_id,l.profile_json,
         substr(l.description,1,111) AS description, totals.total,
         (SELECT count(*) FROM listing_reviews WHERE listing_id=p.id AND hidden=0) AS review_count,
         (SELECT avg(rating) FROM listing_reviews WHERE listing_id=p.id AND hidden=0) AS average
@@ -870,7 +874,7 @@ const eventSummary = 'SELECT e.id, e.title, e.starts_at, e.location' + eventSour
 // with this symbol become a reference to the shared row. All input stays bound.
 const homeId = Symbol('outer village');
 const sectionFields = [
-  'id title featured category_name kind owner_user_id description total review_count average',
+  'id title featured category_name kind owner_user_id profile_json description total review_count average',
   'category', 'id title', 'day count', 'id title starts_at location organiser',
   'slug title', 'id body featured created_at listing_id starts_at location publisher',
   'total', 'id title starts_at location organiser',

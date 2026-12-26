@@ -44,6 +44,12 @@ a:not(.btn) { color: var(--green-700); text-underline-offset: .18em; }
 }
 .directory-filter label { display: grid; gap: .35rem; font-weight: 600; min-width: 0; }
 .directory-filter :is(input[type="search"],select,button) { min-height: 44px; font-size: 1rem; font-weight: 400; }
+.directory-filter .facilities { grid-column: 1 / -1; }
+.facilities summary { min-height: 44px; padding-block: .5rem; font-weight: 600; cursor: pointer; }
+.facilities fieldset { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); min-width: 0; border: 1px solid var(--line); border-radius: .65rem; }
+.facilities label { display: flex; align-items: center; gap: .5rem; min-height: 44px; font-weight: 400; }
+.facilities input[type=checkbox] { width: 1.2rem; height: 1.2rem; flex: none; }
+.directory-list .card-phone { position: relative; display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 .directory-results { margin-block: 1rem; display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
 .directory-results a { padding-inline: .5rem; background: #edf3ea; border-radius: .5rem; display: inline-flex; align-items: center; min-height: 44px; }
 .directory-filter .open-filter { display:flex; align-items:center; gap:.5rem; min-height:44px; }

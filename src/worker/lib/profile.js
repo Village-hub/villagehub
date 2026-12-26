@@ -231,6 +231,26 @@ function nextMeeting(profile, now) {
   return '';
 }
 
+// Only public profile fields belong on a result card. Never use the claim contact.
+export function directoryDetails(listing, clock) {
+  const profile = JSON.parse(listing.profile_json || '{}');
+  const { phone, address, postcode, availability } = profile;
+  const place = [address, postcode].filter(Boolean).join(', ');
+  const { today, active, override } = scheduleAt(profile, clock);
+  const group = listing.kind === 'group';
+  let status = group ? 'Meeting times unknown' : 'Hours unknown';
+  if (!group && availability === 'call') status = 'On call';
+  else if (!group && availability === 'flexible') status = 'No fixed hours';
+  else if (active) status = group ? 'Meeting now' : 'Open now';
+  else if (today?.mode === 'arrange') status = 'By arrangement today';
+  else if (today?.start) {
+    const next = [today.start, today.second].find(t => t && t > clock.local);
+    status = next ? (group ? 'Meets' : 'Opens') + ' today at ' + next : group ? 'Finished today' : 'Closed now';
+  } else if (override || today?.mode === 'closed') status = group ? 'No meeting today' : 'Closed today';
+  return `<p><strong>${esc(status)}</strong>${place ? '<br>' + esc(place) : ''}</p>
+    ${phone && validPhone(phone) ? `<a class="card-phone" href="tel:${phone.replace(/[^+0-9]/g, '')}">Call ${esc(phone)}</a>` : ''}`;
+}
+
 export function listingSummary(listing, village, preview = false, reviewSummary = '') {
   const heading = preview ? 'h2' : 'h1';
   return `<span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${esc(village.name)}</span>

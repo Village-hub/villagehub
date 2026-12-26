@@ -1,6 +1,7 @@
 /**
  * Village feed, RSS, listing submissions, group pages, and feed posting routes.
  */
+import { facilities } from '../lib/listing-features.js';
 import { categoryField, profileFields, parseProfile } from '../lib/profile.js';
 import { notifyReviewers } from '../lib/review-mail.js';
 import { getFirst, listingCategories, publishedNamesakes, suggestListing, publicPosts, publishPost, authorPosts, changeAuthorPost } from '../lib/db.js';
@@ -37,6 +38,9 @@ export function villageFeed(village, url, canPost, { size, filter, page }, rows)
     const params = new URLSearchParams();
     for (const key of ['q', 'kind', 'category', 'month', 'directoryPage']) {
       if (url.searchParams.has(key)) params.set(key, url.searchParams.get(key));
+    }
+    for (const [key] of facilities) {
+      if (url.searchParams.has('facility', key)) params.append('facility', key);
     }
     if (url.searchParams.get('open') === '1') params.set('open', '1');
     params.set('feed', kind);
