@@ -298,13 +298,19 @@ assert.match(await visit('/?category=Services'), /Hill Repairs/);
 // Cards use public aggregates only. Refreshes and moderation must change both surfaces.
 const repair = db.prepare("SELECT id FROM listings WHERE title='Hill Repairs'").get().id;
 db.prepare("UPDATE listings SET profile_json=?, url='https://example.org/repairs' WHERE id=?")
-  .run(JSON.stringify({ phone:'01234 567890', address:'A & B', postcode:'SK17 8AA',
+  .run(JSON.stringify({ features:['dogs','parking'], phone:'01234 567890', address:'A & B', postcode:'SK17 8AA',
     facebook:'https://www.facebook.com/repairs', instagram:'https://instagram.com/repairs/',
     links:[{ label:'Book online', url:'https://example.org/book' }], hours:{ 0:{ mode:'arrange' } } }), repair);
 for (const [user,rating] of [[1,4],[2,5]]) {
   db.prepare('INSERT INTO listing_reviews(listing_id,user_id,display_name,rating,body) VALUES(?,?,?,?,?)')
     .run(repair,user,'Reviewer',rating,'Only on the details page');
 }
+const accessible = await visit('/?facility=dogs&facility=parking&category=Services');
+assert.ok(accessible.includes('Hill Repairs') && accessible.includes('A &amp; B, SK17 8AA'));
+assert.ok(accessible.includes('href="tel:01234567890"'));
+assert.ok(accessible.includes('category=Services&amp;facility=parking#directory">Remove: Dog friendly'));
+assert.doesNotMatch(await visit('/?facility=dogs&facility=wheelchair'), /Hill Repairs/);
+assert.match(await visit('/?facility=unknown'), /Hill Repairs/);
 const result = await visit('/?category=Services');
 assert.ok(result.includes('href="/v/hill/listings/'+repair+'#reviews"'));
 assert.match(result, /4\.5 out of 5 · 2 reviews/);

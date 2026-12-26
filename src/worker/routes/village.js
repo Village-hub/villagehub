@@ -10,7 +10,8 @@
  * modules: village-events.js, village-content.js, and village-shared.js.
  */
 import { parseUtc } from '../lib/dates.js';
-import { scheduleClock, publicProfile } from '../lib/profile.js';
+import { facilities } from '../lib/listing-features.js';
+import { directoryDetails, scheduleClock, publicProfile } from '../lib/profile.js';
 import { ratingLink } from '../lib/ratings.js';
 import { listingCover } from './covers.js';
 import { reviewPageNumber, listingReviews, moderationPage, reviewAction } from './reviews.js';
@@ -135,10 +136,13 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
   const dates = calendarSelection(url.searchParams.get('month'), now);
   const selection = feedSelection(url);
   const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
-  const clock = onlyOpen ? scheduleClock(now) : null;
+  const localClock = scheduleClock(now);
+  const clock = onlyOpen ? localClock : null;
+  const requested = new Set(url.searchParams.getAll('facility'));
+  const selected = facilities.filter(([key]) => requested.has(key));
   const rawPage = url.searchParams.get('directoryPage');
   const size = 24;
-  const directory = { clock, kind, category: url.searchParams.get('category'), query: query.toLowerCase(),
+  const directory = { clock, kind, facilities: selected.map(([key]) => key), category: url.searchParams.get('category'), query: query.toLowerCase(),
     size, page: /^[1-9]\d{0,5}$/.test(rawPage) ? Number(rawPage) : 1 };
   const { village, listings, categories, pins, counts, events, later, groups, posts, resident } =
     await villageHomeData(env, knownVillage, email, directory, dates, selection, slug);
@@ -165,17 +169,19 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     ['q', query, query],
     ['kind', kind, kind === 'group' ? 'Groups' : 'Businesses'],
     ['category', category, category],
+    ...selected.map(([key, label]) => ['facility', key, label]),
     ['open', onlyOpen && '1', 'Businesses open now'],
   ].filter(([, value]) => value);
-  function withoutFilter(key) {
+  function withoutFilter(key, removed) {
     const params = new URLSearchParams();
     for (const [name, value] of filters) {
-      if (name !== key) params.set(name, value);
+      if (name !== key || value !== removed) params.append(name, value);
     }
     return '/' + (params.size ? '?' + escapeHtml(params.toString()) : '') + '#directory';
   }
   function directoryPage(number) {
     const params = new URLSearchParams({ directoryPage: String(number) });
+    for (const [key] of selected) params.append('facility', key);
     for (const name of ['q', 'kind', 'category', 'open', 'month', 'feed', 'page']) {
       if (url.searchParams.has(name)) params.set(name, url.searchParams.get(name));
     }
@@ -238,6 +244,12 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
     ${categories.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
+      <details class="facilities"${selected.length ? ' open' : ''}>
+        <summary>Access and facilities${selected.length ? ' (' + selected.length + ')' : ''}</summary>
+        <fieldset><legend>Show places with all selected facilities</legend>
+          ${facilities.map(([key, label]) => `<label><input type="checkbox" name="facility" value="${key}"${requested.has(key) ? ' checked' : ''}> ${escapeHtml(label)}</label>`).join('')}
+        </fieldset>
+      </details>
       <label class="directory-query">Search businesses and groups in ${escapeHtml(village.name)}
         <input type="search" name="q" placeholder="Name or keyword" maxlength="100" value="${escapeHtml(query)}">
       </label>
@@ -255,7 +267,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       <button class="btn btn-green" type="submit">Search</button>
     </form>` : ''}
     ${categories.length ? `<div class="directory-results"><strong>${resultCount} ${resultCount === 1 ? 'result' : 'results'}</strong>
-      ${filters.map(([key, , label]) => `<a href="${withoutFilter(key)}">${key === 'open' ? 'Show all opening times' : 'Remove: ' + escapeHtml(label)}</a>`).join('')}
+      ${filters.map(([key, value, label]) => `<a href="${withoutFilter(key, value)}">${key === 'open' ? 'Show all opening times' : 'Remove: ' + escapeHtml(label)}</a>`).join('')}
       ${filters.length > 1 ? '<a href="/#directory">Clear filters</a>' : ''}</div>` : ''}
     ${pages > 1 ? `<p>Showing ${offset+1}-${Math.min(resultCount, offset+size)} of ${resultCount}</p>` : ''}
     ${[...byCategory.entries()].map(([catName, items]) => `
@@ -267,6 +279,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
           <h4><a href="/listings/${l.id}">${escapeHtml(l.title)}</a></h4>
           ${ratingLink(l.average, l.review_count, l.id)}
           ${l.description ? `<p>${escapeHtml(shortSummary(l.description))}</p>` : ''}
+          ${directoryDetails(l, localClock)}
           ${claimLink(l)}
         </article>`).join('\n        ')}
       </div>`).join('\n    ') || (categories.length
