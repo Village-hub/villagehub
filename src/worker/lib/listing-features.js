@@ -22,6 +22,8 @@ const sections = [
   } }
 ];
 
+export const facilities = Object.entries(sections[0].options);
+
 function optionsFor(kind) {
   return sections.filter(section => !section.kind || section.kind === kind)
     .flatMap(section => Object.entries(section.options));

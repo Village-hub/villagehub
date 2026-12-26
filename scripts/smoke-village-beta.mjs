@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 import { directoryQueries } from '../src/worker/lib/db.js';
-import { scheduleClock, publicProfile, parseProfile, profileFields, listingSummary } from '../src/worker/lib/profile.js';
+import { directoryDetails, scheduleClock, publicProfile, parseProfile, profileFields, listingSummary } from '../src/worker/lib/profile.js';
 import { parseVillageContent, villageNotice } from '../src/worker/lib/village-content.js';
 
 const db = new DatabaseSync(':memory:');
@@ -20,6 +20,12 @@ function openBusinessAt(now) {
   };
 }
 const monday = Date.parse('2026-06-01T12:00:00Z');
+const card = profile => directoryDetails({ kind: 'business', profile_json: JSON.stringify(profile), contact_email: 'private@example.org' }, scheduleClock(monday));
+assert.match(card({}), /Hours unknown/);
+assert.doesNotMatch(card({}), /private@example.org/);
+assert.match(card({ availability: 'call' }), /On call/);
+assert.match(card({ hours: { 0: { start: '09:00', end: '17:00' } } }), /Open now/);
+assert.match(card({ exceptions: [{ from: '2026-06-01', until: '2026-06-01' }] }), /Closed today/);
 const shifts = { kind: 'business', profile_json: JSON.stringify({
   hours: { 0: { start: '09:00', end: '13:00', second: '14:00', finish: '17:00' } },
   exceptions: [{ from: '2026-06-08', until: '2026-06-08' }],
