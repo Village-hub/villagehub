@@ -17,7 +17,7 @@ import { reviewPageNumber, listingReviews, moderationPage, reviewAction } from '
 import { getFirst, listingPageData, publicPostById, villageHomeData } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
-import { hubHome, pageTrail, PageTemplate } from '../lib/navigation.js';
+import { hubHome, villageTrail, PageTemplate } from '../lib/navigation.js';
 import { joinControl, saveControl } from './residents.js';
 import { isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { villageDomain } from '../lib/village.js';
@@ -84,7 +84,9 @@ export async function handleVillageHost(request, env) {
   if (post && Number.isSafeInteger(+post[1])) {
     const item = await publicPostById(env, village.id, +post[1]);
     if (!item) return missingPage('Post');
-    return htmlPage('Village update', `<h1>Update from ${escapeHtml(item.publisher || village.name)}</h1>
+    return htmlPage('Village update', `
+      ${villageTrail(url, env, village, 'Update', ['/#village-feed', 'Village news'])}
+      <h1>Update from ${escapeHtml(item.publisher || village.name)}</h1>
       <section class="card">${activityCards([item], village)}</section>
       <p><a href="/#village-feed">Back to village feed</a></p>`,
       { headMeta: '<link rel="stylesheet" href="/village.css">' +
@@ -92,7 +94,7 @@ export async function handleVillageHost(request, env) {
   }
   const listing = path.match(/^\/listings\/([1-9]\d*)$/);
   if (listing && Number.isSafeInteger(+listing[1])) {
-    return renderListingPage(env, { ...village, hubHome: hubHome(url, env) }, +listing[1], email, url);
+    return renderListingPage(env, village, +listing[1], email, url);
   }
   if (path === '/events') return handleEventsRoute(request, env, village, url);
   const icsMatch = path.match(/^\/events\/(\d+)\/ics\.ics$/);
@@ -125,7 +127,7 @@ function villageProblem(village, url, slug, env) {
 
   if (village.status === 'suspended') {
     return new Response(layout({ title: 'Village unavailable',
-      body: '<h1>Village temporarily unavailable</h1><p>This village is taking a break. Please check back later.</p>' }),
+      body: '<h1>Village temporarily unavailable</h1><p>This village is taking a break. Please check back later.</p><p><a href="' + escapeHtml(hubHome(url, env)) + '#villages">Find another village</a></p>' }),
       { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
   }
 }
@@ -282,6 +284,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     </section></div></main>
 
     <footer class="wrap village-footer">
+      <a href="${escapeHtml(home)}help">Help</a> · <a href="${escapeHtml(home)}help#contact">Report a problem</a> ·
       <a href="${escapeHtml(home)}">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''} · <a href="/feed">RSS feed</a> · <a href="/privacy">Privacy</a>
     </footer>`;
 
@@ -318,7 +321,7 @@ async function renderListingPage(env, village, id, email, url) {
   const publish = viewer?.owns || viewer?.village_owner;
   const { ownsPage } = reviews;
   return htmlPage(`${listing.title} · ${village.name}`, `
-    ${pageTrail([[village.hubHome, 'Village Hub'], ['/', village.name], ['/#directory', 'Directory']], listing.title)}
+    ${villageTrail(url, env, village, listing.title, ['/#directory', 'Directory'])}
     <a class="back-link" href="/#directory">← Back to ${escapeHtml(village.name)} directory</a>
     ${ownsPage ? `<nav class="manage-nav" aria-label="Page owner">
       <a class="page-action" href="/manage?listings=${encodeURIComponent(village.slug)}&amp;edit=${id}">Manage page</a>
@@ -367,8 +370,8 @@ function missingVillage(url, slug, env) {
   const directory = 'https://' + villageDomain(env);
   const body = `
     <h1>Village not found</h1>
-    <div class="banner err">No village with the slug <span class="slug">${escapeHtml(slug)}</span> exists yet.</div>
-    <p><a href="/request-village">Request a page for ${escapeHtml(slug)} →</a> - sign in and it is created straight away.</p>
+    <div class="banner err">We could not find a village at this address. Check the spelling or search by postcode.</div>
+    <p><a class="back-link" href="${escapeHtml(directory)}/#villages">Find a village</a> or <a href="${escapeHtml(directory)}/request-village">request a village page</a>.</p>
     <p><a href="${escapeHtml(directory)}/">← Village Hub home</a></p>`;
   return htmlPage('Village not found', body, { status: 404 });
 }

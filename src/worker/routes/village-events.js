@@ -1,6 +1,7 @@
 /**
  * Village calendar, event detail, ICS feeds, and event management routes.
  */
+import { villageTrail } from '../lib/navigation.js';
 import { occurrences, shiftSeries } from '../lib/recurrence.js';
 import { publicEvent, upcoming, calendarPage, saveEvent, managedEvents, deleteEvent, seriesDates } from '../lib/db.js';
 import { sha256Hex } from '../lib/auth.js';
@@ -107,6 +108,7 @@ function dateNumber(url, name, max) {
 }
 
 export async function handleEventsRoute(request, env, village, url) {
+  const trail = villageTrail(url, env, village, 'Events');
   const current = currentUkMonthKey();
   const monthKey = url.searchParams.get('month') || current;
   const parsed = parseMonthKey(monthKey);
@@ -160,7 +162,7 @@ export async function handleEventsRoute(request, env, village, url) {
     <p>For updates, copy the link below into your calendar app's subscribe by URL option. Opening the file once may only import a snapshot.</p>
     <a class="back-link" href="/events.ics">Subscribe to the calendar (.ics)</a></details>`;
   if (window) {
-    return htmlPage(periods[range], `<a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>${filters}${choose}
+    return htmlPage(periods[range], `${trail}<a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>${filters}${choose}
       <h2 id="calendar-results">${periods[range]}</h2>
       <div id="agenda">${agenda(events)}${pager}</div>
       ${subscription}<a class="back-link" href="/">Village home</a>`);
@@ -189,7 +191,7 @@ export async function handleEventsRoute(request, env, village, url) {
     </table>`;
 
   const body = `
-    <a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>
+    ${trail}<a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>
     <p class="muted">All times shown in UK local time. <a href="#agenda">Jump to the event list</a></p>
     ${filters}${choose}
     <nav id="calendar-results" class="month-nav" aria-label="Choose month">
@@ -224,6 +226,7 @@ export async function handleEventDetailRoute(request, env, village, url, path) {
     dateNumber(url, 'day', 31), dateNumber(url, 'agendaPage', 99999));
 
   const body = `
+    ${villageTrail(url, env, village, event.title, ['/events', 'Events'])}
     <a class="back-link" href="/events${back}#calendar-results">← Back to calendar</a>
     <h1>${escapeHtml(event.title)}</h1>
     ${await saveControl(env, email, 'event', +id)}

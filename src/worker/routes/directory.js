@@ -238,6 +238,8 @@ export async function handleDirectory(request, env) {
     <div class="wrap footer-inner">
       <p>© 2026 Village Hub · Licensed AGPL-3.0</p>
       <nav aria-label="Footer">
+        <a href="/help">Help</a>
+        <a href="/help#contact">Report a problem</a>
         <a href="/privacy">Privacy</a>
         ${contactLink(env)}
         <a href="https://github.com/Village-hub/villagehub">GitHub</a>

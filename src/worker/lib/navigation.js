@@ -25,7 +25,15 @@ function primaryNavigation(url, env) {
     <a href="${escapeHtml(home)}">Village Hub home</a>
     <a href="${escapeHtml(village)}">${slug ? 'View village' : 'Find a village'}</a>
     ${url.pathname === '/manage' && !url.search ? '<span aria-current="page">Manage</span>' : '<a href="/manage">Manage</a>'}
+    <a href="${escapeHtml(home)}help">Help</a>
   </nav>`;
+}
+
+export function villageTrail(url, env, village, current, section) {
+  const home = hubHome(url, env);
+  const links = [[home, 'Village Hub'], ['/', village.name]];
+  if (section) links.push(section);
+  return pageTrail(links, current);
 }
 
 function isOffsite(href, url, env) {
