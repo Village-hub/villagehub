@@ -195,7 +195,10 @@ h1, h2, h3 {
 .village-card h3 { margin: 0; font-size: 1.55rem; }
 .village-card a:not(.btn) { color: var(--green-700); text-underline-offset: .16em; }
 .village-card p { max-width: 100%; margin: 0; }
-.village-card:not(.cta-card) h3 a::after { content: ' ↗'; color: var(--honey-dark); }
+.village-card h3 a { display: inline-flex; align-items: center; min-height: 44px; }
+.village-card .village-county { font-weight: 600; color: var(--green-500); }
+.county-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1rem; margin-bottom: 1.5rem; }
+.county-links a { display: inline-flex; min-height: 44px; align-items: center; color: var(--green-700); font-weight: 600; }
 .village-card:not(.cta-card) p:last-child { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); width: 100%; }
 .cta-card .btn { margin-top: auto; text-align: center; }
 .cta-card {

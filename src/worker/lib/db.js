@@ -301,15 +301,16 @@ export async function openRequestedVillage(env, request, name, reviewer) {
  * Active villages with published-listing counts, ordered by name. A search term matches the
  * name or slug (literal LIKE). A postcode district also matches villages that cover it.
  */
-export function directoryVillages(env, term = '', district = '') {
+export function directoryVillages(env, term = '', district = '', county = '') {
   const like = `%${String(term).replace(/[%_\\]/g, c => '\\' + c)}%`;
-  return getAll(env, `SELECT v.slug, v.name, v.county, v.place, v.latitude, v.longitude, COUNT(l.id) AS listing_count
+  return getAll(env, `SELECT v.slug, v.name, v.county, v.place, v.latitude, v.longitude,
+      substr(json_extract(v.content_json, '$.description'),1,161) AS description, COUNT(l.id) AS listing_count
     FROM villages v
     LEFT JOIN listings l ON l.village_id = v.id AND l.status = 'published' AND l.archived_at IS NULL
-    WHERE v.status = 'active' AND (? = '' OR v.name LIKE ? ESCAPE '\\' OR v.slug LIKE ? ESCAPE '\\'
+    WHERE v.status = 'active' AND (? = '' OR v.county = ?) AND (? = '' OR v.name LIKE ? ESCAPE '\\' OR v.slug LIKE ? ESCAPE '\\'
       OR (? <> '' AND instr(',' || v.postcode_districts || ',', ',' || ? || ',') > 0))
     GROUP BY v.id, v.slug, v.name
-    ORDER BY v.name ASC`, [term, like, like, district, district]);
+    ORDER BY v.name ASC`, [county, county, term, like, like, district, district]);
 }
 
 /** The account's home village (a joined village marked as home), or null. Active villages only. */
