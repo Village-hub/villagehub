@@ -5,6 +5,7 @@ import { categoryField, profileFields, parseProfile } from '../lib/profile.js';
 import { notifyReviewers } from '../lib/review-mail.js';
 import { getFirst, listingCategories, publishedNamesakes, suggestListing, publicPosts, publishPost, authorPosts, changeAuthorPost } from '../lib/db.js';
 import { upsertUser, sha256Hex } from '../lib/auth.js';
+import { villageTrail } from '../lib/navigation.js';
 import { layout, escapeHtml, formProblem } from '../lib/html.js';
 import { isHttpUrl } from '../lib/validate.js';
 import { parseUtc } from '../lib/dates.js';
@@ -213,9 +214,10 @@ export async function handleGroupPage(env, village, url, gSlug) {
   pushRow('How to join', group.how_to_join);
 
   const body = `
+    ${villageTrail(url, env, village, group.title)}
     <h1>${escapeHtml(group.title)}</h1>
     <p class="muted">A group in ${escapeHtml(village.name)}</p>
-    ${fieldRows.length ? `<dl class="card" style="margin:1rem 0">${fieldRows.join('\n        ')}</dl>` : '<div class="card"><p class="muted">This group page has no details yet - its owners can add them from the Manage dashboard.</p></div>'}
+    ${fieldRows.length ? `<dl class="card" style="margin:1rem 0">${fieldRows.join('\n        ')}</dl>` : '<div class="card"><p class="muted">No details yet. <a href="/#directory">Explore other local groups</a>.</p></div>'}
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
 
   return htmlPage(group.title, body);

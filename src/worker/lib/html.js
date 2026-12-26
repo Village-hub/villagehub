@@ -40,7 +40,7 @@ ${feedHref ? `<link rel="alternate" type="application/rss+xml" title="${escapeHt
   header.site nav, .page-trail ol, .page-trail li { display:flex; align-items:center; flex-wrap:wrap; }
   header.site nav { gap:0 1.25rem; }
   header.site nav > a:first-child::before { content:""; width:44px; height:44px; flex:none; margin-right:.625rem; border-radius:10px; background:url(/img/logo-mark.png) center/cover; }
-  header.site nav a, .page-trail a { display:inline-flex; align-items:center; min-height:44px; }
+  header.site nav a, .page-trail a { min-width:44px; display:inline-flex; align-items:center; min-height:44px; }
   header.site nav a:hover { text-decoration:underline; }
   .page-trail ol { list-style:none; padding:0; margin:0 0 1rem; line-height:1.35; }
   .page-trail li { max-width:100%; font-weight:650; }

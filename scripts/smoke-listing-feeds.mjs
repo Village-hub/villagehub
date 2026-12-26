@@ -158,6 +158,13 @@ for (const path of ['/posts/2', '/events/1', '/listings/1', '/']) {
   assert.doesNotMatch(head, /private-search|private-token/);
 }
 assert.ok((await visit('/')).includes('/events?range=weekend#calendar-results'));
+const help = await visit('/help');
+assert.ok(help.includes('Help centre') && help.includes('href="/counties"'));
+assert.ok(help.includes('href="/v/hill/manage?saved=1"'));
+assert.ok((await visit('/listings/99999', null, 404)).includes('Find a business or group'));
+for (const path of ['/events','/events?range=today','/events/1','/posts/2','/listings/1']) {
+  assert.ok((await visit(path)).includes('aria-label="Breadcrumb"'), path);
+}
 const eventDetail = await visit('/events/1?month=2090-05&listing_id=1&range=weekend');
 assert.match(eventDetail, /href="\/v\/hill\/events\?month=2090-05&amp;listing_id=1&amp;range=weekend#calendar-results"/);
 assert.match(eventDetail, /data-share href="\/v\/hill\/events\/1"/);

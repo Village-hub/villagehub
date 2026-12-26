@@ -13,11 +13,49 @@
  */
 import { getAll } from '../lib/db.js';
 import { contactLink, layout, escapeHtml } from '../lib/html.js';
+import { hubHome, pageTrail } from '../lib/navigation.js';
 import { villagePath } from '../lib/village.js';
 
 /** The request's own origin - privacy page and robots/sitemap stay host-agnostic. */
 function siteOrigin(request) {
   return new URL(request.url).origin;
+}
+
+export function handleHelp(request, env) {
+  if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
+  const home = hubHome(new URL(request.url), env);
+  const body = `${pageTrail([[home, 'Village Hub']], 'Help')}
+    <h1>Help centre</h1>
+    <nav class="manage-nav" aria-label="Help topics">
+      <a href="#residents">Residents</a><a href="#sign-in">Sign in</a><a href="#rss">RSS feeds</a>
+      <a href="#listings">Businesses and groups</a><a href="#owners">Village owners</a>
+      <a href="#contact">Report a problem</a>
+    </nav>
+    <section class="card" id="residents"><h2>Find a village or event</h2>
+      <p><a href="${escapeHtml(home)}#villages">Find a village</a> by name or postcode, or <a href="${escapeHtml(home)}counties">browse by county</a>. You can read public pages without an account.</p>
+      <p>Open Businesses or Clubs &amp; groups. Access and facilities shows places that have confirmed every option you tick. A missing facility may simply be unrecorded.</p>
+      <p>Choose Events for the calendar. Save event keeps a private bookmark in <a href="/manage?saved=1">Saved items</a>. Add to my calendar downloads a copy. Subscribe in your calendar app to get updates.</p>
+      <h3 id="rss">Follow news in an RSS reader</h3>
+      <p>At the bottom of a village page, copy the RSS feed link. Paste it into the subscribe box in your RSS reader. It checks for new public posts and events automatically. A browser may show raw XML when you open the feed directly.</p>
+      <p>Joining brings updates to your homepage. It gives no management access. Leave in <a href="/manage?residents=1#residents">My villages</a>.</p></section>
+    <section class="card" id="sign-in"><h2>Sign in without a password</h2>
+      <p><a href="/manage">Sign in</a> with your email address. Open the newest link and confirm the address shown. A link works once. If it expires, request a fresh link. Check junk mail and the spelling of your address first.</p>
+      <p>Use the browser where you confirmed the link. Never forward it. Sign out on shared devices.</p></section>
+    <section class="card" id="listings"><h2>Businesses and groups</h2>
+      <p>Search your village first. If you represent an existing organisation, open its page and choose Claim this listing if available. If someone else manages it, contact us below.</p>
+      <p>For a new place, sign in and choose Suggest a listing. Only publish phone numbers and addresses meant for everyone. Leave someone else's listing unclaimed. A volunteer may review it before it appears.</p>
+      <p>Use Report incorrect information on the listing to send a private correction.</p></section>
+    <section class="card" id="owners"><h2>Village owners</h2>
+      <p>Check the county and village before editing. To start a new community, <a href="${escapeHtml(home)}request-village">request a village</a>. Similar names may need a Site Owner to review them.</p>
+      <ol><li>Open <a href="/manage?section=village">Village admin</a> and select your village. Ask a Site Owner to correct the county if needed.</li>
+      <li>Open Welcome and local resources. Add a short village description for the directory, a welcome message and useful public links.</li>
+      <li>Check the public page while signed out. Review listing suggestions, check for duplicates and leave unclaimed businesses available to their owners.</li></ol></section>
+    <section class="card" id="contact"><h2>Report a problem</h2>
+      <p>Email ${contactLink(env)} with the public page address, what you expected and what happened. Do not include sign-in links or private account details.</p>
+      <a class="back-link" href="/privacy">Privacy notice</a></section>`;
+  return new Response(layout({ title: 'Help centre', body }), {
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
 }
 
 /* ---------- /privacy ---------- */
