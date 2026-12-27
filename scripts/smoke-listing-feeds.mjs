@@ -124,6 +124,22 @@ const editor = await visit('/events/manage?listing_id=1', null, 200, true);
 assert.match(await visit('/manage?listings=hill&edit=1', null, 200, true), /events\/manage\?listing_id=1#add-event">Add a meeting/);
 assert.match(editor, /value="1" selected>Chess/);
 assert.match(editor, /One-off event/);
+assert.match(editor, /Review four weeks/);
+db.exec("SAVEPOINT meetings");
+db.prepare("UPDATE listings SET profile_json=? WHERE id=1").run(JSON.stringify({
+  hours: { 1: { start: '18:00', end: '19:00' } }
+}));
+const meetings = { action: 'meetings', listing_id: 1 };
+await visit('/events/manage', { ...meetings, listing_id: 2 }, 400);
+const proposed = await visit('/events/manage', meetings);
+const reviewed = proposed.match(/name="review" value="([^"]+)"/)[1];
+for (let i = 0; i < 2; i++) await visit('/events/manage', { ...meetings, review: reviewed }, 302);
+const generated = db.prepare("SELECT id FROM events WHERE listing_id=1").all();
+assert.ok([3,4].includes(generated.length));
+await visit('/events/manage', { action: 'cancel-date', id: generated[0].id }, 302);
+assert.match(await visit('/events.ics'), /STATUS:CANCELLED/);
+assert.match(await visit('/events/' + generated[0].id), /Cancelled: Chess meeting/);
+db.exec("ROLLBACK TO meetings; RELEASE meetings");
 assert.doesNotMatch(editor, /Cafe/);
 await visit('/post', { body: 'Forbidden' }, 400);
 await visit('/post', { body: 'Forbidden', listing_id: 2 }, 400);

@@ -207,7 +207,7 @@ function isActive(today, local) {
     (today?.second && today.second <= local && local < today.finish));
 }
 
-function scheduleAt({ hours = {}, exceptions = [] }, { date, local, weekday }) {
+export function scheduleAt({ hours = {}, exceptions = [] }, { date, local, weekday }) {
   const upcoming = exceptions.filter(e => e.until >= date).sort((a, b) => a.from.localeCompare(b.from));
   const override = upcoming.find(e => e.from <= date);
   const today = override || hours[weekday];

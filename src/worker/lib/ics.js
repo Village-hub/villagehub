@@ -107,6 +107,7 @@ function veventLines({ uid, startsAtUtc, endsAtUtc, title, description = '', loc
   lines.push(
     contentLine(`SUMMARY:${escapeIcsText(title)}`),
   );
+  if (/^Cancelled: /i.test(title)) lines.push('STATUS:CANCELLED');
   if (description) lines.push(contentLine(`DESCRIPTION:${escapeIcsText(description)}`));
   if (location) lines.push(contentLine(`LOCATION:${escapeIcsText(location)}`));
   lines.push('END:VEVENT');
