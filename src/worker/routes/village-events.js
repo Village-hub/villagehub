@@ -456,8 +456,8 @@ async function renderEventsManageList(env, village, access, selected, msg, err) 
         <td style="padding:.5rem .4rem;white-space:nowrap">${formatEventWhen(e.starts_at)}</td>
         <td style="padding:.5rem .4rem"><strong>${escapeHtml(e.title)}</strong>${e.location ? `<div class="muted">${escapeHtml(e.location)}</div>` : ''}</td>
         <td style="padding:.5rem .4rem;white-space:nowrap;text-align:right">
-          ${/^Cancelled: /i.test(e.title) ? '' : `<details><summary>Cancel this date</summary>
-            <p>Keep a public cancellation notice for this date only.</p>
+          ${/^Cancelled: /i.test(e.title) ? '' : `<details><summary>Cancel this date<span class="sr-only"> for ${escapeHtml(e.title)} on ${formatEventWhen(e.starts_at)}</span></summary>
+            <p style="white-space:normal">Keep a public cancellation notice for this date only.</p>
             <form method="post" action="/events/manage"><input type="hidden" name="id" value="${e.id}">
               <button name="action" value="cancel-date">Publish cancellation</button></form></details>`}
           <a href="/events/manage/${e.id}" aria-label="Edit ${escapeHtml(e.title)}">Edit</a> ·
