@@ -12,6 +12,16 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 - [ ] **Next** — test a familiar village feed, directory, listing pages, events and saved items with older and less confident users (UX06–12).
 - [ ] **Then** — simplify publishing and moderation, apply the review criteria below and trial optional features (UX13–18).
 
+## v0.18.0 - Community management
+
+Production stays on [v0.17.0](https://github.com/Village-hub/villagehub/releases/tag/v0.17.0) via [#196](https://github.com/Village-hub/villagehub/pull/196) at e337bda. Use synthetic data on UAT. Keep mail disabled there.
+
+- [ ] Test onboarding, duplicate detection, publishing previews, unsaved edits and moderation on a small screen.
+- [ ] Check regular group meetings, exceptions, cancellation notices, calendar subscriptions and printed agendas.
+- [ ] Test owner confirmation, listing logos, recent changes and temporary closures. Check visibility after withdrawal, suspension and ownership changes.
+- [ ] Rehearse optional digests without sending email. Check sign-up, opt-out and erasure.
+- [ ] Review capacity, Facebook feasibility and restore evidence. Record the exact UAT revision for sign-off.
+
 ## v0.17.0 - Mobile usability and recovery
 
 The maintainer signed off [UAT revision f3e272e](https://github.com/Village-hub/villagehub/actions/runs/52090110634) on 27 December 2026. The [release record](https://github.com/Village-hub/villagehub/releases/tag/v0.17.0) identifies the main commit. Unticked tasks remain useful for beta testing. No new migration, dependency or paid service. See the [mobile review](UX-BACKLOG.md#v017-mobile-review) and [release checks](DEPLOYMENT.md#v0170-release-checks).
