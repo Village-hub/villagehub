@@ -50,7 +50,7 @@ export function handleHelp(request, env) {
     <section class="card" id="owners"><h2>Village owners</h2>
       <p>Check the county and village before editing. To start a new community, <a href="${escapeHtml(home)}request-village">request a village</a>. Similar names may need a Site Owner to review them.</p>
       <ol><li>Open <a href="/manage?section=village">Village admin</a> and select your village. Ask a Site Owner to correct the county if needed.</li>
-      <li>Open Welcome and local resources. Add a short village description for the directory, a welcome message and useful public links.</li>
+      <li>Open Welcome and local resources. Add a short description for the village page, a welcome message and useful public links.</li>
       <li>Check the public page while signed out. Review listing suggestions, check for duplicates and leave unclaimed businesses available to their owners.</li></ol></section>
     <section class="card" id="contact"><h2>Report a problem</h2>
       <p>Email ${contactLink(env)} with the public page address, what you expected and what happened. Do not include sign-in links or private account details.</p>

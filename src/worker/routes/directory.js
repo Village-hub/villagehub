@@ -26,14 +26,10 @@ function cardName(name) {
   return escapeHtml(name === name.toLowerCase() ? name.replace(/(^|[ -])\p{Ll}/gu, s => s.toUpperCase()) : name);
 }
 
-function activity(count) {
-  return Number(count) ? Number(count) + ' published ' + (Number(count) === 1 ? 'listing' : 'listings')
-    : 'Be the first to suggest a listing';
-}
-
-function summary(v) {
-  const text = Array.from((v.description || '').trim());
-  return text.length ? '<p>' + escapeHtml(text.slice(0, 160).join('')) + (text.length > 160 ? '…' : '') + '</p>' : '<p>Explore local news, events and groups.</p>';
+function cardDetails(v) {
+  const count = Number(v.listing_count);
+  return `${v.county ? `<p class="village-county">${escapeHtml(countyName(v.county))}</p>` : ''}
+    <p>${count} published ${count === 1 ? 'listing' : 'listings'}</p>`;
 }
 
 function countiesFor(villages) {
@@ -52,7 +48,7 @@ export async function handleCounties(request, env, county) {
   if (county) links.push(['/counties', 'Counties']);
   const results = county ? villages.map(v => `<article class="card">
     <h2><a class="back-link" href="${villageHref(v, url, env)}">${cardName(v.name)}</a></h2>
-    ${summary(v)}<p>${activity(v.listing_count)}</p></article>`).join('') :
+    ${cardDetails(v)}</article>`).join('') :
     countiesFor(villages);
   const body = `${pageTrail(links, title)}<h1>${escapeHtml(title)}</h1>
     ${county ? '' : '<p>Choose a county to see its villages. The number shows how many have joined.</p>'}
@@ -95,9 +91,7 @@ export async function handleDirectory(request, env) {
   const cards = villages.map((v) => `
           <article class="card village-card">
             <h3><a href="${villageHref(v, url, env)}">${cardName(v.name)}</a></h3>
-            ${v.county ? `<p class="village-county">${escapeHtml(countyName(v.county))}</p>` : ''}
-            ${summary(v)}
-            <p>${activity(v.listing_count)}</p>
+            ${cardDetails(v)}
           </article>`).join('');
 
   const ctaCard = `

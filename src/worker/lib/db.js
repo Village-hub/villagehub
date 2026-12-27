@@ -304,7 +304,7 @@ export async function openRequestedVillage(env, request, name, reviewer) {
 export function directoryVillages(env, term = '', district = '', county = '') {
   const like = `%${String(term).replace(/[%_\\]/g, c => '\\' + c)}%`;
   return getAll(env, `SELECT v.slug, v.name, v.county, v.place, v.latitude, v.longitude,
-      substr(json_extract(v.content_json, '$.description'),1,161) AS description, COUNT(l.id) AS listing_count
+      COUNT(l.id) AS listing_count
     FROM villages v
     LEFT JOIN listings l ON l.village_id = v.id AND l.status = 'published' AND l.archived_at IS NULL
     WHERE v.status = 'active' AND (? = '' OR v.county = ?) AND (? = '' OR v.name LIKE ? ESCAPE '\\' OR v.slug LIKE ? ESCAPE '\\'

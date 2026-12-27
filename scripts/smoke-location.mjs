@@ -264,13 +264,15 @@ db.exec('SAVEPOINT countyCards');
 db.prepare('UPDATE villages SET content_json=? WHERE slug=?').run(JSON.stringify({description:'Hills & <fields>'}), 'tideswell');
 for (const path of ['/', '/derbyshire']) {
   const cards = await page(path);
-  assert.ok(cards.includes('Hills &amp; &lt;fields&gt;'));
+  assert.doesNotMatch(cards, /Hills &|Explore local news, events and groups/);
+  assert.match(cards, /Tideswell<\/a><\/h[23]>\s*<p class="village-county">Derbyshire<\/p>\s*<p>\d+ published listings?<\/p>/);
   assert.ok(!cards.includes('Derbyshire · villagehub.uk/derbyshire/tideswell'));
 }
+assert.ok((await page('/derbyshire/tideswell')).includes('Hills &amp; &lt;fields&gt;'));
 assert.ok((await page('/counties')).includes('href="/derbyshire"'));
 assert.ok((await page('/cheshire')).includes('No villages listed here yet'));
 db.exec("UPDATE villages SET status='suspended' WHERE slug='tideswell'");
-assert.ok(!(await page('/derbyshire')).includes('Hills &amp;'));
+assert.ok(!(await page('/derbyshire')).includes('href="/derbyshire/tideswell"'));
 db.exec('ROLLBACK TO countyCards; RELEASE countyCards');
 // The county address serves the village. The slug address redirects to it once a county is set.
 const moved = await call('/v/tideswell/events?month=2027-01');
