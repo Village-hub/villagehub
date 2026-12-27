@@ -74,6 +74,9 @@ assert.equal(confirmed.headers.get('Location'), '/v/hill/manage?account=1#my-acc
 assert.ok(confirmed.headers.has('Set-Cookie'));
 assert.equal((await fetchPreview('/absent')).status, 404);
 const session = await createSession(env, 'club@example.org', 1);
+const sharedHome = await visit('/?q=private');
+assert.ok(sharedHome.includes('data-share="village" href="/v/hill/"'));
+assert.ok(sharedHome.includes('https://wa.me/?text=http%3A%2F%2Flocalhost%2Fv%2Fhill%2F"'));
 async function visit(path, fields, status = 200, signedIn = Boolean(fields)) {
   const response = await worker.fetch(new Request('http://localhost/v/hill' + path, {
     method: fields ? 'POST' : 'GET', body: fields ? new URLSearchParams(fields) : undefined,
