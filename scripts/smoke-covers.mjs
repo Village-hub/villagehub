@@ -244,6 +244,9 @@ const logoKey = db.prepare('SELECT logo_key FROM listings WHERE id=1').get().log
 assert.equal(key(), originalCover);
 assert.equal((await get(logoPath+'&v='+logoKey)).status, 200);
 assert.match(await (await get('/v/hill/listings/1')).text(), /alt="Square"/);
+for (const path of ['/v/hill', '/v/hill?kind=business']) {
+  assert.match(await (await get(path)).text(), /loading="lazy"[^>]*slot=logo/);
+}
 assert.equal((await logoRequest(co, null, logoKey)).status, 403);
 assert.equal((await logoRequest(other, null, logoKey)).status, 204);
 assert.equal((await get(logoPath+'&v='+logoKey)).status, 404);

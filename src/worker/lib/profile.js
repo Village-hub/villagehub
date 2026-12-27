@@ -217,6 +217,9 @@ export function scheduleAt({ hours = {}, exceptions = [] }, { date, local, weekd
 }
 
 function businessStatus(profile, { today, active, local, date, override }) {
+  if (override && !override.start) {
+    return override.until > date ? 'Closed today · Temporarily closed through ' + override.until.split('-').reverse().join('/') : 'Closed today';
+  }
   if (profile.availability === 'call') return 'On call';
   if (profile.availability === 'flexible') return 'No fixed hours';
   if (today?.mode === 'arrange') return 'By arrangement today';
@@ -233,9 +236,6 @@ function businessStatus(profile, { today, active, local, date, override }) {
   if (next) return 'Opens today at ' + next;
   const tomorrow = scheduleClock(Date.parse(date + 'T12:00:00Z') + 86400000);
   const start = scheduleAt(profile, tomorrow).today?.start;
-  if (override && !override.start && override.until > date) {
-    return 'Closed today · Temporarily closed through ' + override.until.split('-').reverse().join('/');
-  }
   const closed = today?.start ? 'Closed now' : override || today?.mode === 'closed' ? 'Closed today' : '';
   if (start) return (closed ? closed + ' · ' : '') + 'Opens tomorrow at ' + start;
   return closed || 'Hours unknown';
@@ -272,7 +272,8 @@ export function directoryDetails(listing, clock) {
     const next = [today.start, today.second].find(t => t && t > clock.local);
     status = next ? 'Meets today at ' + next : 'Finished today';
   } else if (override || today?.mode === 'closed') status = 'No meeting today';
-  return `<p><strong>${esc(status)}</strong>${place ? '<br>' + esc(place) : ''}</p>
+  const closure = !group && override && !override.start;
+  return `<p><strong${closure ? ' class="closure-badge"' : ''}>${esc(status)}</strong>${place ? '<br>' + esc(place) : ''}</p>
     ${phone && validPhone(phone) ? `<a class="card-phone" href="tel:${phone.replace(/[^+0-9]/g, '')}">Call ${esc(phone)}</a>` : ''}`;
 }
 
