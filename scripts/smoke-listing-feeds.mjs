@@ -82,6 +82,11 @@ async function visit(path, fields, status = 200, signedIn = Boolean(fields)) {
   assert.equal(response.status, status, path);
   return response.text();
 }
+assert.match(await visit('/'), /Recently added listings[\s\S]*?>Cafe<\/a>[\s\S]*?>Chess<\/a>/);
+assert.doesNotMatch(await visit('/?q=Chess'), /Recently added listings/);
+db.exec("UPDATE listings SET pinned=1 WHERE id=1; UPDATE listings SET created_at=datetime('now','-31 days') WHERE id=2");
+assert.doesNotMatch(await visit('/'), /Recently added listings/);
+db.exec("UPDATE listings SET pinned=0, created_at=datetime('now') WHERE id IN (1,2)");
 assert.doesNotMatch(await visit('/listings/1'), /Post an update/);
 assert.match(await visit('/listings/1', null, 200, true), /Post an update/);
 assert.doesNotMatch(await visit('/listings/2', null, 200, true), /Post an update/);

@@ -148,7 +148,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
   const size = 24;
   const directory = { clock, kind, facilities: selected.map(([key]) => key), category: url.searchParams.get('category'), query: query.toLowerCase(),
     size, page: /^[1-9]\d{0,5}$/.test(rawPage) ? Number(rawPage) : 1 };
-  const { village, listings, categories, pins, counts, events, later, groups, posts, resident } =
+  const { village, listings, categories, pins, recent, counts, events, later, groups, posts, resident } =
     await villageHomeData(env, knownVillage, email, directory, dates, selection, slug);
   if (!knownVillage) {
     const unavailable = villageProblem(village, url, slug, env);
@@ -240,6 +240,11 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     ${villageNotice(content, now)}
     ${pins.length ? `<section class="card"><h2>Pinned by the village</h2>
       <nav class="village-pins" aria-label="Pinned listings">${pins.map(l =>
+        `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
+    </section>` : ''}
+    ${!filters.length && page === 1 && recent.length ? `<section class="card">
+      <h2>Recently added listings</h2>
+      <nav class="village-pins" aria-label="Recently added listings">${recent.map(l =>
         `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
     </section>` : ''}
     ${feed}
