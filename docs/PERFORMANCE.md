@@ -188,6 +188,8 @@ Local Edge review used synthetic accounts on seven management and calendar scree
 
 A local Wrangler sample with five warm requests per route measured median elapsed times of 8 ms for the homepage, 10 ms for Tideswell, 8 ms for upcoming events and 5 ms for sign-in. These include local I/O and do not measure deployed CPU. The earlier large-village CPU risk remains open.
 
-The 0.18 rehearsal upgraded an isolated seeded local database from 0027 through 0030. A local D1 SQL export restored to plain SQLite. Integrity, foreign keys, Tideswell and listing ownership passed. This exercises the SQL recovery path only. It does not test production decryption or recovery of R2 objects.
+The 0.18 rehearsal upgraded an isolated seeded local database from 0027 through 0031. A local D1 SQL export restored to plain SQLite. Integrity, foreign keys, Tideswell and listing ownership passed. This exercises the SQL recovery path only. It does not test production decryption or recovery of R2 objects.
 
 Directory cards lazy-load the existing 32 KB maximum logo at 40 CSS pixels. Each visible logo can add a Worker request and a guarded object read. Missing logos use a text initial with no image request. Watch Worker, D1 and R2 usage during beta and revert to initials if traffic approaches the shared allowance. No image transformation runs on card views.
+
+The final 0.18 local Edge rehearsal used a disposable signed-in account at 320, 375, 568, 768 and 1366 CSS pixels with 100%, 150% and 200% text. Ten pages, including the weekly preview and expanded event controls, had no horizontal page overflow. Keyboard restoration produced a confirmed calendar download. This does not cover physical devices or screen reader output.

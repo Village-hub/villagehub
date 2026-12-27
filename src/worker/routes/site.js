@@ -36,7 +36,7 @@ export function handleHelp(request, env) {
       <p>Open Businesses or Clubs &amp; groups. Access and facilities shows places that have confirmed every option you tick. A missing facility may simply be unrecorded.</p>
       <p>Choose Events for the calendar. Save event keeps a private bookmark in <a href="/manage?saved=1">Saved items</a>. Add to my calendar downloads a copy. Subscribe in your calendar app to get updates.</p>
       <p>To print an agenda, choose a month or date range, then print from your browser. If the list spans several pages, print each separately. Look for Cancelled beside a date before travelling.</p>
-      <p>When weekly emails are available, open <a href="/manage?residents=1#residents">My villages</a> to preview an update for a joined village. Subscribe to one village or choose Stop weekly emails. Empty weeks are skipped.</p>
+      <p>When weekly emails are available, open <a href="/manage?residents=1#residents">My villages</a> to preview an update for a joined village. Subscribe from the preview for one village or choose Stop weekly emails. Empty weeks are skipped.</p>
       <h3 id="rss">Follow news in an RSS reader</h3>
       <p>At the bottom of a village page, copy the RSS feed link. Paste it into the subscribe box in your RSS reader. It checks for new public posts and events automatically. A browser may show raw XML when you open the feed directly.</p>
       <p>Joining brings updates to your homepage. It gives no management access. Leave in <a href="/manage?residents=1#residents">My villages</a>.</p></section>
@@ -49,9 +49,9 @@ export function handleHelp(request, env) {
       <p>Choose Suggest a correction under About to email Village Hub without signing in. Include only public information.</p>
       <p>When editing your listing, open Listing checklist to find optional details. Opening times use UK time. Refresh the page to update the closing countdown.</p>
       <details><summary>Keep your public page up to date</summary>
-        <p>Save your changes and check the public page. Confirm published details means an owner checked them. It does not certify the organisation. The badge lasts up to 180 days.</p>
+        <p>Save your changes and check the public page. Confirm published details means an owner checked them. It does not certify the organisation. The badge lasts up to 180 days. Check My businesses and groups for a reminder in the last 30 days.</p>
         <p>Use Cover photo and logo to add a square logo you have permission to share. For a temporary closure, enter the dates under regular opening hours and leave the special times empty.</p>
-        <p>For a group with weekly times, choose Add a meeting. Review four weeks of meetings before publishing. Repeat to extend the calendar. Use Cancel this date to tell visitors if a meeting is off.</p>
+        <p>For a group with weekly times, choose Add a meeting. Review four weeks of meetings before publishing. Repeat to extend the calendar. The review identifies missing dates and skips published or cancelled ones. Use Cancel this date to tell visitors if a meeting is off. Restore date reinstates it as a standalone event.</p>
       </details>
       <p>To invite neighbours, open Share this village. Choose WhatsApp or Share. If your device has no sharing menu, Share copies the link or shows it for you to copy. Search terms and filters stay private.</p></section>
     <section class="card" id="owners"><h2>Village owners</h2>

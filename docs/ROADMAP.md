@@ -21,9 +21,11 @@ Production stays on [v0.17.0](https://github.com/Village-hub/villagehub/releases
 - [ ] Test owner confirmation, listing logos, recent changes and temporary closures. Check visibility after withdrawal, suspension and ownership changes.
 - [ ] Rehearse optional digests without sending email. Check sign-up, opt-out and erasure.
 - [x] Review [free-tier capacity and restore evidence](PERFORMANCE.md#018-free-tier-review) and [Facebook feasibility](DECISIONS.md#018-community-management).
+- [ ] Check shortcuts with a village owner and a listing owner. Check the 30-day reminder, active closure badge, initial fallback and uploaded logo on a phone.
+- [ ] Cancel one date, edit the title, check the meeting gap review and restore the date. Refresh a subscribed calendar and confirm only that date changed.
 - [ ] Record the integrated UAT commit and maintainer sign-off. Keep live digest delivery off pending the [operator checks](DEPLOYMENT.md#v0180-release-checks).
 
-Implementation covers versioning (#197), management and publishing (#198), meetings (#199), owner confirmations and closures (#200), logos (#201) and resident digests. The [owner guide](VILLAGE-OWNERS.md) explains each workflow.
+Implementation covers versioning (#197), management and publishing (#198), meetings (#199), owner confirmations and closures (#200), logos (#201), release guidance (#202), resident digests (#203), Help (#204), restoration and schedule coverage (#205), directory badges and logos (#206) and dashboard and preview actions (#207). The [owner guide](VILLAGE-OWNERS.md) explains each workflow.
 
 ## v0.17.0 - Mobile usability and recovery
 
@@ -304,7 +306,6 @@ UAT includes CI reporting, private diagnostics, beta guidance, feed privacy, gat
 
 ### Later backlog
 
-- Optional small business or group logo in addition to the cover photo. Try it beside the listing name on village directory cards. Compare layouts with and without a logo, long names, narrow screens and enlarged text. Review storage and read costs before enabling extra images.
 - Village hero uploads, directory thumbnails, galleries and images in feed posts and events.
 - A separate village forum needs a moderation plan. Keep public feeds limited to authorised publishers.
 
