@@ -131,3 +131,7 @@ Keep the production apex canonical. The exact www redirect preserves paths and q
 ### County browsing and public listing cards
 
 Show the county and optional public description instead of printing each URL. The name remains the link. Only list counties with active villages in discovery. Keep facility filters in the URL and require all selected options before pagination. Display only public profile fields. Generate previews from public content and canonical item paths. Do not send browsing data to social services. Facebook feeds remain a backlog item.
+
+## 2026-12-27 - Final v0.17.0 sign-off
+
+The maintainer signed off [UAT revision f3e272e](https://github.com/Village-hub/villagehub/actions/runs/52090110634) on 27 December 2026. The final card design (#193) supersedes the earlier description on directory cards. Show the linked name, assigned county and published count, including zero. Keep the description on the village page. Share (#194) opens the device menu where supported. Otherwise copy the public URL or offer manual selection. Cancelling leaves the clipboard untouched. The release keeps schema 0027 and the existing hosting plan.

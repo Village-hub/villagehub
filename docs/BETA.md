@@ -2,7 +2,7 @@
 
 Village Hub is already publicly readable. Invite a small group of friends to try the live site. Invitations identify who we ask for feedback. They do not restrict who can see listings or posts.
 
-## v0.17.0 candidate rehearsal
+## v0.17.0 beta checks
 
 Use the [UAT task list](ROADMAP.md#v0170---mobile-usability-and-recovery) with isolated test data. Keep the public beta on production. After promotion, ask participants to find a group, remove a search filter and find a saved event. Ask what they expect others can see. Avoid recording email addresses and sign-in links.
 
@@ -35,7 +35,7 @@ Record the commit, environment, date, tester and result for each check. Keep bac
 
 ## Before inviting friends
 
-Run `node scripts/check-beta.mjs 0.16.0` for the current production baseline. Substitute the deployed version after promotion. This reads public production pages without credentials. It checks both versions, canonical and social tags, security headers, search, one listing, RSS and the sitemap. A failure returns a nonzero exit code after the other probes finish. Record the time and release alongside the manual checks below. CI uses fake responses only.
+Run `node scripts/check-beta.mjs 0.17.0` after deployment. This reads public production pages without credentials. It checks both versions, canonical and social tags, security headers, search, one listing, RSS and the sitemap. A failure returns a nonzero exit code after the other probes finish. Record the time and release alongside the manual checks below. CI uses fake responses only.
 
 - Verify the signed-off production build on [Village Hub](https://villagehub.uk/) and [Tideswell](https://villagehub.uk/derbyshire/tideswell). Check sign-in, sign-out, privacy, public attribution and the backup and recovery procedure. Confirm who monitors feedback and handles corrections.
 - Use the live site for real businesses. Keep invented listings, destructive tests and simulated identities in isolated UAT. Never share the UAT display-link environment with beta participants.

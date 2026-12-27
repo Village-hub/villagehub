@@ -12,7 +12,7 @@
 ## Phase 1 — Domain & landing page *(cost: ~£10/yr domain)*
 
 - [x] Register `villagehub.uk` and configure production DNS and Brevo domain authentication.
-- [x] Proxied apex and wildcard DNS with production Worker routes. Keep these routes out of UAT configuration.
+- [x] Production uses the apex and redirects www. The wildcard was retired in v0.16. Keep the exact UAT hostname separate.
 - [x] Professional, modern landing page (hero, "find your village", signup CTA) — warm & rural theme, hand-written CSS; the static file was replaced by a Worker-rendered route on 2026-12-12 and the warm theme (`public/styles.css` + full document markup in `src/worker/routes/directory.js`) restored inside it on 2026-12-13 (see Decision Log)
 - [x] Tideswell seeded as first village — idempotent seed.sql (NOT EXISTS guards, double-run verified); launch-day copy replaces the `[demo] `-prefixed rows shipped with PR-4 (Decision Log 2026-12-15)
 

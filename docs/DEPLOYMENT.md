@@ -5,7 +5,7 @@ Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision 
 
 ## v0.17.0 release checks
 
-Keep schema 0027. No new secrets, DNS changes or migrations. Verify the deployment commit and version on UAT, the DB-backed Tideswell directory and the [0.17 tasks](ROADMAP.md#v0170---mobile-usability-and-recovery). UAT shows the link directly. Verify real email separately with the account holder after an approved production deployment.
+The maintainer signed off [UAT revision f3e272e](https://github.com/Village-hub/villagehub/actions/runs/52090110634) on 27 December 2026. The release documentation follows that revision. Confirm the promoted source and assets match it. Keep schema 0027. No new secrets, DNS changes or migrations. Verify the deployment commit and version on UAT, the DB-backed Tideswell directory and the [0.17 tasks](ROADMAP.md#v0170---mobile-usability-and-recovery). UAT shows the link directly. Verify real email separately with the account holder after an approved production deployment.
 
 Check `/help`, `/counties`, `/derbyshire` and `/derbyshire/tideswell` on the target host. Verify that the county index and sitemap omit suspended villages. Check a public listing, post and event. Canonical and Open Graph URLs must use the serving origin, exclude query strings and point to the same public item. Confirm the preview image returns an image and UAT still sends noindex.
 

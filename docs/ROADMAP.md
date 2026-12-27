@@ -14,7 +14,7 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ## v0.17.0 - Mobile usability and recovery
 
-Production remains on v0.16.0 until explicit sign-off and promotion. No new migration, dependency or paid service. See the [mobile review](UX-BACKLOG.md#v017-mobile-review) and [release checks](DEPLOYMENT.md#v0170-release-checks).
+The maintainer signed off [UAT revision f3e272e](https://github.com/Village-hub/villagehub/actions/runs/52090110634) on 27 December 2026. The [release record](https://github.com/Village-hub/villagehub/releases/tag/v0.17.0) identifies the main commit. Unticked tasks remain useful for beta testing. No new migration, dependency or paid service. See the [mobile review](UX-BACKLOG.md#v017-mobile-review) and [release checks](DEPLOYMENT.md#v0170-release-checks).
 
 | Change | Evidence | What to try on UAT |
 |---|---|---|
@@ -35,7 +35,7 @@ See [county browsing and homepage cards](https://github.com/Village-hub/villageh
 - [ ] Check #188 and #189 signed out. Open Suggest a correction and check the reference without sending email. Compare split shifts, exceptions and next opening times against the published schedule.
 - [ ] Check #190 and #191. Copy the village address from a filtered page and inspect the WhatsApp destination without sending. Follow each listing checklist link as an owner. Confirm the public page omits the checklist.
 - [ ] Check the candidate on an actual phone, with keyboard only and with a screen reader. Record device, task and any blocker.
-- [ ] Record the deployed UAT commit and maintainer sign-off before proposing a promotion.
+- [x] Recorded UAT sign-off above. #193 keeps village cards to name, county and count. #194 uses one Share button with a copy fallback.
 
 ## v0.16.0 - County paths for villages
 
