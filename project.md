@@ -14,6 +14,8 @@ The maintainer signed off [UAT revision f3e272e](https://github.com/Village-hub/
 2. Follow the [local setup](README.md#local-development) and [testing guide](docs/TESTING.md).
 3. [Cloudflare UAT](https://uat.villagehub.uk/) serves [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) at its new county path. UAT displays sign-in links to anyone, so use synthetic data only. No production credentials are needed to contribute.
 
+The [v0.18.0 work on UAT](docs/ROADMAP.md#v0180---community-management) focuses on business and village management. Production stays on v0.17.0 (e337bda via #196).
+
 ### Next releases
 
 Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only beta checks](docs/BETA.md), gated production delivery, review alerts, atomic handover, owner invitations and HTTPS safeguards. The [v0.12.0 workflow](https://github.com/Village-hub/villagehub/actions/runs/50263303029) verified automatic production backup and deployment. The public contact is `contact@villagehub.uk`. Personal replies come from the monitored Proton inbox.
