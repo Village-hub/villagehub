@@ -13,7 +13,7 @@ import { parseUtc } from '../lib/dates.js';
 import { facilities } from '../lib/listing-features.js';
 import { directoryDetails, scheduleClock, publicProfile } from '../lib/profile.js';
 import { ratingLink } from '../lib/ratings.js';
-import { listingCover } from './covers.js';
+import { listingCover, listingLogo } from './covers.js';
 import { reviewPageNumber, listingReviews, moderationPage, reviewAction } from './reviews.js';
 import { getFirst, listingPageData, publicPostById, villageHomeData } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
@@ -363,6 +363,7 @@ async function renderListingPage(env, village, id, email, url) {
     </nav>` : ''}
     <article class="card public-listing">
       <div class="place-heading">
+        ${listingLogo(listing, village.slug, false, Boolean(viewer?.moderator))}
         <div class="place-intro"><span class="category">${listing.kind === 'group' ? 'Group' : 'Business'} in ${escapeHtml(village.name)}</span>
           ${shareLink('/listings/' + id, 'Listing')}
         </div>

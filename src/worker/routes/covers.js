@@ -15,10 +15,11 @@ async function canRemoveCover(env, email, villageId) {
 
 export async function handleCover(request, env, slug, id) {
   const url = new URL(request.url);
+  const logo = url.searchParams.get('slot') === 'logo';
   const enabled = env.DEPLOYMENT_ENV === 'production' || env.uatPreview;
   if (!enabled || !env.COVERS || !env.decodeCover || !Number.isSafeInteger(id)) return unavailable();
   if (request.method === 'GET') {
-    const previous = (await coverRecord(env, id, slug))?.cover_key;
+    const previous = (await coverRecord(env, id, slug, null, logo))?.cover_key;
     if (!previous || url.searchParams.get('v') !== previous) return unavailable();
     const tag = '"' + previous + '"';
     const headers = { 'Content-Type': 'image/webp', ETag: tag, 'Cache-Control': 'private, no-cache' };
@@ -39,12 +40,12 @@ export async function handleCover(request, env, slug, id) {
   const previous = version === 'none' ? null : version;
   let alt;
   if (remove) {
-    if (await removeCover(env, id, slug, claims, previous, GOVERNANCE_ACTIONS.coverRemoved)) {
+    if (await removeCover(env, id, slug, claims, previous, logo ? GOVERNANCE_ACTIONS.logoRemoved : GOVERNANCE_ACTIONS.coverRemoved, logo)) {
       await discardCover(env, previous);
       return new Response(null, { status: 204 });
     }
     if (await getSessionEmail(request, env) !== email) return forbidden();
-    const listing = await coverRecord(env, id, slug, email);
+    const listing = await coverRecord(env, id, slug, email, logo);
     if (!listing) return unavailable();
     if (!listing.owns && !await canRemoveCover(env, email, listing.village_id)) return forbidden();
     if (!listing.cover_key) return unavailable();
@@ -57,26 +58,45 @@ export async function handleCover(request, env, slug, id) {
     return problem(400, 'Describe the picture and confirm permission to publish.');
   }
   const bytes = await readImage(request);
-  const attempt = await beginCover(env, id, slug, claims, previous, coverFrame(bytes) ? bytes.length : 0);
+  const attempt = await beginCover(env, id, slug, claims, previous, coverFrame(bytes, logo) ? bytes.length : 0, Date.now(), logo);
   if (attempt === 'storage') return problem(503, 'Photo storage is temporarily unavailable.');
   if (attempt === 'blocked') {
     if (await getSessionEmail(request, env) !== email) return forbidden();
-    const listing = await coverRecord(env, id, slug, email);
+    const listing = await coverRecord(env, id, slug, email, logo);
     if (!listing) return unavailable();
     if (!listing.owns) return forbidden();
     if (listing.cover_key !== previous) return conflict();
     return problem(429, 'Wait ten seconds before trying again.');
   }
   if (attempt !== 'allowed') return problem(429, 'Upload limit reached. Please try later.');
-  if (!await validCover(bytes, env.decodeCover)) return problem(400, 'Choose the photo again to resize it to 640 × 360 and 250 KB or less.');
+  if (!await validCover(bytes, env.decodeCover, logo)) return problem(400, logo ? 'Choose a 160 pixel square WebP logo up to 32 KB.' : 'Choose the photo again to resize it to 640 × 360 and 250 KB or less.');
   const key = await saveReservedCover(env, bytes);
   if (!key) return problem(503, 'Photo storage is temporarily unavailable.');
-  if (!await publishCover(env, id, slug, claims, previous, key, alt)) {
+  if (!await publishCover(env, id, slug, claims, previous, key, alt, logo)) {
     await discardCover(env, key);
     return conflict();
   }
   await discardCover(env, previous);
   return new Response(null, { status: 204 });
+}
+
+export function listingLogo(record, slug, editing = false, moderate = false) {
+  const key = record.logo_key;
+  const api = '/api/covers/' + slug + '/' + record.id + '?slot=logo';
+  const image = key ? `<img width="96" height="96" alt="${escapeHtml(record.logo_alt)}"
+    src="${api}&amp;v=${encodeURIComponent(key)}" style="border-radius:12px">` : '';
+  if (!editing && !(moderate && key)) return image;
+  return `${image}<details data-logo data-api="${api}" data-version="${key || 'none'}">
+    <summary>${editing ? 'Organisation logo' : 'Moderate logo'}</summary>
+    ${editing ? `<p>Use a PNG, JPEG or WebP up to 5 MB. The square preview is public after publishing.</p>
+      <form><label>Choose logo<input type="file" accept="image/png,image/jpeg,image/webp" required></label>
+      <canvas width="160" height="160" hidden aria-label="Logo preview"></canvas>
+      <label>Describe the logo<input name="alt" maxlength="200" required></label>
+      <label><input type="checkbox" required> I have permission to publish this logo.</label>
+      <button type="submit" disabled>Publish logo</button></form>` : ''}
+    ${key ? '<button type="button" class="reject">Remove published logo</button>' : ''}
+    <p role="status"></p><noscript>Enable JavaScript to manage the logo.</noscript>
+  </details>`;
 }
 
 export async function listingCover(env, village, id, email, { ownsPage, editing = false, listing, moderator }) {
