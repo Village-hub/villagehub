@@ -239,7 +239,7 @@ export function savedItems(env, email) {
     WHERE u.email = ? AND v.status = 'active' AND l.status = 'published' AND l.archived_at IS NULL
     UNION ALL SELECT 'event', e.id, e.title, v.name, v.slug, v.county, v.place, e.starts_at
     FROM saved_events s JOIN users u ON u.id = s.user_id
-    JOIN events e ON e.id = s.event_id JOIN villages v ON v.id = e.village_id
+    JOIN ${visibleEvents} e ON e.id = s.event_id JOIN villages v ON v.id = e.village_id
     WHERE u.email = ? AND v.status = 'active' AND (e.listing_id IS NULL OR EXISTS
       (SELECT 1 FROM listings l WHERE l.id = e.listing_id AND l.village_id = v.id
         AND l.archived_at IS NULL AND l.status = 'published'))
@@ -495,7 +495,7 @@ function publicPostsQuery(villageId, limit, listingId = null, browse = null) {
   return { sql: `WITH activity AS (
     SELECT id, body, featured, created_at, listing_id, NULL AS starts_at, NULL AS location FROM posts WHERE village_id = ? AND ? != 'events'
     UNION ALL
-    SELECT id, title, 0, created_at, listing_id, starts_at, location FROM events WHERE village_id = ? AND ? != 'posts'
+    SELECT id, title, 0, created_at, listing_id, starts_at, location FROM ${visibleEvents} WHERE village_id = ? AND ? != 'posts'
   ), visible AS (
   SELECT a.*, l.title AS publisher FROM activity a
     LEFT JOIN listings l ON l.id = a.listing_id AND l.village_id = ?
@@ -525,12 +525,19 @@ const eventScope = ` AND (? OR listing_id IN (
   JOIN listings l ON l.id = o.listing_id WHERE u.email = ? AND l.village_id = events.village_id
   AND l.status = 'published' AND l.archived_at IS NULL))`;
 
-export function cancelDate(env, villageId, selected, access) {
+export function meetingCoverage(env, villageId, listingId, dates) {
+  return getAll(env, `SELECT starts_at, max(cancelled=0) AS active FROM events
+    WHERE village_id=? AND listing_id=? AND starts_at IN
+    (SELECT value FROM json_each(?)) GROUP BY starts_at ORDER BY starts_at`,
+    [villageId, listingId, JSON.stringify(dates.map(d => d.start))]);
+}
+
+export function setCancellation(env, villageId, selected, access, cancelled) {
   // Detach this date so a later series edit cannot silently undo the notice.
-  return run(env, `UPDATE events SET title='Cancelled: ' || title, series_id=NULL
+  return run(env, `UPDATE events SET cancelled=?, calendar_sequence=calendar_sequence+1, series_id=NULL
     WHERE village_id=? AND id=? AND title=? AND starts_at=? AND listing_id IS ?
-    AND title NOT LIKE 'Cancelled: %'` + eventScope,
-    [villageId, selected.id, selected.title, selected.starts_at, selected.listing_id, +access.owner, access.email]);
+    AND cancelled!=?` + eventScope,
+    [+cancelled, villageId, selected.id, selected.title, selected.starts_at, selected.listing_id, +cancelled, +access.owner, access.email]);
 }
 
 export function addMeetings(env, villageId, listing, dates, access) {
@@ -949,7 +956,11 @@ export function suggestListing(env, villageId, data) {
       data.categoryId, data.actor, data.actor ? data.kind : null, data.key]);
 }
 
-const eventSource = `, l.title AS organiser FROM events e
+// Editors receive raw titles. Public views add the cancellation notice.
+const visibleEvents = `(SELECT id,village_id,listing_id,starts_at,ends_at,description,location,
+  created_at,cancelled,calendar_sequence,series_id,
+  CASE WHEN cancelled THEN 'Cancelled: ' || title ELSE title END AS title FROM events)`;
+const eventSource = `, l.title AS organiser FROM ${visibleEvents} e
   LEFT JOIN listings l ON l.id = e.listing_id AND l.village_id = e.village_id
     AND l.archived_at IS NULL AND l.status = 'published'
   WHERE e.village_id = ?`;
