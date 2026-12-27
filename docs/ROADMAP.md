@@ -12,9 +12,34 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 - [ ] **Next** — test a familiar village feed, directory, listing pages, events and saved items with older and less confident users (UX06–12).
 - [ ] **Then** — simplify publishing and moderation, apply the review criteria below and trial optional features (UX13–18).
 
+## v0.17.0 - Mobile usability and recovery
+
+The maintainer signed off [UAT revision f3e272e](https://github.com/Village-hub/villagehub/actions/runs/52090110634) on 27 December 2026. The [release record](https://github.com/Village-hub/villagehub/releases/tag/v0.17.0) identifies the main commit. Unticked tasks remain useful for beta testing. No new migration, dependency or paid service. See the [mobile review](UX-BACKLOG.md#v017-mobile-review) and [release checks](DEPLOYMENT.md#v0170-release-checks).
+
+| Change | Evidence | What to try on UAT |
+|---|---|---|
+| [#175](https://github.com/Village-hub/villagehub/pull/175) - Search and navigation | Edge viewport review and listing feed suite | Search SK17, then try a misspelling. Filter Tideswell by type and keyword. Remove one filter. Groups should ignore business hours. |
+| [#176](https://github.com/Village-hub/villagehub/pull/176) - Village requests | Sign-in return and invalid county tests | Start signed out. Sign in from the request page before typing. Check the preview, then try an invalid address and correct it without losing the name. Use synthetic data. |
+| [#177](https://github.com/Village-hub/villagehub/pull/177) - Event deletion | Event and recurrence suites | With JavaScript off, review a disposable series, check the affected dates and cancel. Confirm only a disposable occurrence. |
+| [#178](https://github.com/Village-hub/villagehub/pull/178) - News, sharing and saves | Resident suite and browser sharing checks | Move through older and newer updates, copy a public link and open it signed out. Save an event and find it in Saved items. |
+
+### Additional 0.17 sign-off tasks
+
+See [county browsing and homepage cards](https://github.com/Village-hub/villagehub/pull/180), [facilities and public contacts](https://github.com/Village-hub/villagehub/pull/181), [events and previews](https://github.com/Village-hub/villagehub/pull/182), [Help and recovery](https://github.com/Village-hub/villagehub/pull/183) and [mobile fixes](https://github.com/Village-hub/villagehub/pull/184). The [expanded review](UX-BACKLOG.md#expanded-review) records the checks already run.
+
+- [ ] Open [Counties](https://uat.villagehub.uk/counties) and Derbyshire. Match each name to its county on the homepage. Check that cards omit descriptions and printed URLs. Open a village to see its description.
+- [ ] Combine two facilities, a category and a keyword. Remove one facility. Test a no-match search. Check a published number dials correctly and a private claim contact never appears.
+- [ ] Choose Today, Tomorrow and This weekend from a village. Compare a one-off calendar download to the subscription. Open a post, event and listing from a copied URL. Check the preview title and image without sharing private query strings.
+- [ ] Follow breadcrumbs from an event, group, post and listing. Check Help, RSS instructions, an expired sign-in link, an empty saved list and missing pages. Complete the [owner walkthrough](VILLAGE-OWNERS.md) on synthetic data.
+- [ ] Check #186 and #187 on a new village and a populated one. Confirm the county and published count, including zero. Check that recent listings exclude pins, archived and pending entries.
+- [ ] Check #188 and #189 signed out. Open Suggest a correction and check the reference without sending email. Compare split shifts, exceptions and next opening times against the published schedule.
+- [ ] Check #190 and #191. Copy the village address from a filtered page and inspect the WhatsApp destination without sending. Follow each listing checklist link as an owner. Confirm the public page omits the checklist.
+- [ ] Check the candidate on an actual phone, with keyboard only and with a screen reader. Record device, task and any blocker.
+- [x] Recorded UAT sign-off above. #193 keeps village cards to name, county and count. #194 uses one Share button with a copy fallback.
+
 ## v0.16.0 - County paths for villages
 
-Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one address at `villagehub.uk/<county>/<village>`, for example `villagehub.uk/derbyshire/tideswell`. UAT uses county paths (#168, #169) and the dedicated [UAT hostname](https://uat.villagehub.uk/) (#170). Production still needs sign-off.
+Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one address at `villagehub.uk/<county>/<village>`, for example `villagehub.uk/derbyshire/tideswell`. UAT uses county paths (#168, #169) and the dedicated [UAT hostname](https://uat.villagehub.uk/) (#170). Released on 23 December via [#174](https://github.com/Village-hub/villagehub/pull/174) at `d46b502`.
 
 - [x] Protect both permanent branches, allow independent owner merges, require contributor review on UAT and restrict production promotions to organisation owners. See [deployment checks](DEPLOYMENT.md#production-delivery-from-main) and `scripts/smoke-production-deploy.mjs`.
 - [x] Verified on UAT after #171. Village admin saved Tideswell at 53.28, -1.77 with SK17 and postcode search returned its card. HTTP /app.js redirected to HTTPS on both UAT and production.
@@ -25,15 +50,22 @@ Agreed on 21 December 2026 ([decision](DECISIONS.md)). Each village gets one add
 - [x] Serve villages from paths on the main host, with one routing mode for production, UAT and local runs. County names come from the fixed list, so they cannot clash with routes such as `manage` and `api`. A village with no county yet is served at `/v/<slug>`, which redirects to the county address once one is set.
 - [x] Update `villageHref` and every absolute link: emails, RSS, ICS, canonical and Open Graph tags and the sitemap.
 - [x] Use a host-only session cookie. A session from before the change still works on the main host, and signing out clears it.
-- [x] Switch every village to its new address with no redirect from the old subdomain. A retired subdomain shows a 404 that names the main site.
-- [ ] Tell the testers the new link. After production verification remove the wildcard Worker route and DNS record. Keep the exact UAT route and custom domain.
+- [x] Switch every village to its new address with no redirect from the old subdomain. The wildcard DNS record was retired, so old village names normally do not resolve.
+- [x] Removed wildcard DNS and Worker routing. Verified UAT and the production www redirect with a path and query.
+- [ ] Give testers the [Tideswell link](https://villagehub.uk/derbyshire/tideswell).
 - [x] Tested #168-171 on UAT. Signed in from Derbyshire Tideswell, checked village and home links, and published in an isolated Cheshire namesake. Checked RSS, the calendar feed and a single event download. Removed the post and event and suspended the test village.
 - [x] Update the smoke suites that address villages by host, and the exit plan and deployment guide. The privacy notice needed no change.
 
 ### Follow-ups after v0.16.0
 
-- [ ] Add county pages at `/<county>` and a county index on the directory.
+- [x] [#180](https://github.com/Village-hub/villagehub/pull/180) adds county pages and a county index. The location suite covers descriptions, active villages and suspension.
 - [ ] Split the sitemap by county before it nears 50,000 addresses.
+
+### Facebook Page feeds - backlog only
+
+- [ ] Investigate an opt-in timeline for a business or club that uses a public Facebook Page. Compare [Meta's Page Plugin](https://developers.facebook.com/docs/plugins/page-plugin/) with an authorised import. Verify current support, permissions, review requirements, running cost and how an owner disconnects a Page. Keep this outside 0.17.
+- [ ] Review privacy, accessibility, moderation, caching, attribution, edited or deleted posts and the content security policy first. Load no Meta content before the visitor chooses to see it. Keep a normal link and local updates usable without scripts, cookies or a Facebook login.
+- [ ] Keep Facebook Groups link-only. [Meta retired the Groups API](https://developers.facebook.com/docs/graph-api/changelog/version19.0/). Do not scrape groups or import private content.
 
 ## v0.15.0 — Resident reviews and contributions
 

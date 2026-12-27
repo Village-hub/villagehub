@@ -1,10 +1,12 @@
 /**
  * Village feed, RSS, listing submissions, group pages, and feed posting routes.
  */
+import { facilities } from '../lib/listing-features.js';
 import { categoryField, profileFields, parseProfile } from '../lib/profile.js';
 import { notifyReviewers } from '../lib/review-mail.js';
 import { getFirst, listingCategories, publishedNamesakes, suggestListing, publicPosts, publishPost, authorPosts, changeAuthorPost } from '../lib/db.js';
 import { upsertUser, sha256Hex } from '../lib/auth.js';
+import { villageTrail } from '../lib/navigation.js';
 import { layout, escapeHtml, formProblem } from '../lib/html.js';
 import { isHttpUrl } from '../lib/validate.js';
 import { parseUtc } from '../lib/dates.js';
@@ -38,6 +40,9 @@ export function villageFeed(village, url, canPost, { size, filter, page }, rows)
     for (const key of ['q', 'kind', 'category', 'month', 'directoryPage']) {
       if (url.searchParams.has(key)) params.set(key, url.searchParams.get(key));
     }
+    for (const [key] of facilities) {
+      if (url.searchParams.has('facility', key)) params.append('facility', key);
+    }
     if (url.searchParams.get('open') === '1') params.set('open', '1');
     params.set('feed', kind);
     if (number > 1) params.set('page', number);
@@ -50,12 +55,12 @@ export function villageFeed(village, url, canPost, { size, filter, page }, rows)
     <nav class="feed-links" aria-label="Filter village feed">
       ${['all', 'posts', 'events'].map(kind => `<a href="${link(kind, 1)}"${kind === filter ? ' aria-current="true"' : ''}>${kind[0].toUpperCase() + kind.slice(1)}</a>`).join('')}
     </nav>
-    ${activityCards(rows.slice(0, size), village, true) || `<p class="card">No updates here yet.
+    ${activityCards(rows.slice(0, size), village, true) || `<p class="card">No updates here yet. <a href="/events">See upcoming events</a>.
       ${filter !== 'all' || page > 1 ? `<a href="${link('all', 1)}">Show all updates</a>` : '<a href="#directory">Explore local businesses and groups</a>'}</p>`}
     ${page > 1 || rows.length > size ? `<nav class="feed-links" aria-label="Village feed pages">
-      ${page > 1 ? `<a href="${link(filter, page - 1)}">Previous</a>` : ''}
+      ${page > 1 ? `<a href="${link(filter, page - 1)}">Newer updates</a>` : ''}
       <span>Page ${page}</span>
-      ${rows.length > size ? `<a href="${link(filter, page + 1)}">Next</a>` : ''}
+      ${rows.length > size ? `<a href="${link(filter, page + 1)}">Older updates</a>` : ''}
     </nav>` : ''}
   </section>`;
 }
@@ -213,9 +218,10 @@ export async function handleGroupPage(env, village, url, gSlug) {
   pushRow('How to join', group.how_to_join);
 
   const body = `
+    ${villageTrail(url, env, village, group.title)}
     <h1>${escapeHtml(group.title)}</h1>
     <p class="muted">A group in ${escapeHtml(village.name)}</p>
-    ${fieldRows.length ? `<dl class="card" style="margin:1rem 0">${fieldRows.join('\n        ')}</dl>` : '<div class="card"><p class="muted">This group page has no details yet - its owners can add them from the Manage dashboard.</p></div>'}
+    ${fieldRows.length ? `<dl class="card" style="margin:1rem 0">${fieldRows.join('\n        ')}</dl>` : '<div class="card"><p class="muted">No details yet. <a href="/#directory">Explore other local groups</a>.</p></div>'}
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
 
   return htmlPage(group.title, body);

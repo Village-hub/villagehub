@@ -15,8 +15,9 @@ import { handleManage } from './routes/manage.js';
 import { handleAdminAction } from './routes/admin.js';
 import { handleVillageRequestPage, handleVillageRequestCreate } from './routes/village-requests.js';
 import { handleVillageHost } from './routes/village.js';
-import { handleDirectory } from './routes/directory.js';
-import { handlePrivacy, handleSitemap, handleRobots } from './routes/site.js';
+import { countyBySlug } from './lib/counties.js';
+import { handleCounties, handleDirectory } from './routes/directory.js';
+import { handleHelp, handlePrivacy, handleSitemap, handleRobots } from './routes/site.js';
 import { pageNavigation } from './lib/navigation.js';
 import { uatHost, uatOrigin } from './lib/uat.js';
 import { villageAddress, villageDomain, villagePath } from './lib/village.js';
@@ -27,7 +28,7 @@ import { layout } from './lib/html.js';
 /** Bump alongside package.json at release time (PREPROD_PLAN PR-2); surfaced by /api/health.
  *  NOT exported from this module - workerd treats every named export as a Handler entry, so a plain
  *  string export crashes the runtime ("Incorrect type for map entry"). */
-const VERSION = '0.16.0';
+const VERSION = '0.17.0';
 
 // PREPROD_PLAN PR-2: CSP is strict for scripts - the app's only inline handler (the event-delete
 // confirm in routes/village.js) moved to public/app.js + data-confirm, so no script unsafe-inline
@@ -71,7 +72,7 @@ function errorBoundaryPage() {
   const body = `
     <h1>Something went wrong</h1>
     <div class="banner err">The site hit an unexpected error while handling this request. It has been logged - please try again, and if it keeps happening, let the village maintainers know.</div>
-    <p><a href="/">← Back to the start page</a></p>`;
+    <p><a href="/">← Back to the start page</a> · <a href="/help#contact">Report a problem</a></p>`;
   return new Response(layout({ title: 'Something went wrong', body }), { status: 500, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
@@ -201,6 +202,7 @@ async function dispatch(request, env) {
   if (path === '/manage' || path === '/manage/') return handleManage(request, env);
 
   // PR-4 launch readiness: site-level public routes on every host - privacy notice, sitemap, robots.
+  if (path === '/help' || path === '/help/') return handleHelp(request, env);
   if (path === '/privacy' || path === '/privacy/') return handlePrivacy(request, env);
   if (path === '/sitemap.xml') return handleSitemap(request, env);
   if (path === '/robots.txt') return handleRobots(request, env);
@@ -226,6 +228,10 @@ async function dispatch(request, env) {
   // hosts reach here, so '/' always means the apex landing on this branch.
   if (path === '/' || path === '' || path === '/index.html') return handleDirectory(request, env);
 
+  const section = path.match(/^\/([a-z0-9-]+)\/?$/)?.[1];
+  const county = countyBySlug(section);
+  if (section === 'counties' || county) return handleCounties(request, env, county);
+
   // Delegate everything else to the static assets in ./public.
   if (env.ASSETS) {
     const assetResponse = await env.ASSETS.fetch(request);
@@ -243,6 +249,11 @@ function notFoundPage() {
   const body = `
     <h1>Page not found</h1>
     <div class="banner err">That page doesn't exist (or has moved). It may have been removed, or the address may be mistyped.</div>
+    <p>Village addresses now include a county. Try the village name or the first part of your postcode.</p>
+    <form method="get" action="/#villages" role="search">
+      <label for="find-village">Village name or postcode</label>
+      <input type="search" id="find-village" name="q" maxlength="100"><button>Find a village</button>
+    </form>
     <p><a href="/">← Village Hub home</a> · <a href="/request-village">Request your village</a></p>`;
   return new Response(layout({ title: 'Page not found', body }), {
     status: 404,

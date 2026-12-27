@@ -1,8 +1,10 @@
 /**
  * Village calendar, event detail, ICS feeds, and event management routes.
  */
+import { villageTrail } from '../lib/navigation.js';
 import { occurrences, shiftSeries } from '../lib/recurrence.js';
 import { publicEvent, upcoming, calendarPage, saveEvent, managedEvents, deleteEvent, seriesDates } from '../lib/db.js';
+import { sha256Hex } from '../lib/auth.js';
 import { escapeHtml } from '../lib/html.js';
 import { saveControl } from './residents.js';
 import { londonMidnights, discoveryWindow, formatUkTime, parseUtc, ukParts, monthGrid, shiftMonthKey, currentUkMonthKey, parseMonthKey, monthKeyLabel, ukLocalToUtc, utcToUkNaive } from '../lib/dates.js';
@@ -12,6 +14,7 @@ import {
   publisherAccess,
   canPublishAs,
   organiserSelect,
+  publicMeta,
   shareLink,
   formatEventWhen,
   htmlPage,
@@ -52,6 +55,9 @@ export function villageCalendar({ current, month, parsed, today, next }, counts,
   }
   return `<aside class="card diary" id="calendar" aria-label="Events calendar">
     <h2>Events calendar</h2>
+    <div class="event-shortcuts" role="navigation" aria-label="Find upcoming events">
+      ${Object.entries(periods).map(([key, name]) => `<a href="/events?range=${key}#calendar-results">${name}</a>`).join('')}
+    </div>
     <nav aria-label="Calendar month">
       <a href="?month=${shiftMonthKey(month,-1)}#calendar" aria-label="Previous month">←</a>
       <strong>${label}</strong>
@@ -102,6 +108,7 @@ function dateNumber(url, name, max) {
 }
 
 export async function handleEventsRoute(request, env, village, url) {
+  const trail = villageTrail(url, env, village, 'Events');
   const current = currentUkMonthKey();
   const monthKey = url.searchParams.get('month') || current;
   const parsed = parseMonthKey(monthKey);
@@ -151,11 +158,14 @@ export async function handleEventsRoute(request, env, village, url) {
     ${day ? `<input type="hidden" name="day" value="${day}">` : ''}
     ${organiserSelect(choices, selected, 'All organisers')}
     <button>Filter calendar</button></form>` : '';
+  const subscription = `<details class="card" id="subscription"><summary>Follow the village calendar</summary>
+    <p>For updates, copy the link below into your calendar app's subscribe by URL option. Opening the file once may only import a snapshot.</p>
+    <a class="back-link" href="/events.ics">Subscribe to the calendar (.ics)</a></details>`;
   if (window) {
-    return htmlPage(periods[range], `<a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>${filters}${choose}
+    return htmlPage(periods[range], `${trail}<a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>${filters}${choose}
       <h2 id="calendar-results">${periods[range]}</h2>
       <div id="agenda">${agenda(events)}${pager}</div>
-      <a href="/">Village home</a>`);
+      ${subscription}<a class="back-link" href="/">Village home</a>`);
   }
   const totals = new Map(counts.map(row => [row.day, row.count]));
   const weeks = monthGrid(parsed.year, parsed.month);
@@ -181,8 +191,8 @@ export async function handleEventsRoute(request, env, village, url) {
     </table>`;
 
   const body = `
-    <a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>
-    <p class="muted">All times shown in UK local time. <a href="/events.ics">Subscribe to the calendar (.ics)</a> - works with Outlook, Apple Calendar and Google Calendar.</p>
+    ${trail}<a class="back-link" href="/#calendar">← Back to ${escapeHtml(village.name)}</a><h1>${escapeHtml(village.name)} events</h1>
+    <p class="muted">All times shown in UK local time. <a href="#agenda">Jump to the event list</a></p>
     ${filters}${choose}
     <nav id="calendar-results" class="month-nav" aria-label="Choose month">
       <a href="/events?month=${prevMonth}${filter}" class="btn" aria-label="Previous month, ${escapeHtml(monthKeyLabel(prevMonth))}" style="background:#6b7261;color:#fff;padding:.4rem .9rem;font-size:.9rem"><span aria-hidden="true">←</span> ${escapeHtml(monthKeyLabel(prevMonth))}</a>
@@ -195,6 +205,7 @@ export async function handleEventsRoute(request, env, village, url) {
       ${day ? `<p><a href="/events${calendarQuery(monthKey, selected)}#agenda">Show the whole month</a></p>` : ''}
       <div class="agenda">${agenda(events)}</div>${pager}
     </section>
+    ${subscription}
     <p style="margin-top:1.5rem"><a href="/">← Village home</a>${canManageEvents ? ` · <a href="/events/manage">Manage events</a>` : ''} · <a href="/privacy">Privacy</a></p>`;
 
   return htmlPage(`${village.name} events`, body);
@@ -215,17 +226,19 @@ export async function handleEventDetailRoute(request, env, village, url, path) {
     dateNumber(url, 'day', 31), dateNumber(url, 'agendaPage', 99999));
 
   const body = `
+    ${villageTrail(url, env, village, event.title, ['/events', 'Events'])}
     <a class="back-link" href="/events${back}#calendar-results">← Back to calendar</a>
     <h1>${escapeHtml(event.title)}</h1>
     ${await saveControl(env, email, 'event', +id)}
     <p class="muted">${eventTimes(event)}${event.location ? ` · ${escapeHtml(event.location)}` : ''}${hostedBy(event)}</p>
     ${event.description ? `<div class="card" style="white-space:pre-wrap">${escapeHtml(event.description)}</div>` : ''}
     <p>${shareLink('/events/' + event.id, 'Event')}</p>
-    <p><a href="/events/${event.id}/ics.ics" download>Add to my calendar (.ics)</a></p>
+    <p><a href="/events/${event.id}/ics.ics" download class="back-link">Add to my calendar (.ics)</a><br>Downloads this event once. For future changes, <a href="/events#subscription">follow the village calendar</a>.</p>
     ${canManageEvents ? `<p><a href="/events/manage/${event.id}">Edit this event</a></p>` : ''}
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
 
-  return htmlPage(event.title, body);
+  return htmlPage(event.title, body, { headMeta: publicMeta(url, env, '/events/' + event.id,
+    event.title + ' · ' + village.name, [eventTimes(event), event.location, event.description].filter(Boolean).join(' · ')) });
 }
 
 /** GET /events/<id>/ics.ics - downloadable calendar file for one event (RFC 5545). */
@@ -310,6 +323,27 @@ export async function handleEventsManage(request, env, village, url) {
   if (scope !== 'one' && !selected.series_id) return invalidForm();
 
   if (action === 'delete') {
+    // Recheck permission and the affected dates on both submissions. A changed
+    // selection needs a fresh review, even when JavaScript is unavailable.
+    const rows = scope === 'one' ? [selected] : await seriesDates(env, village.id, selected, scope, access);
+    rows.sort((a, b) => a.starts_at.localeCompare(b.starts_at) || a.id - b.id);
+    const review = await sha256Hex(JSON.stringify([village.id, id, scope, rows.map(e => [e.id, e.title, e.starts_at])]));
+    if (formData.get('review') !== review) {
+      const label = scope === 'all' ? 'Entire series, including past dates' :
+        scope === 'following' ? 'This and all later dates' : 'This date only';
+      return htmlPage('Review event deletion', `
+        <h1>Review event deletion</h1>
+        ${formData.has('review') ? '<p role="alert">The selection changed. Check the dates again.</p>' : ''}
+        <p>${label}. This cannot be undone.</p>
+        <ul>${rows.map(e => `<li><strong>${escapeHtml(e.title)}</strong> - ${formatEventWhen(e.starts_at)}</li>`).join('')}</ul>
+        <a class="back-link" href="/events/manage">Cancel and keep events</a>
+        <form method="post" action="/events/manage">
+          <input type="hidden" name="action" value="delete">
+          <input type="hidden" name="id" value="${id}">
+          <input type="hidden" name="scope" value="${scope}">
+          <button type="submit" class="reject" name="review" value="${review}">Delete ${rows.length} ${rows.length === 1 ? 'event' : 'events'}</button>
+        </form>`);
+    }
     const result = await deleteEvent(env, village.id, selected, scope, access);
     if (!result.meta.changes) return redirect('/events/manage?err=missing-id');
     return redirect('/events/manage?msg=deleted');
@@ -391,10 +425,10 @@ async function renderEventsManageList(env, village, access, selected, msg, err) 
         <td style="padding:.5rem .4rem"><strong>${escapeHtml(e.title)}</strong>${e.location ? `<div class="muted">${escapeHtml(e.location)}</div>` : ''}</td>
         <td style="padding:.5rem .4rem;white-space:nowrap;text-align:right">
           <a href="/events/manage/${e.id}" aria-label="Edit ${escapeHtml(e.title)}">Edit</a> ·
-          <form method="post" action="/events/manage" style="display:inline" data-confirm="Delete “${escapeHtml(e.title)}” for the selected dates? This cannot be undone.">
+          <form method="post" action="/events/manage" style="display:inline">
             <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${e.id}">
             ${seriesScope(e)}
-            <button type="submit" class="reject" aria-label="Delete ${escapeHtml(e.title)}" style="padding:.2rem .6rem;font-size:.85rem;margin:0">Delete</button>
+            <button type="submit" class="reject" aria-label="Delete ${escapeHtml(e.title)}" style="padding:.2rem .6rem;margin:0">Delete...</button>
           </form>
         </td>
       </tr>`).join('')}</tbody>

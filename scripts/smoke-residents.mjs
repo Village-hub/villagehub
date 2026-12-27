@@ -46,6 +46,7 @@ async function change(path, user = a) {
 }
 assert.match(await get('/', a), /Every village deserves/);
 assert.match(await get('/v/hill', ''), /Sign in to join/);
+assert.match(await get('/v/hill'), /Joining gives no management access/);
 await change('join/hill', '');
 assert.match(await get('/v/hill'), /0 residents joined/);
 const joinToReview = await request('/v/hill/api/manage/residents/join/hill', a, new URLSearchParams({ review: '1' }));
@@ -74,7 +75,9 @@ assert.match(await get('/v/vale/events/1'), /Save event/);
 await change('save/listing/1');
 await change('save/listing/1');
 await change('save/listing/2');
+assert.match(await get('/v/vale/events/1'), /does not add this to your calendar/);
 await change('save/event/1');
+assert.match(await get('/v/vale/events/1'), /role="status">Saved privately/);
 assert.equal(db.prepare('SELECT count(*) n FROM favourite_listings').get().n, 1);
 assert.match(home, /href="\/manage\?saved=1">Saved items/);
 const saved = await request('/manage?saved=1', a);

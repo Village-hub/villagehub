@@ -35,7 +35,7 @@ export function loginQuery(url, separator = '?') {
   const id = url.searchParams.get('claim');
   if (/^[1-9][0-9]{0,15}$/.test(id)) return separator + 'claim=' + id;
   const task = url.searchParams.get('task');
-  if (/^(?:join|post|events|(?:listing|review|event)-[1-9]\d{0,14})$/.test(task)) return separator + 'task=' + task;
+  if (/^(?:request|join|post|events|(?:listing|review|event)-[1-9]\d{0,14})$/.test(task)) return separator + 'task=' + task;
   for (const key of ['home', 'account', 'saved', 'residents', 'contributions']) {
     if (url.searchParams.get(key) === '1') return separator + key + '=1';
   }
@@ -48,6 +48,7 @@ export function loginDestination(url) {
   if (!query.startsWith('?task=')) return '/manage' + query;
   const [task, id] = query.slice(6).split('-');
   switch (task) {
+    case 'request': return '/request-village';
     case 'join': return '/#residency';
     case 'post': return '/post';
     case 'events': return '/events/manage';
@@ -227,7 +228,10 @@ function errorResponse(request, status, message) {
   return new Response(
     layout({
       title: 'Sign-in problem',
-      body: `<h1>Couldn't sign you in</h1><div class="banner err" role="alert">${escapeHtml(message)}</div><p><a href="/manage${loginQuery(new URL(request.url))}">Request a new sign-in link</a></p>`,
+      body: `<h1>Couldn't sign you in</h1><div class="banner err" role="alert">${escapeHtml(message)}</div>
+        ${status === 400 ? '<p>Use the newest link and check the email address before confirming. Each link works only once.</p>' : ''}
+        <p><a class="page-action" href="/manage${loginQuery(new URL(request.url))}">Request a new sign-in link</a></p>
+        <a class="back-link" href="/help#sign-in">Get help signing in</a>`,
     }),
     // PR-2: session-dependent HTML must never be cached (PREPROD_PLAN).
     { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } },

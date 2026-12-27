@@ -347,7 +347,8 @@ function renderLogin(url, env = {}, inbox = '') {
   const query = loginQuery(url);
   const claiming = query.startsWith('?claim=');
   const destination = loginDestination(url);
-  const back = destination.startsWith('/listings/') ? 'Back to listing' :
+  const back = destination === '/request-village' ? 'Back to village request' :
+    destination.startsWith('/listings/') ? 'Back to listing' :
     destination.startsWith('/events/') && destination !== '/events/manage' ? 'Back to event' : '';
   const sent = url.searchParams.has('sent');
   const error = url.searchParams.get('error');
@@ -362,6 +363,7 @@ function renderLogin(url, env = {}, inbox = '') {
       <a href="#email">Use a different email address</a></div>` : ''}
     ${error ? `<div class="banner err">${escapeHtml(error)}</div>` : ''}
     <div class="card">
+      ${query === '?task=request' ? '<p>After you sign in, you will return to the village request form.</p>' : ''}
       ${claiming ? '<p>Sign in with your organisation email to continue your claim.</p>' : ''}
       <p>${displayMode ? 'This test site shows your sign-in link on the next page.' : 'We’ll email you a link to sign in.'} You don’t need a password.</p>
       <form method="post" action="/api/auth/request-link${query}">

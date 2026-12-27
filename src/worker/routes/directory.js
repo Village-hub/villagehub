@@ -13,12 +13,51 @@
  * (handleVillageHost answers <slug>.villagehub.uk/ first and returns a Response).
  */
 import { getSessionEmail } from '../lib/auth.js';
-import { accountProfile, directoryVillages, hasVillage } from '../lib/db.js';
+import { accountProfile, directoryVillages, hasVillage, onboardingVillages } from '../lib/db.js';
 import { approximateLocation, nearestFirst, postcodeDistrict, reordered } from '../lib/location.js';
-import { contactLink, escapeHtml } from '../lib/html.js';
-import { villageDomain, villageHref, villagePath } from '../lib/village.js';
-import { countyName } from '../lib/counties.js';
+import { contactLink, escapeHtml, layout } from '../lib/html.js';
+import { villageDomain, villageHref } from '../lib/village.js';
+import { pageTrail } from '../lib/navigation.js';
+import { COUNTIES, countyName } from '../lib/counties.js';
 import { residentHome } from './residents.js';
+
+function cardName(name) {
+  // Preserve intentional mixed case and acronyms.
+  return escapeHtml(name === name.toLowerCase() ? name.replace(/(^|[ -])\p{Ll}/gu, s => s.toUpperCase()) : name);
+}
+
+function cardDetails(v) {
+  const count = Number(v.listing_count);
+  return `${v.county ? `<p class="village-county">${escapeHtml(countyName(v.county))}</p>` : ''}
+    <p>${count} published ${count === 1 ? 'listing' : 'listings'}</p>`;
+}
+
+function countiesFor(villages) {
+  const counts = new Map();
+  for (const v of villages) counts.set(v.county, (counts.get(v.county) || 0) + 1);
+  return COUNTIES.filter(c => counts.has(c.slug)).sort((a,b) => a.name.localeCompare(b.name))
+    .map(c => `<a class="back-link" href="/${c.slug}">${escapeHtml(c.name)} (${counts.get(c.slug)})</a>`).join(' ');
+}
+
+export async function handleCounties(request, env, county) {
+  if (!['GET','HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
+  const url = new URL(request.url);
+  const villages = county ? await directoryVillages(env, '', '', county.slug) : await onboardingVillages(env);
+  const title = county ? 'Villages in ' + county.name : 'Browse by county';
+  const links = [['/', 'Village Hub']];
+  if (county) links.push(['/counties', 'Counties']);
+  const results = county ? villages.map(v => `<article class="card">
+    <h2><a class="back-link" href="${villageHref(v, url, env)}">${cardName(v.name)}</a></h2>
+    ${cardDetails(v)}</article>`).join('') :
+    countiesFor(villages);
+  const body = `${pageTrail(links, title)}<h1>${escapeHtml(title)}</h1>
+    ${county ? '' : '<p>Choose a county to see its villages. The number shows how many have joined.</p>'}
+    ${results ? county ? results : `<nav class="manage-nav" aria-label="Counties">${results}</nav>` : '<p>No villages listed here yet.</p>'}
+    <p><a class="back-link" href="/#villages">Find a village</a> or <a class="back-link" href="/request-village">request your village</a>.</p>`;
+  const canonical = url.origin + '/' + (county?.slug || 'counties');
+  const headMeta = `<link rel="canonical" href="${escapeHtml(canonical)}">${results ? '' : '<meta name="robots" content="noindex">'}`;
+  return new Response(layout({ title, body, headMeta }), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+}
 
 /**
  * GET / (apex host) - hero + search form + one card per live village, ordered by name.
@@ -51,9 +90,8 @@ export async function handleDirectory(request, env) {
   // count line stays close after each href (smoke-directory scans a 300-char window).
   const cards = villages.map((v) => `
           <article class="card village-card">
-            <h3><a href="${villageHref(v, url, env)}">${escapeHtml(v.name)}</a></h3>
-            <p class="slug">${v.county ? countyName(v.county) + ' · ' : ''}${escapeHtml(domain + villagePath(v))}</p>
-            <p>${Number(v.listing_count)} published ${Number(v.listing_count) === 1 ? 'listing' : 'listings'}</p>
+            <h3><a href="${villageHref(v, url, env)}">${cardName(v.name)}</a></h3>
+            ${cardDetails(v)}
           </article>`).join('');
 
   const ctaCard = `
@@ -66,9 +104,9 @@ export async function handleDirectory(request, env) {
   // Keep the match count next to the results after the jump.
   const note = q
     ? `${villages.length === 1 ? '1 village matches' : `${villages.length} villages match`} “${escapeHtml(q)}”.`
-    : 'Tideswell is our first village. More are joining soon.';
+    : 'Choose a village to see local news, events and listings.';
   const banner = q && !cards
-    ? '<div class="banner err">No villages match that search - try a shorter term or the first half of your postcode, or request your own.</div>'
+    ? '<div class="banner err">No villages match that search - try a shorter term or the first half of your postcode, or <a href="/request-village">request your village</a>.</div>'
     : '';
   const hints = [
     nearby ? 'Nearer villages are listed first, based on the rough area of your internet connection. We do not store it.' : '',
@@ -136,15 +174,15 @@ export async function handleDirectory(request, env) {
     ${personal}
     <section class="${personal ? 'resident-search' : 'hero'}">
       <div class="wrap">
-        ${personal ? '' : `<p class="badge">Open source · AGPL-3.0 · Free for communities</p>
-        <h1>Every village deserves a hub</h1>
-        <p class="lede">Village Hub is a free, community-owned home page for your village - linking the groups, clubs, pubs and people that make it tick.</p>`}
+        ${personal ? '' : '<h1>Every village deserves a hub</h1>'}
         <label class="search-label" for="q">Find your village by name or postcode</label>
         <form class="search" action="/#villages" method="get" role="search">
           <input id="q" name="q" type="search" value="${escapeHtml(q)}" placeholder="Village name or postcode…" autocomplete="off">
           <button class="btn btn-green" type="submit">Search</button>
         </form>
         <p class="note"><a href="#villages">${q ? 'View results' : 'Browse villages'} <span aria-hidden="true">↓</span></a></p>
+        ${personal ? '' : `<p class="lede">Village Hub is a free, community-owned home page for your village - linking the groups, clubs, pubs and people that make it tick.</p>
+        <p class="badge">Open source · AGPL-3.0 · Free for communities</p>`}
       </div>
       <img class="hero-art" src="/img/hero-village.webp" width="1493" height="640" alt="" aria-hidden="true">
     </section>
@@ -154,6 +192,8 @@ export async function handleDirectory(request, env) {
         <h2>Find your village</h2>
         <p class="results-summary">${note}${q ? ' <a href="/#villages">Show all villages</a>' : ''}</p>
         ${hints}
+        <nav class="county-links" aria-label="Browse by county"><a href="/counties">Browse by county</a>
+          ${!q && new Set(found.map(v => v.county)).size <= 6 ? countiesFor(found) : ''}</nav>
         ${banner}
         <div class="card-grid">
           ${cards}
@@ -202,6 +242,8 @@ export async function handleDirectory(request, env) {
     <div class="wrap footer-inner">
       <p>© 2026 Village Hub · Licensed AGPL-3.0</p>
       <nav aria-label="Footer">
+        <a href="/help">Help</a>
+        <a href="/help#contact">Report a problem</a>
         <a href="/privacy">Privacy</a>
         ${contactLink(env)}
         <a href="https://github.com/Village-hub/villagehub">GitHub</a>

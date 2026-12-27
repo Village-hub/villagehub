@@ -301,15 +301,16 @@ export async function openRequestedVillage(env, request, name, reviewer) {
  * Active villages with published-listing counts, ordered by name. A search term matches the
  * name or slug (literal LIKE). A postcode district also matches villages that cover it.
  */
-export function directoryVillages(env, term = '', district = '') {
+export function directoryVillages(env, term = '', district = '', county = '') {
   const like = `%${String(term).replace(/[%_\\]/g, c => '\\' + c)}%`;
-  return getAll(env, `SELECT v.slug, v.name, v.county, v.place, v.latitude, v.longitude, COUNT(l.id) AS listing_count
+  return getAll(env, `SELECT v.slug, v.name, v.county, v.place, v.latitude, v.longitude,
+      COUNT(l.id) AS listing_count
     FROM villages v
     LEFT JOIN listings l ON l.village_id = v.id AND l.status = 'published' AND l.archived_at IS NULL
-    WHERE v.status = 'active' AND (? = '' OR v.name LIKE ? ESCAPE '\\' OR v.slug LIKE ? ESCAPE '\\'
+    WHERE v.status = 'active' AND (? = '' OR v.county = ?) AND (? = '' OR v.name LIKE ? ESCAPE '\\' OR v.slug LIKE ? ESCAPE '\\'
       OR (? <> '' AND instr(',' || v.postcode_districts || ',', ',' || ? || ',') > 0))
     GROUP BY v.id, v.slug, v.name
-    ORDER BY v.name ASC`, [term, like, like, district, district]);
+    ORDER BY v.name ASC`, [county, county, term, like, like, district, district]);
 }
 
 /** The account's home village (a joined village marked as home), or null. Active villages only. */
@@ -346,7 +347,7 @@ const directorySource = `FROM listings l
   LEFT JOIN categories c ON c.id=l.category_id AND c.village_id=l.village_id
   WHERE l.village_id=? AND l.status='published' AND l.archived_at IS NULL`;
 
-export function directoryQueries(villageId, { query, kind, category, clock, page, size }, unicodeIds) {
+export function directoryQueries(villageId, { query, kind, category, clock, page, size, facilities = [] }, unicodeIds) {
   const where = [];
   const params = [villageId];
   if (kind) {
@@ -357,6 +358,10 @@ export function directoryQueries(villageId, { query, kind, category, clock, page
     where.push(`(coalesce(c.name,'Other')=? OR NOT EXISTS (
       SELECT 1 ${directorySource} AND coalesce(c.name,'Other')=?))`);
     params.push(category, villageId, category);
+  }
+  for (const key of facilities) {
+    where.push("EXISTS (SELECT 1 FROM json_each(l.profile_json,'$.features') WHERE value=?)");
+    params.push(key);
   }
   if (unicodeIds) {
     where.push('l.id IN (SELECT value FROM json_each(?))');
@@ -389,7 +394,7 @@ export function directoryQueries(villageId, { query, kind, category, clock, page
       totals AS (SELECT count(*) AS total FROM matches),
       page AS (SELECT * FROM matches ORDER BY ${order} LIMIT ?
         OFFSET min(?, (SELECT max(0,(total-1)/?) * ? FROM totals)))
-      SELECT p.id,p.title,p.featured,p.name AS category_name,l.kind,l.owner_user_id,
+      SELECT p.id,p.title,p.featured,p.name AS category_name,l.kind,l.owner_user_id,l.profile_json,
         substr(l.description,1,111) AS description, totals.total,
         (SELECT count(*) FROM listing_reviews WHERE listing_id=p.id AND hidden=0) AS review_count,
         (SELECT avg(rating) FROM listing_reviews WHERE listing_id=p.id AND hidden=0) AS average
@@ -478,7 +483,7 @@ export function managedEvents(env, villageId, access, id = null) {
 }
 
 export function seriesDates(env, villageId, selected, scope, access) {
-  return getAll(env, `SELECT id, starts_at FROM events WHERE village_id = ? AND series_id = ?
+  return getAll(env, `SELECT id, title, starts_at FROM events WHERE village_id = ? AND series_id = ?
     AND listing_id IS ? AND starts_at >= ?` + eventScope,
     [villageId, selected.series_id, selected.listing_id, scope === 'following' ? selected.starts_at : '',
       +access.owner, access.email]);
@@ -869,10 +874,10 @@ const eventSummary = 'SELECT e.id, e.title, e.starts_at, e.location' + eventSour
 // with this symbol become a reference to the shared row. All input stays bound.
 const homeId = Symbol('outer village');
 const sectionFields = [
-  'id title featured category_name kind owner_user_id description total review_count average',
+  'id title featured category_name kind owner_user_id profile_json description total review_count average',
   'category', 'id title', 'day count', 'id title starts_at location organiser',
   'slug title', 'id body featured created_at listing_id starts_at location publisher',
-  'total', 'id title starts_at location organiser',
+  'total', 'id title', 'id title starts_at location organiser',
 ];
 
 function homeSnapshot(queries) {
@@ -912,6 +917,10 @@ export async function villageHomeData(env, village, email, directory, calendar, 
       params: [villageId] },
     publicPostsQuery(villageId, feed.size + 1, null, feed),
     residentStatusQuery(villageId, email),
+    { sql: `SELECT id, title FROM listings
+      WHERE village_id = ? AND status = 'published' AND archived_at IS NULL
+        AND pinned = 0 AND created_at >= datetime('now', '-30 days')
+      ORDER BY created_at DESC, id DESC LIMIT 3`, params: [villageId] },
   ];
   if (month === current) queries.push({
     sql: eventSummary + " AND e.starts_at >= datetime('now') ORDER BY e.starts_at,e.id LIMIT 4",
@@ -928,8 +937,8 @@ export async function villageHomeData(env, village, email, directory, calendar, 
   } else {
     rows = (await batch(env, queries)).map(result => result.results);
   }
-  const [listings, categories, pins, counts, events, groups, posts, [resident], upcoming = []] = rows;
-  return { village, listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident, later: upcoming.filter(e => e.starts_at >= until) };
+  const [listings, categories, pins, counts, events, groups, posts, [resident], recent, upcoming = []] = rows;
+  return { village, listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident, recent, later: upcoming.filter(e => e.starts_at >= until) };
 }
 
 export function publicEvent(env, villageId, id) {

@@ -10,20 +10,22 @@
  * modules: village-events.js, village-content.js, and village-shared.js.
  */
 import { parseUtc } from '../lib/dates.js';
-import { scheduleClock, publicProfile } from '../lib/profile.js';
+import { facilities } from '../lib/listing-features.js';
+import { directoryDetails, scheduleClock, publicProfile } from '../lib/profile.js';
 import { ratingLink } from '../lib/ratings.js';
 import { listingCover } from './covers.js';
 import { reviewPageNumber, listingReviews, moderationPage, reviewAction } from './reviews.js';
 import { getFirst, listingPageData, publicPostById, villageHomeData } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
-import { hubHome, pageTrail, PageTemplate } from '../lib/navigation.js';
+import { hubHome, villageTrail, PageTemplate } from '../lib/navigation.js';
 import { joinControl, saveControl } from './residents.js';
 import { isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { villageDomain } from '../lib/village.js';
 import {
   getSessionEmail,
   claimLink,
+  publicMeta,
   shareLink,
   activityCards,
   htmlPage,
@@ -83,14 +85,17 @@ export async function handleVillageHost(request, env) {
   if (post && Number.isSafeInteger(+post[1])) {
     const item = await publicPostById(env, village.id, +post[1]);
     if (!item) return missingPage('Post');
-    return htmlPage('Village update', `<h1>Update from ${escapeHtml(item.publisher || village.name)}</h1>
+    return htmlPage('Village update', `
+      ${villageTrail(url, env, village, 'Update', ['/#village-feed', 'Village news'])}
+      <h1>Update from ${escapeHtml(item.publisher || village.name)}</h1>
       <section class="card">${activityCards([item], village)}</section>
       <p><a href="/#village-feed">Back to village feed</a></p>`,
-      { headMeta: '<link rel="stylesheet" href="/village.css">' });
+      { headMeta: '<link rel="stylesheet" href="/village.css">' +
+        publicMeta(url, env, '/posts/' + item.id, 'Update from ' + (item.publisher || village.name), item.body) });
   }
   const listing = path.match(/^\/listings\/([1-9]\d*)$/);
   if (listing && Number.isSafeInteger(+listing[1])) {
-    return renderListingPage(env, { ...village, hubHome: hubHome(url, env) }, +listing[1], email, url);
+    return renderListingPage(env, village, +listing[1], email, url);
   }
   if (path === '/events') return handleEventsRoute(request, env, village, url);
   const icsMatch = path.match(/^\/events\/(\d+)\/ics\.ics$/);
@@ -123,24 +128,27 @@ function villageProblem(village, url, slug, env) {
 
   if (village.status === 'suspended') {
     return new Response(layout({ title: 'Village unavailable',
-      body: '<h1>Village temporarily unavailable</h1><p>This village is taking a break. Please check back later.</p>' }),
+      body: '<h1>Village temporarily unavailable</h1><p>This village is taking a break. Please check back later.</p><p><a href="' + escapeHtml(hubHome(url, env)) + '#villages">Find another village</a></p>' }),
       { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
   }
 }
 
 async function renderVillagePage(knownVillage, env, url, email, slug) {
-  const onlyOpen = url.searchParams.get('open') === '1';
+  const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
+  const onlyOpen = kind !== 'group' && url.searchParams.get('open') === '1';
   const now = Date.now();
   const dates = calendarSelection(url.searchParams.get('month'), now);
   const selection = feedSelection(url);
   const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
-  const clock = onlyOpen ? scheduleClock(now) : null;
-  const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
+  const localClock = scheduleClock(now);
+  const clock = onlyOpen ? localClock : null;
+  const requested = new Set(url.searchParams.getAll('facility'));
+  const selected = facilities.filter(([key]) => requested.has(key));
   const rawPage = url.searchParams.get('directoryPage');
   const size = 24;
-  const directory = { clock, kind, category: url.searchParams.get('category'), query: query.toLowerCase(),
+  const directory = { clock, kind, facilities: selected.map(([key]) => key), category: url.searchParams.get('category'), query: query.toLowerCase(),
     size, page: /^[1-9]\d{0,5}$/.test(rawPage) ? Number(rawPage) : 1 };
-  const { village, listings, categories, pins, counts, events, later, groups, posts, resident } =
+  const { village, listings, categories, pins, recent, counts, events, later, groups, posts, resident } =
     await villageHomeData(env, knownVillage, email, directory, dates, selection, slug);
   if (!knownVillage) {
     const unavailable = villageProblem(village, url, slug, env);
@@ -161,8 +169,23 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     if (!byCategory.has(key)) byCategory.set(key, []);
     byCategory.get(key).push(l);
   }
+  const filters = [
+    ['q', query, query],
+    ['kind', kind, kind === 'group' ? 'Groups' : 'Businesses'],
+    ['category', category, category],
+    ...selected.map(([key, label]) => ['facility', key, label]),
+    ['open', onlyOpen && '1', 'Businesses open now'],
+  ].filter(([, value]) => value);
+  function withoutFilter(key, removed) {
+    const params = new URLSearchParams();
+    for (const [name, value] of filters) {
+      if (name !== key || value !== removed) params.append(name, value);
+    }
+    return '/' + (params.size ? '?' + escapeHtml(params.toString()) : '') + '#directory';
+  }
   function directoryPage(number) {
     const params = new URLSearchParams({ directoryPage: String(number) });
+    for (const [key] of selected) params.append('facility', key);
     for (const name of ['q', 'kind', 'category', 'open', 'month', 'feed', 'page']) {
       if (url.searchParams.has(name)) params.set(name, url.searchParams.get(name));
     }
@@ -199,9 +222,16 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     <nav class="wrap village-tools" aria-label="Explore the village">
       ${feed ? '<a href="#village-feed">Village news</a>' : ''}
       <a href="#calendar">Events</a>
-      <a href="/?kind=business#directory">Businesses</a>
-      <a href="/?kind=group#directory">Clubs &amp; groups</a>
+      <a href="/?kind=business#directory"${kind === 'business' ? ' aria-current="true"' : ''}>Businesses</a>
+      <a href="/?kind=group#directory"${kind === 'group' ? ' aria-current="true"' : ''}>Clubs &amp; groups</a>
     </nav>
+    <details class="wrap village-share">
+      <summary>Share this village</summary>
+      <div class="share-actions">
+        <a data-share="village" href="/">Village link</a>
+        <a href="https://wa.me/?text=${encodeURIComponent(url.origin + (env.previewPrefix || '') + '/')}" rel="noopener noreferrer">Share on WhatsApp</a>
+      </div>
+    </details>
     <div class="wrap village-grid">
     <div class="village-content">
     ${villageWelcome(content)}
@@ -219,13 +249,24 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       <nav class="village-pins" aria-label="Pinned listings">${pins.map(l =>
         `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
     </section>` : ''}
+    ${!filters.length && page === 1 && recent.length ? `<section class="card">
+      <h2>Recently added listings</h2>
+      <nav class="village-pins" aria-label="Recently added listings">${recent.map(l =>
+        `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
+    </section>` : ''}
     ${feed}
     </div>
     ${calendar}
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
     ${categories.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
-      <label class="directory-query">Search in ${escapeHtml(village.name)}
+      <details class="facilities"${selected.length ? ' open' : ''}>
+        <summary>Access and facilities${selected.length ? ' (' + selected.length + ')' : ''}</summary>
+        <fieldset><legend>Show places with all selected facilities</legend>
+          ${facilities.map(([key, label]) => `<label><input type="checkbox" name="facility" value="${key}"${requested.has(key) ? ' checked' : ''}> ${escapeHtml(label)}</label>`).join('')}
+        </fieldset>
+      </details>
+      <label class="directory-query">Search businesses and groups in ${escapeHtml(village.name)}
         <input type="search" name="q" placeholder="Name or keyword" maxlength="100" value="${escapeHtml(query)}">
       </label>
       <label>Listing type
@@ -238,11 +279,12 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       <select name="category"><option value="">All categories</option>
         ${categories.map(c => `<option${category === c ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('')}
       </select></label>
-      <label class="open-filter"><input type="checkbox" name="open" value="1"${onlyOpen ? ' checked' : ''}> Businesses open now</label>
+      <label class="open-filter"><input type="checkbox" name="open" value="1"${onlyOpen ? ' checked' : ''}> Businesses open now (ignored for groups)</label>
       <button class="btn btn-green" type="submit">Search</button>
     </form>` : ''}
-    ${query || kind || category || onlyOpen ? `<p class="directory-results"><strong>${resultCount} ${resultCount === 1 ? 'result' : 'results'}</strong>
-      <a href="/#directory">Clear filters</a></p>` : ''}
+    ${categories.length ? `<div class="directory-results"><strong>${resultCount} ${resultCount === 1 ? 'result' : 'results'}</strong>
+      ${filters.map(([key, value, label]) => `<a href="${withoutFilter(key, value)}">${key === 'open' ? 'Show all opening times' : 'Remove: ' + escapeHtml(label)}</a>`).join('')}
+      ${filters.length > 1 ? '<a href="/#directory">Clear filters</a>' : ''}</div>` : ''}
     ${pages > 1 ? `<p>Showing ${offset+1}-${Math.min(resultCount, offset+size)} of ${resultCount}</p>` : ''}
     ${[...byCategory.entries()].map(([catName, items]) => `
       <h3 class="directory-heading">${escapeHtml(catName)} <span>${items.length}</span></h3>
@@ -253,10 +295,11 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
           <h4><a href="/listings/${l.id}">${escapeHtml(l.title)}</a></h4>
           ${ratingLink(l.average, l.review_count, l.id)}
           ${l.description ? `<p>${escapeHtml(shortSummary(l.description))}</p>` : ''}
+          ${directoryDetails(l, localClock)}
           ${claimLink(l)}
         </article>`).join('\n        ')}
       </div>`).join('\n    ') || (categories.length
-        ? (onlyOpen && kind === 'group' ? '<p>To see groups, untick “Businesses open now” and search again.</p>' : '<p>No listings match these filters.</p>')
+        ? '<p>No listings match these filters. Check the spelling or remove a filter.</p>'
         : '<p class="muted">No published listings yet - be the first to <a href="/submit">suggest one</a>.</p>')}
     ${pages > 1 ? `<nav class="feed-links" aria-label="Directory pages">
       ${page > 1 ? `<a href="${directoryPage(page-1)}">Previous listings</a>` : ''}
@@ -266,6 +309,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     </section></div></main>
 
     <footer class="wrap village-footer">
+      <a href="${escapeHtml(home)}help">Help</a> · <a href="${escapeHtml(home)}help#contact">Report a problem</a> ·
       <a href="${escapeHtml(home)}">← Village Hub home</a> · <a href="/events">Events</a> · <a href="/submit">Suggest a listing</a>${email ? ` · <a href="/manage">Manage</a>` : ''} · <a href="/feed">RSS feed</a> · <a href="/privacy">Privacy</a>
     </footer>`;
 
@@ -274,17 +318,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
   // <head> (layout() renders it) so feed readers can find /feed automatically.
   const origin = url.origin + (env.previewPrefix || '');
   const description = content.description || `Community hub for ${village.name}: local events, listings and news.`;
-  const headMeta = [
-    `<link rel="canonical" href="${escapeHtml(origin)}/">`,
-    `<meta property="og:type" content="website">`,
-    `<meta property="og:site_name" content="Village Hub">`,
-    `<meta property="og:title" content="${escapeHtml(village.name)} · Village Hub">`,
-    `<meta property="og:description" content="${escapeHtml(description)}">`,
-    `<meta property="og:url" content="${escapeHtml(origin)}/">`,
-    `<meta name="twitter:card" content="summary">`,
-    `<meta name="twitter:title" content="${escapeHtml(village.name)} · Village Hub">`,
-    `<meta name="twitter:description" content="${escapeHtml(description)}">`,
-  ].join('\n');
+  const headMeta = publicMeta(url, env, '/', village.name, description);
 
   return new PageTemplate(`<!doctype html><html lang="en-GB"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -311,8 +345,11 @@ async function renderListingPage(env, village, id, email, url) {
   const next = listing.kind === 'group' && parseUtc(posts[0]?.starts_at) >= Date.now() ? posts.shift() : null;
   const publish = viewer?.owns || viewer?.village_owner;
   const { ownsPage } = reviews;
+  const reference = village.slug + ' #' + id;
+  const correction = 'mailto:' + contactAddress(env) + '?subject=' + encodeURIComponent('Listing correction: ' + reference)
+    + '&body=' + encodeURIComponent('What needs changing?\r\n\r\nSuggested correction:\r\n\r\nPublic source (optional):\r\n');
   return htmlPage(`${listing.title} · ${village.name}`, `
-    ${pageTrail([[village.hubHome, 'Village Hub'], ['/', village.name], ['/#directory', 'Directory']], listing.title)}
+    ${villageTrail(url, env, village, listing.title, ['/#directory', 'Directory'])}
     <a class="back-link" href="/#directory">← Back to ${escapeHtml(village.name)} directory</a>
     ${ownsPage ? `<nav class="manage-nav" aria-label="Page owner">
       <a class="page-action" href="/manage?listings=${encodeURIComponent(village.slug)}&amp;edit=${id}">Manage page</a>
@@ -340,7 +377,12 @@ async function renderListingPage(env, village, id, email, url) {
       ${listing.description ? `<p>${escapeHtml(listing.description)}</p>` : ''}
       ${publicProfile(listing, Date.now(), listing.url)}
       ${claimLink(listing)}
-      <p><a href="mailto:${contactAddress(env)}?subject=${encodeURIComponent('Listing correction: ' + village.slug + ' #' + id)}">Report incorrect information by email</a></p>
+      <details id="correction"><summary>Suggest a correction</summary>
+        <p>No sign-in or claim needed. Tell us what is wrong and what should replace it.
+          Please include only public information. Your suggestion goes to Village Hub for review.</p>
+        <p><a href="${escapeHtml(correction)}">Email a correction</a></p>
+        <p>Using webmail? Write to ${contactAddress(env)} and quote ${escapeHtml(reference)}.</p>
+      </details>
     </section>
     <div class="place-news">
     <section id="updates">
@@ -352,15 +394,17 @@ async function renderListingPage(env, village, id, email, url) {
     </section>
     ${reviews.section}
     </div></div>`,
-    { headMeta: '<link rel="stylesheet" href="/village.css">' });
+    { headMeta: '<link rel="stylesheet" href="/village.css">' +
+      publicMeta(url, env, '/listings/' + id, listing.title + ' · ' + village.name,
+        listing.description || 'Find ' + listing.title + ' in ' + village.name + '.') });
 }
 
 function missingVillage(url, slug, env) {
   const directory = 'https://' + villageDomain(env);
   const body = `
     <h1>Village not found</h1>
-    <div class="banner err">No village with the slug <span class="slug">${escapeHtml(slug)}</span> exists yet.</div>
-    <p><a href="/request-village">Request a page for ${escapeHtml(slug)} →</a> - sign in and it is created straight away.</p>
+    <div class="banner err">We could not find a village at this address. Check the spelling or search by postcode.</div>
+    <p><a class="back-link" href="${escapeHtml(directory)}/#villages">Find a village</a> or <a href="${escapeHtml(directory)}/request-village">request a village page</a>.</p>
     <p><a href="${escapeHtml(directory)}/">← Village Hub home</a></p>`;
   return htmlPage('Village not found', body, { status: 404 });
 }

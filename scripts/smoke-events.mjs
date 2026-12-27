@@ -252,7 +252,13 @@ if (!villageId) process.exit(1);
   check('blank end clears ends_at to NULL', updated?.ends_at == null);
 
   // Delete path.
-  const del = await postForm('/events/manage', ownerCookie, { action: 'delete', id: String(bstId) });
+  const selection = { action: 'delete', id: String(bstId) };
+  const review = await postForm('/events/manage', ownerCookie, selection);
+  const fingerprint = review.text.match(/name="review" value="([a-f0-9]+)"/)?.[1];
+  check('review identifies the event and offers cancel', review.status === 200 && fingerprint &&
+    review.text.includes('BST probe renamed') && review.text.includes('Cancel and keep events'));
+  check('review leaves the event intact', d1(`SELECT id FROM events WHERE id = ${bstId}`).length === 1);
+  const del = await postForm('/events/manage', ownerCookie, { ...selection, review: fingerprint });
   check('delete redirects with msg=deleted', del.status === 302 && del.location.includes('msg=deleted'));
   check('deleted event is gone from D1', Number(d1(`SELECT COUNT(*) AS n FROM events WHERE id = ${bstId}`)[0]?.n ?? -1) === 0);
 

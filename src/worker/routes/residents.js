@@ -32,6 +32,7 @@ export async function residentAction(env, email, parts, fields) {
 export function joinControl(village, email, { joined, total }) {
   return `<div class="residency" id="residency">
     <span>${total} resident${total === 1 ? '' : 's'} joined</span>
+    ${email && !joined ? '<span>Join to see updates on your home page. Only the count is public. Joining gives no management access.</span>' : ''}
     ${!email ? '<a href="/manage?task=join">Sign in to join</a>' :
       joined ? `<strong>Joined</strong><a href="${manage}">Manage my villages</a>` :
         form('join/' + encodeURIComponent(village.slug), 'Join village')}
@@ -44,7 +45,9 @@ export async function saveControl(env, email, type, id, knownSaved) {
   const label = type === 'event' ? (saved ? 'Remove saved event' : 'Save event') :
     (saved ? 'Remove from favourites' : 'Add to favourites');
   return `<div id="bookmark">${form((saved ? 'remove' : 'save') + '/' + type + '/' + id, label)}
-    ${saved ? `<a href="${savedPath}">View saved items</a>` : ''}</div>`;
+    ${saved ? `<strong role="status">Saved privately</strong> <a href="${savedPath}">View saved items</a>` :
+      type === 'event' ? '<p>Only you can see your saved events. Saving here does not add this to your calendar.</p>' :
+        '<p>Only you can see your favourites.</p>'}</div>`;
 }
 
 function savedRows(items, url, env, from) {
@@ -59,6 +62,7 @@ export async function savedPage(env, email, url) {
   const events = saved.filter(s => s.type === 'event');
   const listings = saved.filter(s => s.type === 'listing');
   return `<h1>Saved items</h1><p>Only you can see this list. Removing an item keeps it on the village page.</p>
+    ${!saved.length ? `<p>No saved items yet. <a class="back-link" href="https://${esc(villageDomain(env))}/#villages">Find a village to explore</a></p>` : ''}
     <section class="card"><h2>Favourite businesses and groups (${listings.length})</h2>
       ${savedRows(listings, url, env, 'saved') || '<p>Choose “Add to favourites” on a business or group page.</p>'}</section>
     <section class="card"><h2>Saved events (${events.length})</h2>

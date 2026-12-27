@@ -1,11 +1,19 @@
-/* Progressive enhancements for confirmations and public sharing.
- * Forms and public links remain usable without JavaScript. */
-document.addEventListener('submit', (event) => {
-  const form = event.target;
-  if (!form || typeof form.getAttribute !== 'function') return;
-  const message = form.getAttribute('data-confirm');
-  if (message && !window.confirm(message)) event.preventDefault();
-});
+/* Progressive enhancements. Forms and public links work without JavaScript. */
+
+// Match slugifyName for a suggested address. Only the server can check availability.
+for (const preview of document.querySelectorAll('output#address-preview')) {
+  const { name, county, slug } = preview.form.elements;
+  const update = () => {
+    const place = slug.value.trim().toLowerCase() ||
+      name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 63).replace(/^-+|-+$/g, '');
+    preview.textContent = !county.value || !place ? '' :
+      place !== 'www' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(place)
+        ? 'Suggested address: villagehub.uk/' + county.value + '/' + place
+        : 'Use letters, numbers and hyphens, or leave the web address blank.';
+  };
+  preview.form.addEventListener('input', update);
+  update();
+}
 
 // Read the live fields so a copied day can immediately be copied again.
 for (const button of document.querySelectorAll('button[data-copy-hours]')) {
@@ -60,7 +68,11 @@ for (const section of sections) {
 // Share only the public permalink provided by the server. Never copy the current
 // location, which may include search terms or private sign-in parameters.
 for (const link of document.querySelectorAll('a[data-share]')) {
-  if (link.origin !== location.origin || !(navigator.share || navigator.clipboard?.writeText)) continue;
+  const village = link.dataset.share === 'village' &&
+    /^\/[a-z0-9-]+\/[a-z0-9-]+\/$/.test(link.pathname) &&
+    link.pathname === location.pathname.replace(/\/?$/, '/');
+  if (link.origin !== location.origin || link.search || link.hash ||
+      (!village && !/\/(listings|events|posts)\/[1-9]\d*$/.test(link.pathname))) continue;
   const url = link.href;
   const status = document.createElement('span');
   status.setAttribute('role', 'status');
@@ -70,17 +82,27 @@ for (const link of document.querySelectorAll('a[data-share]')) {
   button.addEventListener('click', async () => {
     status.textContent = '';
     try {
-      if (navigator.share) {
+      if (navigator.share && (!navigator.canShare || navigator.canShare({ url }))) {
         await navigator.share({ url });
-      } else {
-        await navigator.clipboard.writeText(url);
-        status.textContent = 'Link copied';
+        return;
       }
     } catch (error) {
-      if (error.name !== 'AbortError') {
-        status.textContent = 'Copy this address: ';
-        status.append(link);
-      }
+      // Cancelling the share sheet should leave the clipboard alone.
+      if (error.name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      status.textContent = 'Link copied';
+    } catch {
+      const address = document.createElement('input');
+      address.readOnly = true;
+      address.value = url;
+      address.setAttribute('aria-label', 'Public link to copy');
+      address.size = 10;
+      status.textContent = 'Copy this address: ';
+      status.append(address, link);
+      address.focus();
+      address.select();
     }
   });
   link.replaceWith(button, status);
