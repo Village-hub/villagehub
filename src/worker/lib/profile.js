@@ -126,7 +126,7 @@ export function profileFields(json, form) {
     }
   }
   return `<div class="business-hours">
-    <label>Business availability<select name="availability">
+    <label>Business availability<select name="availability" id="business-availability">
       <option value="regular">Regular opening hours</option>
       <option value="call"${businessMode === 'call' ? ' selected' : ''}>Call anytime</option>
       <option value="flexible"${businessMode === 'flexible' ? ' selected' : ''}>No fixed hours</option>
@@ -141,7 +141,7 @@ export function profileFields(json, form) {
     <p class="muted">No regular meetings? Leave the calendar empty. Once your page is published, use Manage events to add one-off or repeating meetings.</p>
   </div>
   <label>Public phone number <span class="business-hours">(required for “Call anytime”)</span>
-    <input type="tel" name="phone" maxlength="30" value="${value('phone', phone)}">
+    <input type="tel" name="phone" maxlength="30" id="public-phone" value="${value('phone', phone)}">
   </label>
   ${Object.keys(hours).length && !form ? '<p class="muted schedule-warning">Saving this choice clears weekly times and special dates on your page. Calendar events stay unchanged.</p>' : ''}
   <div class="weekly-times">

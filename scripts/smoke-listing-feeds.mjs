@@ -115,6 +115,11 @@ const cafe = parseProfile(new URLSearchParams({ ...selectedFeatures, kind: 'busi
 assert.deepEqual(JSON.parse(cafe.json).features, ['wifi', 'delivery']);
 assert.match(publicProfile({ kind: 'business', profile_json: cafe.json }), /Wi-Fi.*Delivery/);
 assert.doesNotMatch(publicProfile({ kind: 'group', profile_json: cafe.json }), /Delivery/);
+const checklist = await visit('/manage?listings=hill&edit=1', null, 200, true);
+assert.match(checklist, /Listing checklist \(0 of 3 filled in\)/);
+assert.match(checklist, /href="#public-phone"/);
+assert.doesNotMatch(checklist, /href="#business-availability"/);
+assert.doesNotMatch(await visit('/listings/1'), /Listing checklist/);
 const editor = await visit('/events/manage?listing_id=1', null, 200, true);
 assert.match(await visit('/manage?listings=hill&edit=1', null, 200, true), /events\/manage\?listing_id=1#add-event">Add a meeting/);
 assert.match(editor, /value="1" selected>Chess/);

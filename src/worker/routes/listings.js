@@ -59,13 +59,21 @@ function reviewRow(c, slug) {
     </form></div>`;
 }
 
-function completeness(l) {
+function completeness(l, editing = false) {
   const profile = JSON.parse(l.profile_json || '{}');
-  const missing = [];
-  if (!l.description?.trim()) missing.push('description');
-  if (!profile.phone) missing.push('phone');
-  if (!l.url && !profile.facebook && !profile.instagram && !profile.links?.length) missing.push('website or social link');
-  if (l.kind === 'business' && !profile.availability && !Object.keys(profile.hours || {}).length) missing.push('opening hours');
+  const items = [
+    ['description', 'description', l.description?.trim()],
+    ['public phone number', 'public-phone', profile.phone],
+    ['website or social link', 'url', l.url || profile.facebook || profile.instagram || profile.links?.length],
+  ];
+  if (l.kind === 'business') items.push(['opening hours or availability', 'business-availability',
+    ['flexible', 'call'].includes(profile.availability) || Object.keys(profile.hours || {}).length]);
+  const missing = items.filter(([, , present]) => !present).map(([label]) => label);
+  if (editing) return `<details class="listing-checklist">
+    <summary>Listing checklist (${items.length - missing.length} of ${items.length} filled in)</summary>
+    <p>Only add details you want to make public. Leave out anything that does not apply.</p>
+    <ul>${items.map(([label, field, present]) => `<li>${present ? 'Added' : 'Optional'} · <a href="#${field}">${label}</a></li>`).join('')}</ul>
+  </details>`;
   return missing.length ? `<p class="muted">Optional details to add · ${missing.join(' · ')}</p>` : '';
 }
 
@@ -174,6 +182,7 @@ function editor(village, l, categories, moderator, form, matches = [], navigatio
     ${l.id && l.status !== 'published' ? `<p class="banner err">Hidden from visitors. Changes here only affect listing #${l.id}.
       ${moderator ? `<a href="${panel(village.slug)}">Check published listings</a> before editing.` : ''}</p>` : ''}
     ${alternatives}
+    ${l.id && !l.error ? completeness(l, true) : ''}
     ${!l.id && matches.length ? '<p>Check the existing listing before adding another with the same name.</p>' : ''}
     ${!l.id ? '<p>Publish an unclaimed listing on behalf of a local organisation.</p>' : ''}
     <form class="listing-form" method="post" action="${action}">
