@@ -46,7 +46,7 @@ export function handleHelp(request, env) {
       <p>For a new place, sign in and choose Suggest a listing. Only publish phone numbers and addresses meant for everyone. Leave someone else's listing unclaimed. A volunteer may review it before it appears.</p>
       <p>Choose Suggest a correction under About to email Village Hub without signing in. Include only public information.</p>
       <p>When editing your listing, open Listing checklist to find optional details. Opening times use UK time. Refresh the page to update the closing countdown.</p>
-      <p>To invite neighbours, open Share this village. Choose WhatsApp or copy the village link. Search terms and filters stay private.</p></section>
+      <p>To invite neighbours, open Share this village. Choose WhatsApp or Share. If your device has no sharing menu, Share copies the link or shows it for you to copy. Search terms and filters stay private.</p></section>
     <section class="card" id="owners"><h2>Village owners</h2>
       <p>Check the county and village before editing. To start a new community, <a href="${escapeHtml(home)}request-village">request a village</a>. Similar names may need a Site Owner to review them.</p>
       <ol><li>Open <a href="/manage?section=village">Village admin</a> and select your village. Ask a Site Owner to correct the county if needed.</li>
