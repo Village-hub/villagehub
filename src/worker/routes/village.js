@@ -148,7 +148,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
   const size = 24;
   const directory = { clock, kind, facilities: selected.map(([key]) => key), category: url.searchParams.get('category'), query: query.toLowerCase(),
     size, page: /^[1-9]\d{0,5}$/.test(rawPage) ? Number(rawPage) : 1 };
-  const { village, listings, categories, pins, recent, counts, events, later, groups, posts, resident } =
+  const { village, listings, categories, pins, recent, updated, counts, events, later, groups, posts, resident } =
     await villageHomeData(env, knownVillage, email, directory, dates, selection, slug);
   if (!knownVillage) {
     const unavailable = villageProblem(village, url, slug, env);
@@ -254,6 +254,11 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       <nav class="village-pins" aria-label="Recently added listings">${recent.map(l =>
         `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
     </section>` : ''}
+    ${!filters.length && page === 1 && updated.length ? `<section class="card">
+      <h2>Recently updated listings</h2>
+      <nav class="village-pins" aria-label="Recently updated listings">${updated.map(l =>
+        `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
+    </section>` : ''}
     ${feed}
     </div>
     ${calendar}
@@ -293,6 +298,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
         <article>
           <span class="category">${l.kind === 'group' ? 'Group' : 'Business'}${l.featured ? ' · Featured' : ''}</span>
           <h4><a href="/listings/${l.id}">${escapeHtml(l.title)}</a></h4>
+          ${l.checked ? '<strong class="category">Owner-confirmed details</strong>' : ''}
           ${ratingLink(l.average, l.review_count, l.id)}
           ${l.description ? `<p>${escapeHtml(shortSummary(l.description))}</p>` : ''}
           ${directoryDetails(l, localClock)}
@@ -361,6 +367,7 @@ async function renderListingPage(env, village, id, email, url) {
           ${shareLink('/listings/' + id, 'Listing')}
         </div>
         <h1>${escapeHtml(listing.title)}</h1>
+        ${listing.checked ? `<p><strong>Owner-confirmed details</strong> · ${escapeHtml(listing.checked.slice(0,10))}</p>` : ''}
         ${reviews.summary}
         <div class="place-actions">
           ${await saveControl(env, email, 'listing', id, Boolean(viewer?.saved))}

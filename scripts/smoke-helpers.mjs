@@ -106,7 +106,7 @@ assert.match(at('2027-06-06T15:00'), /Opens tomorrow at 09:00/);
 assert.doesNotMatch(at('2027-06-13T15:00'), /Opens tomorrow/);
 assert.match(at('2027-06-20T15:00'), /Opens tomorrow at 08:00/);
 assert.doesNotMatch(at('2027-06-07T12:00'), /Open now/);
-assert.match(at('2027-06-14T13:00'), /Closed today/);
+assert.match(at('2027-06-14T13:00'), /Closed today · Temporarily closed through 16\/06\/2027/);
 assert.doesNotMatch(at('2027-06-14T13:00'), /Open now/);
 assert.match(at('2027-06-21T07:30'), /Open now/);
 assert.doesNotMatch(at('2027-06-21T13:00'), /Open now/);

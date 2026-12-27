@@ -101,6 +101,18 @@ const selectedFeatures = { feature_wifi: 'yes', feature_beginners: 'yes', featur
   feature_delivery: 'yes', feature_unknown: 'yes' };
 db.exec("UPDATE villages SET moderation_level='auto' WHERE id=1");
 await visit(featureEdit, { ...clubDetails, ...selectedFeatures }, 302);
+const confirmPage = await visit('/manage?listings=hill&edit=1', null, 200, true);
+const version = confirmPage.match(/name="version" value="([a-f0-9]+)"/)[1];
+const confirmPath = '/api/manage/villages/hill/listings/1/confirm-details';
+await visit(confirmPath, { version: 'stale' }, 302);
+assert.doesNotMatch(await visit('/listings/1'), /Owner-confirmed/);
+await visit(confirmPath, { version }, 302);
+assert.match(await visit('/listings/1'), /Owner-confirmed details/);
+assert.match(await visit('/'), /Owner-confirmed details/);
+db.exec("SAVEPOINT changed; UPDATE listings SET created_at=datetime('now','-45 days'),title='New title' WHERE id=1");
+assert.doesNotMatch(await visit('/listings/1'), /Owner-confirmed/);
+assert.match(await visit('/'), /Recently updated listings/);
+db.exec("ROLLBACK TO changed; RELEASE changed");
 const publicClub = await visit('/listings/1');
 assert.match(publicClub, /Suggest a correction/);
 assert.match(publicClub, /mailto:contact@villagehub.uk\?subject=Listing%20correction%3A%20hill%20%231&amp;body=What%20needs/);
