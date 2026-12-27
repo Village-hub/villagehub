@@ -2,7 +2,9 @@
 
 Village Hub is already publicly readable. Invite a small group of friends to try the live site. Invitations identify who we ask for feedback. They do not restrict who can see listings or posts.
 
-## v0.18.0 UAT rehearsal
+## v0.18.0 beta checks
+
+Use the [signed-off checklist](ROADMAP.md#v0180---community-management). Ask participants to spot a temporary closure and find a restored meeting. Keep subscription tests on UAT. Production weekly emails remain disabled.
 
 Use synthetic UAT identities and the [owner guide](VILLAGE-OWNERS.md). Search for a business with punctuation removed. Check a duplicate and a genuinely different organisation. Test a pending decision on a phone. Ask a second person to find the weekly schedule and explain what will be published before confirming it.
 
