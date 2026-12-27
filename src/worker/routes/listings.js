@@ -276,7 +276,7 @@ export async function listingPage(env, email, params, url) {
       ${l.kind === 'group' ? `<a class="page-action" href="${esc(home)}/events/manage?listing_id=${l.id}#add-event">Add a meeting</a>` : ''}
       <a href="${esc(home)}/events/manage?listing_id=${l.id}">Manage events</a>` : ''}
   </nav>
-  ${ownsPage && published ? `<details class="card"><summary>Confirm published details</summary>
+  ${ownsPage && published ? `<details id="confirm-details" class="card"><summary>Confirm published details</summary>
     <p>Check the public page first. This badge tells visitors an owner checked the saved details. It does not verify identity. It expires after 180 days or when details change.</p>
     ${l.confirmed_at ? `<p>Last confirmed ${esc(formatUkDateTime(l.confirmed_at))}</p>` : ''}
     <form method="post" action="${endpoint(village.slug)}/${l.id}/confirm-details">

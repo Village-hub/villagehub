@@ -29,7 +29,7 @@ Residents can open **Suggest a correction** under About without signing in. The 
 
 Use **Village admin** for the dashboard and setup checklist. Villages with the most waiting decisions appear first. Check the village and business name above the decision. Pending listings are oldest first. Approval publishes the page. Rejection keeps it hidden. Use Recent activity to check a decision.
 
-In **My businesses and groups**, open your page to check its public details. Only a listing owner can confirm them. Save changes first and wait for any required approval. **Confirm published details** adds a dated owner statement, not an independent identity check. It expires after 180 days. Editing the profile or removing an owner clears it.
+In **My businesses and groups**, open your page to check its public details. Only a listing owner can confirm them. Save changes first and wait for any required approval. **Confirm published details** adds a dated owner statement, not an independent identity check. It expires after 180 days. For the last 30 days and after expiry, **Review details** appears on your dashboard. No reminder email is sent. Editing the profile or removing an owner clears it.
 
 Select **Cover photo and logo** to preview and describe a logo separately from your cover. Use a PNG, JPEG or WebP up to 5 MB. Allow space around the edges. Transparent areas appear white. Confirm permission and publish. Visiting the public listing shows the result. Report inappropriate images to the village owner.
 
@@ -50,3 +50,7 @@ Open **Share this village** to share the village homepage on WhatsApp or copy it
 Use the public link on a listing, event or update to share it. Never share a sign-in or moderation link. For automatic updates, copy the **RSS feed** link at the bottom of the village page into an RSS reader. A calendar app can subscribe to the village calendar instead.
 
 Check suggestions and reports regularly. Confirm the identity of another volunteer before granting a role. See [roles and permissions](ROLES.md). For help, use **Help** on the site or email contact@villagehub.uk with a public URL and a short explanation.
+
+## Dashboard shortcuts and weekly previews
+
+Village owners can add an event or post an update from their village controls. Listing owners use the shortcuts beside Manage page to publish for a specific organisation. In My villages, preview a joined village’s weekly subject and message before subscribing. Monday content can change. Test mode sends no email. Stop delivery from the preview or the joined village row.
