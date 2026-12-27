@@ -44,7 +44,9 @@ export function handleHelp(request, env) {
     <section class="card" id="listings"><h2>Businesses and groups</h2>
       <p>Search your village first. If you represent an existing organisation, open its page and choose Claim this listing if available. If someone else manages it, contact us below.</p>
       <p>For a new place, sign in and choose Suggest a listing. Only publish phone numbers and addresses meant for everyone. Leave someone else's listing unclaimed. A volunteer may review it before it appears.</p>
-      <p>Use Report incorrect information on the listing to send a private correction.</p></section>
+      <p>Choose Suggest a correction under About to email Village Hub without signing in. Include only public information.</p>
+      <p>When editing your listing, open Listing checklist to find optional details. Opening times use UK time. Refresh the page to update the closing countdown.</p>
+      <p>To invite neighbours, open Share this village. Choose WhatsApp or copy the village link. Search terms and filters stay private.</p></section>
     <section class="card" id="owners"><h2>Village owners</h2>
       <p>Check the county and village before editing. To start a new community, <a href="${escapeHtml(home)}request-village">request a village</a>. Similar names may need a Site Owner to review them.</p>
       <ol><li>Open <a href="/manage?section=village">Village admin</a> and select your village. Ask a Site Owner to correct the county if needed.</li>
