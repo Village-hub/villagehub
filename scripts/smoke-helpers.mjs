@@ -98,7 +98,13 @@ const split = new URLSearchParams({
 });
 const venue = { profile_json: parseProfile(split).json };
 const at = stamp => publicProfile(venue, Date.parse(stamp + 'Z'));
-assert.match(at('2027-06-07T13:00'), /Open now/);
+assert.match(at('2027-06-07T13:00'), /Open now · Closes at 18:00/);
+assert.match(at('2027-06-07T10:30'), /Closes in 30 minutes/);
+assert.match(at('2027-06-07T16:59'), /Closes in 1 minute</);
+assert.match(at('2027-06-07T11:00'), /Opens today at 14:00/);
+assert.match(at('2027-06-06T15:00'), /Opens tomorrow at 09:00/);
+assert.doesNotMatch(at('2027-06-13T15:00'), /Opens tomorrow/);
+assert.match(at('2027-06-20T15:00'), /Opens tomorrow at 08:00/);
 assert.doesNotMatch(at('2027-06-07T12:00'), /Open now/);
 assert.match(at('2027-06-14T13:00'), /Closed today/);
 assert.doesNotMatch(at('2027-06-14T13:00'), /Open now/);
