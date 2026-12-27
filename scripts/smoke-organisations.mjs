@@ -213,7 +213,7 @@ await action(id + '/archive', match);
 await home(publicPath, '', null, 404);
 assert.ok(!(await home()).includes('New name'));
 assert.ok(!(await home('/events/' + eventId)).includes('New name'));
-assert.ok((await get('/?q=smokeorg')).includes('Be the first to suggest a listing'));
+assert.ok((await get('/?q=smokeorg')).includes('0 published listings'));
 await action(id + '/edit', match, edit, false);
 await action(id + '/restore', match);
 assert.ok((await home()).includes('New name'));

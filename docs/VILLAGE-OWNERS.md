@@ -11,7 +11,7 @@ Search by name or postcode and check the county, especially if two places have t
 1. Open **Manage**, then **Village admin**. Check the name under **Village management**. A Site Owner can correct a county under **Village locations and listings**. Changing it changes public links.
 2. Open **Welcome and local resources · Announcement**. Write a **Village description** of up to 160 characters. For example, “Find local shops, walking groups and events around the village green.” Keep time-sensitive news in an announcement with an end date.
 3. Add a welcome and useful public links, then choose **Save public details**. Leave optional fields blank to remove them.
-4. Open a signed-out window. Check the homepage card shows the name, county, description and published count. Follow the village name and check the welcome. A blank description leaves the county visible.
+4. Open a signed-out window. Check the homepage card shows the name, county and published count. Follow the village name to check the description and welcome.
 
 ## 3. Add and review listings
 
