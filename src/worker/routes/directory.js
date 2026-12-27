@@ -21,9 +21,19 @@ import { pageTrail } from '../lib/navigation.js';
 import { COUNTIES, countyName } from '../lib/counties.js';
 import { residentHome } from './residents.js';
 
+function cardName(name) {
+  // Preserve intentional mixed case and acronyms.
+  return escapeHtml(name === name.toLowerCase() ? name.replace(/(^|[ -])\p{Ll}/gu, s => s.toUpperCase()) : name);
+}
+
+function activity(count) {
+  return Number(count) ? Number(count) + ' published ' + (Number(count) === 1 ? 'listing' : 'listings')
+    : 'Be the first to suggest a listing';
+}
+
 function summary(v) {
   const text = Array.from((v.description || '').trim());
-  return text.length ? '<p>' + escapeHtml(text.slice(0, 160).join('')) + (text.length > 160 ? '…' : '') + '</p>' : '';
+  return text.length ? '<p>' + escapeHtml(text.slice(0, 160).join('')) + (text.length > 160 ? '…' : '') + '</p>' : '<p>Explore local news, events and groups.</p>';
 }
 
 function countiesFor(villages) {
@@ -41,8 +51,8 @@ export async function handleCounties(request, env, county) {
   const links = [['/', 'Village Hub']];
   if (county) links.push(['/counties', 'Counties']);
   const results = county ? villages.map(v => `<article class="card">
-    <h2><a class="back-link" href="${villageHref(v, url, env)}">${escapeHtml(v.name)}</a></h2>
-    ${summary(v)}<p>${v.listing_count} published ${v.listing_count === 1 ? 'listing' : 'listings'}</p></article>`).join('') :
+    <h2><a class="back-link" href="${villageHref(v, url, env)}">${cardName(v.name)}</a></h2>
+    ${summary(v)}<p>${activity(v.listing_count)}</p></article>`).join('') :
     countiesFor(villages);
   const body = `${pageTrail(links, title)}<h1>${escapeHtml(title)}</h1>
     ${county ? '' : '<p>Choose a county to see its villages. The number shows how many have joined.</p>'}
@@ -84,10 +94,10 @@ export async function handleDirectory(request, env) {
   // count line stays close after each href (smoke-directory scans a 300-char window).
   const cards = villages.map((v) => `
           <article class="card village-card">
-            <h3><a href="${villageHref(v, url, env)}">${escapeHtml(v.name)}</a></h3>
+            <h3><a href="${villageHref(v, url, env)}">${cardName(v.name)}</a></h3>
             ${v.county ? `<p class="village-county">${escapeHtml(countyName(v.county))}</p>` : ''}
             ${summary(v)}
-            <p>${Number(v.listing_count)} published ${Number(v.listing_count) === 1 ? 'listing' : 'listings'}</p>
+            <p>${activity(v.listing_count)}</p>
           </article>`).join('');
 
   const ctaCard = `
