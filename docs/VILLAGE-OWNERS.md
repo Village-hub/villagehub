@@ -29,7 +29,7 @@ Residents can open **Suggest a correction** under About without signing in. The 
 
 Choose the correct organiser when creating an event. Check the UK date, time and repeat dates in Preview. To cancel one occurrence, select that date only and check the review screen. Cancel keeps the series intact.
 
-Open **Share this village** to share the village homepage on WhatsApp or copy its address without search terms. If your browser has no copy button, copy the **Village link** manually.
+Open **Share this village** to share the village homepage on WhatsApp or copy its address without search terms. Choose **Share** to open your device’s sharing menu. If unavailable, Share copies the link or shows the address for you to copy. With scripts disabled, copy the **Village link** manually.
 
 Use the public link on a listing, event or update to share it. Never share a sign-in or moderation link. For automatic updates, copy the **RSS feed** link at the bottom of the village page into an RSS reader. A calendar app can subscribe to the village calendar instead.
 

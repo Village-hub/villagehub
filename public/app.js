@@ -76,34 +76,34 @@ for (const link of document.querySelectorAll('a[data-share]')) {
   const url = link.href;
   const status = document.createElement('span');
   status.setAttribute('role', 'status');
-  const action = (label, run) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = label;
-    button.addEventListener('click', async () => {
-      status.textContent = '';
-      try {
-        await run();
-      } catch (error) {
-        if (error.name === 'AbortError') return;
-        const address = document.createElement('input');
-        address.readOnly = true;
-        address.value = url;
-        address.setAttribute('aria-label', 'Public link to copy');
-        address.size = 10;
-        status.textContent = 'Copy this address: ';
-        status.append(address, link);
-        address.focus();
-        address.select();
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Share';
+  button.addEventListener('click', async () => {
+    status.textContent = '';
+    try {
+      if (navigator.share && (!navigator.canShare || navigator.canShare({ url }))) {
+        await navigator.share({ url });
+        return;
       }
-    });
-    return button;
-  };
-  const controls = [];
-  if (navigator.share) controls.push(action('Share', () => navigator.share({ url })));
-  if (navigator.clipboard?.writeText) controls.push(action('Copy link', async () => {
-    await navigator.clipboard.writeText(url);
-    status.textContent = 'Link copied';
-  }));
-  if (controls.length) link.replaceWith(...controls, status);
+    } catch (error) {
+      // Cancelling the share sheet should leave the clipboard alone.
+      if (error.name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      status.textContent = 'Link copied';
+    } catch {
+      const address = document.createElement('input');
+      address.readOnly = true;
+      address.value = url;
+      address.setAttribute('aria-label', 'Public link to copy');
+      address.size = 10;
+      status.textContent = 'Copy this address: ';
+      status.append(address, link);
+      address.focus();
+      address.select();
+    }
+  });
+  link.replaceWith(button, status);
 }
