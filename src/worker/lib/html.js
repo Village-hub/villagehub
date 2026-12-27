@@ -181,7 +181,8 @@ form, fieldset, input, select, textarea { min-width:0; max-width:100%; }
   .event-editor select { display:block; max-width:100%; padding:.6rem; }
 }
 .share-actions { display:inline-flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
-.share-actions button { background:none; color:var(--green); border:1px solid currentColor; margin:0; padding:.4rem .75rem; }
+.share-actions button { background:var(--green); color:white; border:1px solid transparent; margin:0; padding:.4rem .75rem; min-height:44px; font-weight:700; }
+.share-actions button:hover { background:#203819; }
 .schedule strong { color:var(--green); }
 @media(max-width: 560px) {
   .slots { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); }
