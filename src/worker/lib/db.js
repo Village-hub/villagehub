@@ -877,7 +877,7 @@ const sectionFields = [
   'id title featured category_name kind owner_user_id profile_json description total review_count average',
   'category', 'id title', 'day count', 'id title starts_at location organiser',
   'slug title', 'id body featured created_at listing_id starts_at location publisher',
-  'total', 'id title starts_at location organiser',
+  'total', 'id title', 'id title starts_at location organiser',
 ];
 
 function homeSnapshot(queries) {
@@ -917,6 +917,10 @@ export async function villageHomeData(env, village, email, directory, calendar, 
       params: [villageId] },
     publicPostsQuery(villageId, feed.size + 1, null, feed),
     residentStatusQuery(villageId, email),
+    { sql: `SELECT id, title FROM listings
+      WHERE village_id = ? AND status = 'published' AND archived_at IS NULL
+        AND pinned = 0 AND created_at >= datetime('now', '-30 days')
+      ORDER BY created_at DESC, id DESC LIMIT 3`, params: [villageId] },
   ];
   if (month === current) queries.push({
     sql: eventSummary + " AND e.starts_at >= datetime('now') ORDER BY e.starts_at,e.id LIMIT 4",
@@ -933,8 +937,8 @@ export async function villageHomeData(env, village, email, directory, calendar, 
   } else {
     rows = (await batch(env, queries)).map(result => result.results);
   }
-  const [listings, categories, pins, counts, events, groups, posts, [resident], upcoming = []] = rows;
-  return { village, listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident, later: upcoming.filter(e => e.starts_at >= until) };
+  const [listings, categories, pins, counts, events, groups, posts, [resident], recent, upcoming = []] = rows;
+  return { village, listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident, recent, later: upcoming.filter(e => e.starts_at >= until) };
 }
 
 export function publicEvent(env, villageId, id) {
