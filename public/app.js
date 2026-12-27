@@ -156,7 +156,8 @@ for (const panel of document.querySelectorAll('details[data-logo]')) {
       return;
     }
     try {
-      const image = await createImageBitmap(file);
+      const { openPhoto, compress } = await import('/cover-preview/resize.mjs');
+      const image = await openPhoto(file);
       if (input.files[0] !== file) { image.close(); return; }
       const ratio = 160 / Math.max(image.width, image.height);
       const w = image.width * ratio, h = image.height * ratio;
@@ -165,9 +166,8 @@ for (const panel of document.querySelectorAll('details[data-logo]')) {
       ctx.fillRect(0, 0, 160, 160);
       ctx.drawImage(image, (160-w)/2, (160-h)/2, w, h);
       image.close();
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.82));
+      const blob = await compress(canvas, 32000);
       if (input.files[0] !== file) return;
-      if (blob?.type !== 'image/webp' || blob.size > 32000) throw Error();
       preview = blob;
       publish.disabled = canvas.hidden = false;
       status.textContent = 'Check the preview before publishing.';
