@@ -169,7 +169,7 @@ export function profileFields(json, form) {
     }).join('')}
     </fieldset>
     <details class="profile"${exceptions.length || specialSlots.some(i => form?.get('fromDate_' + i)) ? ' open' : ''}>
-      <summary>Holiday closures and special hours</summary>
+      <summary>Temporary closures and special hours</summary>
       <p>Leave the last date blank for one day. Leave both times blank for a closure. These dates override normal hours. Clear a row to remove it.</p>
       ${specialSlots.map(i => `<fieldset><legend>Exception ${i + 1}</legend>
         <div class="slots"><label>First date<input type="date" name="fromDate_${i}" value="${value('fromDate_' + i, exceptions[i]?.from)}"></label>
@@ -233,6 +233,9 @@ function businessStatus(profile, { today, active, local, date, override }) {
   if (next) return 'Opens today at ' + next;
   const tomorrow = scheduleClock(Date.parse(date + 'T12:00:00Z') + 86400000);
   const start = scheduleAt(profile, tomorrow).today?.start;
+  if (override && !override.start && override.until > date) {
+    return 'Closed today · Temporarily closed through ' + override.until.split('-').reverse().join('/');
+  }
   const closed = today?.start ? 'Closed now' : override || today?.mode === 'closed' ? 'Closed today' : '';
   if (start) return (closed ? closed + ' · ' : '') + 'Opens tomorrow at ' + start;
   return closed || 'Hours unknown';
