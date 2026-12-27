@@ -4,6 +4,8 @@
 
 [v0.17.0](https://github.com/Village-hub/villagehub/releases/tag/v0.17.0) brings county browsing, facility filters, event shortcuts, simpler sharing and a help centre to [Tideswell](https://villagehub.uk/derbyshire/tideswell). See the [release checklist](docs/ROADMAP.md#v0170---mobile-usability-and-recovery). See the [first steps for village owners](docs/VILLAGE-OWNERS.md). Use synthetic data only on [UAT](https://uat.villagehub.uk/derbyshire/tideswell). See the [beta guide](docs/BETA.md).
 
+[0.18.0 on UAT](docs/ROADMAP.md#v0180---community-management) adds village dashboards, listing checks and logos, reviewed meeting schedules, cancellation notices and weekly email previews. See [owner instructions](docs/VILLAGE-OWNERS.md) and [deployment limits](docs/DEPLOYMENT.md#v0180-release-checks).
+
 Village Hub is an open-source community directory. Anyone can browse [the villages](https://villagehub.uk/), read local news and events, and find businesses and groups. [Tideswell](https://villagehub.uk/?q=Tideswell) is the first village.
 
 A Cloudflare Worker serves HTML from [routes](src/worker/routes/) and uses D1 for storage. Shared [libraries](src/worker/lib/) handle permissions, email and data access. Styles and optional browser behaviour live in [public](public/).

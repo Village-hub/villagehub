@@ -135,3 +135,9 @@ Show the county and optional public description instead of printing each URL. Th
 ## 2026-12-27 - Final v0.17.0 sign-off
 
 The maintainer signed off [UAT revision f3e272e](https://github.com/Village-hub/villagehub/actions/runs/52090110634) on 27 December 2026. The final card design (#193) supersedes the earlier description on directory cards. Show the linked name, assigned county and published count, including zero. Keep the description on the village page. Share (#194) opens the device menu where supported. Otherwise copy the public URL or offer manual selection. Cancelling leaves the clipboard untouched. The release keeps schema 0027 and the existing hosting plan.
+
+## 0.18 community management
+
+27 December 2026. Owner confirmation is a dated self-attestation, distinct from an identity check or contributor badge. Keep review before generating four weeks of group dates. Cancellation leaves a visible event with its original calendar UID. Logos share existing R2 and Images reservations. Digests use the existing mail adapter and a bounded, production-only scheduler. See [capacity](PERFORMANCE.md#018-free-tier-review).
+
+Facebook remains a research item. An embedded [Page Plugin](https://developers.facebook.com/docs/plugins/page-plugin/) would require a click before contacting Meta, a privacy and CSP review, keyboard testing and a plain link fallback. Current timeline availability was not verified. An authorised [Pages API](https://developers.facebook.com/docs/pages-api/posts/) integration would need Page access, permission review including pages_read_engagement, protected tokens, revocation, attribution and reconciliation of edits and removals. Costs and approval are unconfirmed. Keep local publishing and normal Page links. No SDK, token storage, scraping or automatic import. [Groups API retirement](https://developers.facebook.com/docs/graph-api/changelog/version19.0/) leaves Groups link-only.

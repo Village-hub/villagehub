@@ -27,7 +27,23 @@ Residents can open **Suggest a correction** under About without signing in. The 
 
 ## 4. Publish and maintain
 
-Choose the correct organiser when creating an event. Check the UK date, time and repeat dates in Preview. To cancel one occurrence, select that date only and check the review screen. Cancel keeps the series intact.
+Use **Village admin** for the dashboard and setup checklist. Villages with the most waiting decisions appear first. Check the village and business name above the decision. Pending listings are oldest first. Approval publishes the page. Rejection keeps it hidden. Use Recent activity to check a decision.
+
+In **My businesses and groups**, open your page to check its public details. Only a listing owner can confirm them. Save changes first and wait for any required approval. **Confirm published details** adds a dated owner statement, not an independent identity check. It expires after 180 days. Editing the profile or removing an owner clears it.
+
+Select **Cover photo and logo** to preview and describe a logo separately from your cover. Use a PNG, JPEG or WebP up to 5 MB. Allow space around the edges. Transparent areas appear white. Confirm permission and publish. Visiting the public listing shows the result. Report inappropriate images to the village owner.
+
+For a temporary closure, open **Temporary closures and special hours** under regular hours. Enter the first and last dates and leave both times blank. Normal hours resume after the last date. Recently updated listings show up to three changed public pages from the past 30 days, skipping pins and pages already shown as new.
+
+When posting, choose the organiser and **Preview post**. Check the name and village. Edit the text if necessary, then publish. The preview does not save a draft. Browsers may warn about unsaved changes. Do not rely on a warning when closing a mobile app.
+
+## 5. Meetings and cancellations
+
+Open a published group and save its regular weekly meeting times. Choose **Add a meeting**, then **Review four weeks of meetings**. Check the UK dates and special closures before publishing. The calendar skips existing entries for that group at the same time. Repeat to extend the calendar. Later changes to weekly times do not rewrite previously published events.
+
+Choose **Cancel this date** in Manage events, then **Publish cancellation** to keep a visible notice and send a cancellation status in calendar downloads. The date leaves the series. Delete removes the entry after a separate review. A downloaded file cannot update itself. Subscribers see changes when their calendar app refreshes.
+
+To print a local notice, choose an event range or month and use the browser print command. Print each page separately.
 
 Open **Share this village** to share the village homepage on WhatsApp or copy its address without search terms. Choose **Share** to open your device’s sharing menu. If unavailable, Share copies the link or shows the address for you to copy. With scripts disabled, copy the **Village link** manually.
 
