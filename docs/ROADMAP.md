@@ -20,7 +20,10 @@ Production stays on [v0.17.0](https://github.com/Village-hub/villagehub/releases
 - [ ] Check regular group meetings, exceptions, cancellation notices, calendar subscriptions and printed agendas.
 - [ ] Test owner confirmation, listing logos, recent changes and temporary closures. Check visibility after withdrawal, suspension and ownership changes.
 - [ ] Rehearse optional digests without sending email. Check sign-up, opt-out and erasure.
-- [ ] Review capacity, Facebook feasibility and restore evidence. Record the exact UAT revision for sign-off.
+- [x] Review [free-tier capacity and restore evidence](PERFORMANCE.md#018-free-tier-review) and [Facebook feasibility](DECISIONS.md#018-community-management).
+- [ ] Record the integrated UAT commit and maintainer sign-off. Keep live digest delivery off pending the [operator checks](DEPLOYMENT.md#v0180-release-checks).
+
+Implementation covers versioning (#197), management and publishing (#198), meetings (#199), owner confirmations and closures (#200), logos (#201) and resident digests. The [owner guide](VILLAGE-OWNERS.md) explains each workflow.
 
 ## v0.17.0 - Mobile usability and recovery
 

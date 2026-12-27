@@ -2,6 +2,12 @@
 
 Village Hub is already publicly readable. Invite a small group of friends to try the live site. Invitations identify who we ask for feedback. They do not restrict who can see listings or posts.
 
+## v0.18.0 UAT rehearsal
+
+Use synthetic UAT identities and the [owner guide](VILLAGE-OWNERS.md). Search for a business with punctuation removed. Check a duplicate and a genuinely different organisation. Test a pending decision on a phone. Ask a second person to find the weekly schedule and explain what will be published before confirming it.
+
+In Manage, open **My villages and saved items**. Join a test village first. Preview the weekly email, subscribe and stop. Only the selected account should see its choice. Verify that leaving clears the subscription. UAT never sends the digest. Record keyboard, screen reader and real device findings separately.
+
 ## v0.17.0 beta checks
 
 Use the [UAT task list](ROADMAP.md#v0170---mobile-usability-and-recovery) with isolated test data. Keep the public beta on production. After promotion, ask participants to find a group, remove a search filter and find a saved event. Ask what they expect others can see. Avoid recording email addresses and sign-in links.

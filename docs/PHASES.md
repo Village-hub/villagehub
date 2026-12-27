@@ -119,7 +119,7 @@ Growth feature set for when the site scales: village owners creating unclaimed c
 
 ### Calendar & events
 - [x] Published local organisers on events, calendar filters and attribution in both ICS outputs.
-- [ ] Recurring meeting expansion *(future consideration)* — generate next N occurrences from structured weekly schedules instead of manual duplicate rows (Decision Log 2026-12-08 keeps recurrence = multiple rows for now); revisit once hours are structured
+- [x] #199 creates four weeks of meetings from the weekly group schedule after review. Keep individual event rows for cancellations and calendar feeds.
 
 ### Villages & governance
 - [x] Village Facebook links shipped in migration `0010` with host validation and directory and village rendering.

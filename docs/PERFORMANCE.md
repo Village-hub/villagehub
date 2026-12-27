@@ -171,3 +171,21 @@ An 84 × 84 palette PNG generated in memory was 5,363 bytes. Substituting it in 
 - [ ] **P08 · Limit owner and discovery pages.** `routes/manage.js` renders large administrative sections even when collapsed. Load queues and registry pages on demand with server-rendered links and counts. Page the apex list in `routes/directory.js:44` as it grows. Verify a Site Owner can reach the last village, stale decisions remain safe and ordinary residents receive no admin data. Keep sitemap discovery complete.
 - [ ] **P09 · Reduce database waits.** Trace the seven home statements and 13 dashboard statements separately. Inspect query plans and D1 rows read for listing counts, month ranges and the ranked feed in `lib/db.js:159` with long histories and deep pages. Compare batching or overlapping independent reads after access checks. Accept changes only with lower measured latency or reads, unchanged authorisation and consistent sort order. Avoid speculative indexes and extra writes.
 - [ ] **P10 · Keep regression evidence.** Repeat the matrix on a quiet machine and UAT. Include slow mobile, enlarged text, authenticated dashboards, long names, dense feeds, covers and no JavaScript. Exercise search, paging, save, sign-in and form errors. Record interaction latency and layout shift as well as initial paint. Proposed field targets at the 75th percentile are LCP ≤2.5 s, INP ≤200 ms and CLS ≤0.1. Keep noisy timing comparisons outside pass/fail CI. Add deterministic checks for query growth, asset sizes and navigation state. Link focused PRs and smoke results here.
+
+## 0.18 free tier review
+
+Reviewed 27 December 2026. These are plan ceilings and application controls. Check actual account usage in each dashboard before expanding the pilot.
+
+| Resource | Free allowance | 0.18 control |
+|---|---|---|
+| [Workers](https://developers.cloudflare.com/workers/platform/limits/) | 100,000 requests/day and 10 ms CPU per HTTP request | Generate meetings only on review and confirmation. Process at most one digest per scheduled invocation. Watch CPU errors and cold requests. |
+| [D1](https://developers.cloudflare.com/d1/platform/pricing/) | 5 million rows read and 100,000 written daily, 5 GB total, [500 MB per database](https://developers.cloudflare.com/d1/platform/limits/) | Index recent edits. A meeting action expands at most 28 days with two sessions per day. Check rows read, index writes and storage. |
+| [Standard R2](https://developers.cloudflare.com/r2/pricing/) | 10 GB-month, 1 million Class A and 10 million Class B requests per month | Covers and logos share existing cumulative reservations of 5 GB, 500,000 writes and 5 million reads. Logo uploads are limited to 32 KB. Other account usage can consume the same allowance. |
+| [Images](https://developers.cloudflare.com/images/pricing/) | 5,000 unique transformations per month | Shared limit of 150 upload attempts/day allows at most 4,650 validations in 31 days. Keep the remaining allowance for other uses. |
+| [Brevo](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan) | 300 sends/day | Up to 10 digest attempts on Monday. With 200 sign-in requests that leaves at most 90 for alerts and other sends. Check actual use and leave delivery disabled if headroom is uncertain. |
+
+Local Edge review used synthetic accounts on seven management and calendar screens, five widths from 320 to 1366 CSS pixels and 100%, 150% and 200% text. No page overflow was observed with details open. Checked post preview, unsaved changes, print styles and focus. Physical devices and screen readers still need participant testing.
+
+A local Wrangler sample with five warm requests per route measured median elapsed times of 8 ms for the homepage, 10 ms for Tideswell, 8 ms for upcoming events and 5 ms for sign-in. These include local I/O and do not measure deployed CPU. The earlier large-village CPU risk remains open.
+
+The 0.18 rehearsal upgraded an isolated seeded local database from 0027 through 0030. A local D1 SQL export restored to plain SQLite. Integrity, foreign keys, Tideswell and listing ownership passed. This exercises the SQL recovery path only. It does not test production decryption or recovery of R2 objects.
