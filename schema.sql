@@ -69,3 +69,5 @@
 -- 0028 listings.confirmed_at expires after 180 days. Changes and owner removal clear confirmation.
 -- 0029 listings.logo_key and logo_alt use the existing cover budget and R2 binding.
 -- 0030 digest_choices stores one opted-in village per account. digest_slots tracks the last reserved day per slot.
+
+-- 0031 events.cancelled and calendar_sequence track individual cancellations and restorations.

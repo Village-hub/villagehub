@@ -41,7 +41,7 @@ When posting, choose the organiser and **Preview post**. Check the name and vill
 
 Open a published group and save its regular weekly meeting times. Choose **Add a meeting**, then **Review four weeks of meetings**. Check the UK dates and special closures before publishing. The calendar skips existing entries for that group at the same time. Repeat to extend the calendar. Later changes to weekly times do not rewrite previously published events.
 
-Choose **Cancel this date** in Manage events, then **Publish cancellation** to keep a visible notice and send a cancellation status in calendar downloads. The date leaves the series. Delete removes the entry after a separate review. A downloaded file cannot update itself. Subscribers see changes when their calendar app refreshes.
+Choose **Cancel this date** in Manage events, then **Publish cancellation** to keep a visible notice and send a cancellation status in calendar downloads. The date leaves the series. Editing its title keeps it cancelled. Choose **Restore date** to reinstate it as a standalone event with the same calendar ID. The four-week review marks published, missing and cancelled dates. Only missing dates are added. Delete removes the entry after a separate review. A downloaded file cannot update itself. Subscribers see changes when their calendar app refreshes.
 
 To print a local notice, choose an event range or month and use the browser print command. Print each page separately.
 
