@@ -171,9 +171,25 @@ async function villageSettings(env, email, url, owned, siteOwner) {
     );
   }
 
-  const listingAdmin = queues.length ? `<section class="card"><h2>Village locations and listings</h2>
+  const total = field => queues.reduce((sum, v) => sum + Number(v[field]), 0);
+  const listingAdmin = queues.length ? `<section class="card"><h2>Village dashboard</h2>
+    <dl class="village-stats">
+      ${[['published', 'Published listings'], ['upcoming', 'Upcoming events'], ['pending', 'Awaiting review'], ['requests', 'Ownership requests']]
+        .map(([key, label]) => `<div><dt>${label}</dt><dd>${total(key)}</dd></div>`).join('')}
+    </dl>
+    <details class="settings-row"><summary>Village owner checklist</summary>
+      <ol><li>Check the county and location below. Ask a Site Owner to correct the county.</li>
+      <li>Under Village management, add a welcome and local resources. Choose who reviews new listings.</li>
+      <li>Check existing listings before adding a page. Invite the organisation to claim it.</li>
+      <li>Check ownership requests, reviews and recent activity regularly.</li></ol>
+      <a href="/help#owners">Owner help</a>
+    </details>
+    <h2>Village locations and listings</h2>
     <p>Select a village to update its location, edit listings, review suggestions and handle ownership requests. New listings you add here are public and unclaimed.</p>
-    ${queues.map(v => `<details class="settings-row"${queues.length === 1 ? ' open' : ''}><summary>${escapeHtml(v.name)} · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'} · ${escapeHtml(countyName(v.county) || 'County not set')}</summary>
+    ${queues.sort((a,b) => (b.pending + b.requests) - (a.pending + a.requests)).map(v => `<details class="settings-row"${queues.length === 1 ? ' open' : ''}><summary>${escapeHtml(v.name)} · ${v.pending} pending listing${v.pending === 1 ? '' : 's'} · ${v.requests} ownership request${v.requests === 1 ? '' : 's'} · ${escapeHtml(countyName(v.county) || 'County not set')}</summary>
+      ${v.last_activity ? '<p>Last management activity: ' + escapeHtml(v.last_activity) + ' UTC</p>' : ''}
+      ${v.pending ? `<p><a class="back-link" href="/manage?listings=${encodeURIComponent(v.slug)}&amp;status=pending">Review pending listings</a></p>` : ''}
+      ${v.requests ? `<p><a class="back-link" href="/manage?listings=${encodeURIComponent(v.slug)}">Review ownership requests</a></p>` : ''}
       ${villageLocationForm(v, 'village', siteOwner)}
       <a href="/manage?listings=${encodeURIComponent(v.slug)}">Manage listings in ${escapeHtml(v.name)}</a>
       <p>${v.published} published · ${v.upcoming} upcoming events · <a href="/manage?listings=${encodeURIComponent(v.slug)}&amp;history=1">Recent activity</a></p>
@@ -281,7 +297,7 @@ async function organisationFinder(env, url) {
     </section>`;
   }
   return htmlPage('Find your organisation', `<p><a href="/manage">Back to Manage</a></p>
-    <h1>Find your organisation</h1><p>Check the directory before adding a new listing.</p>
+    <h1>Find your organisation</h1><p>Is your business or group already here? Search for its name before adding a page. Claim a match only if you manage it. Your sign-in email stays private from visitors.</p>
     <form method="get" action="/manage" class="card">
       <input type="hidden" name="organisation" value="1">
       <label>Village<select name="village" required><option value="">Choose a village</option>
@@ -596,7 +612,7 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
       <p><a href="/manage?listings=${encodeURIComponent(v.slug)}&amp;edit=new">Create a business or club/group page</a></p>
       <p><a href="/manage?listings=${encodeURIComponent(v.slug)}">Manage pages and pin them above the village feed</a></p>
       <p class="muted"><code>${escapeHtml(v.slug)}</code></p>
-      <h3>Pending listings</h3>
+      <h3>Pending listings</h3><p>Oldest first. Approval makes the details public. Rejection keeps them hidden.</p>
       ${queue}
       <h3>Village feed (recent)</h3>
       ${postList}

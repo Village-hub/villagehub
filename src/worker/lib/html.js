@@ -200,6 +200,15 @@ button, summary, .back-link, #bookmark { scroll-margin-block:6rem 2rem; }
 .form-problem a { color:inherit; }
 :target, :focus-visible { scroll-margin-block:6rem 2rem; }
 :is(input,select,textarea,fieldset):target { outline:3px solid #9d301c; outline-offset:3px; }
+.village-stats { display:grid; gap:.65rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); }
+.village-stats div { background:#eef4ec; border-radius:.65rem; padding:.8rem; overflow-wrap:anywhere; }
+.village-stats dd { margin:0; font-size:1.65rem; font-weight:bold; color:var(--green); }
+.settings-row summary, .listing-checklist summary { padding-block:.8rem; cursor:pointer; overflow-wrap:anywhere; }
+@media(max-width:560px) {
+  .settings-row a, .listing-checklist a { display:inline-flex; align-items:center; min-height:44px; overflow-wrap:anywhere; }
+  .listing-actions { gap:.8rem; flex-wrap:wrap; }
+  .manage-sections :is(summary,li,p,form), .event-editor { overflow-wrap:anywhere; min-width:0; }
+}
 @media (forced-colors:active) { :focus-visible { outline:3px solid Highlight; } }
 </style>
 </head>

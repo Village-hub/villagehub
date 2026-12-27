@@ -608,10 +608,15 @@ export function listingCategories(env, villageId) {
   return getAll(env, 'SELECT id, name FROM categories WHERE village_id = ? ORDER BY sort_order, name', [villageId]);
 }
 
+// Only fixed SQL expressions are passed here. User input stays bound.
+const comparableName = field => [' ', '-', '.', "'", ','].reduce(
+  (sql, char) => "replace(" + sql + ", '" + char.replace("'", "''") + "', '')",
+  "lower(replace(" + field + ", '&', 'and'))");
+
 export function publishedNamesakes(env, villageId, title) {
   return getAll(env, `SELECT id, title, owner_user_id IS NULL AS available FROM listings WHERE village_id = ?
     AND status = 'published' AND archived_at IS NULL
-    AND replace(trim(title), ' ', '') = replace(trim(?), ' ', '') COLLATE NOCASE ORDER BY id`, [villageId, title]);
+    AND ${comparableName('title')} = ${comparableName('?')} ORDER BY id`, [villageId, title]);
 }
 
 export function onboardingVillages(env) {
@@ -663,7 +668,9 @@ export async function shareOrganisation(env, source, destination, email, refresh
 export function findOrganisations(env, villageId, title) {
   return getAll(env, `SELECT id,title,kind,owner_user_id IS NULL AS available FROM listings
     WHERE village_id = ? AND status = 'published' AND archived_at IS NULL
-    AND instr(lower(title),lower(?)) > 0 ORDER BY title COLLATE NOCASE LIMIT 20`, [villageId, title]);
+    AND (instr(lower(title),lower(?)) > 0 OR
+      (${comparableName('?')} <> '' AND instr(${comparableName('title')},${comparableName('?')}) > 0))
+    ORDER BY title COLLATE NOCASE LIMIT 20`, [villageId, title, title, title]);
 }
 
 export function setListingPin(env, villageId, id, pinned) {
@@ -695,7 +702,7 @@ export function villageActivity(env, slug) {
 }
 
 export function villageListings(env, villageId) {
-  return getAll(env, `SELECT id, title, kind, status, pinned, pin_order, category_id, archived_at, owner_user_id, description, url, profile_json
+  return getAll(env, `SELECT id, title, kind, status, created_at, pinned, pin_order, category_id, archived_at, owner_user_id, description, url, profile_json
     FROM listings WHERE village_id = ? ORDER BY archived_at IS NOT NULL, title COLLATE NOCASE`, [villageId]);
 }
 
@@ -868,6 +875,7 @@ export function myPendingClaims(env, email) {
 export function listingQueues(env, email, siteOwner) {
   return getAll(env, `SELECT v.name, v.slug, v.county, v.place, v.postcode_districts, v.latitude, v.longitude,
     COUNT(c.id) AS requests,
+    (SELECT g.created_at FROM governance_events g WHERE g.village_slug=v.slug ORDER BY g.id DESC LIMIT 1) AS last_activity,
     (SELECT count(*) FROM listings b WHERE b.village_id = v.id
       AND b.status = 'published' AND b.archived_at IS NULL) AS published,
     (SELECT count(*) FROM events e LEFT JOIN listings b ON b.id = e.listing_id AND b.village_id = v.id
