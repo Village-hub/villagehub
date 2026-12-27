@@ -477,6 +477,28 @@ const eventScope = ` AND (? OR listing_id IN (
   JOIN listings l ON l.id = o.listing_id WHERE u.email = ? AND l.village_id = events.village_id
   AND l.status = 'published' AND l.archived_at IS NULL))`;
 
+export function cancelDate(env, villageId, selected, access) {
+  // Detach this date so a later series edit cannot silently undo the notice.
+  return run(env, `UPDATE events SET title='Cancelled: ' || title, series_id=NULL
+    WHERE village_id=? AND id=? AND title=? AND starts_at=? AND listing_id IS ?
+    AND title NOT LIKE 'Cancelled: %'` + eventScope,
+    [villageId, selected.id, selected.title, selected.starts_at, selected.listing_id, +access.owner, access.email]);
+}
+
+export function addMeetings(env, villageId, listing, dates, access) {
+  return run(env, `INSERT INTO events (title,location,description,starts_at,ends_at,listing_id,village_id,created_by_email,series_id)
+    SELECT substr(l.title,1,185) || ' meeting', coalesce(json_extract(l.profile_json,'$.address'),''), '',
+      d.value ->> '$.start', d.value ->> '$.end', l.id, l.village_id, ?, ?
+    FROM listings l, json_each(?) d WHERE l.id=? AND l.village_id=? AND l.kind='group'
+    AND l.status='published' AND l.archived_at IS NULL AND l.profile_json IS ? AND l.title=?
+    AND (? OR EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON o.user_id=u.id
+      WHERE o.listing_id=l.id AND u.email=?))
+    AND NOT EXISTS (SELECT 1 FROM events e WHERE e.village_id=l.village_id
+      AND e.listing_id=l.id AND e.starts_at=(d.value ->> '$.start'))`,
+    [access.email, crypto.randomUUID(), JSON.stringify(dates), listing.id, villageId,
+      listing.profile_json, listing.title, +access.owner, access.email]);
+}
+
 export function managedEvents(env, villageId, access, id = null) {
   return getAll(env, `SELECT * FROM events WHERE village_id = ? AND (? IS NULL OR id = ?)
     ${eventScope} ORDER BY starts_at ASC`, [villageId, id, id, +access.owner, access.email]);

@@ -158,6 +158,13 @@ main:has(.settings-layout) { max-width:62rem; }
   .month-nav strong { order:-1; width:100%; text-align:center; }
   .month-nav a { text-align:center; flex:1; }
 }
+@media print {
+  body:has(#agenda) { background:white; color:black; }
+  body:has(#agenda) :is(header.site,nav,form,.calendar-grid,.back-link,.print-help,#subscription,.skip-link,main > p) { display:none; }
+  main:has(#agenda) { max-width:none; padding:0; }
+  .event-summary { break-inside:avoid; box-shadow:none; padding:.4rem; border:0; border-bottom:1px solid; }
+  .event-summary :is(h3,p) { margin:.25rem 0; }
+}
 .table-scroll { overflow:auto; overflow-wrap:anywhere; }
 header.site, main { overflow-wrap:anywhere; }
 form, fieldset, input, select, textarea { min-width:0; max-width:100%; }
