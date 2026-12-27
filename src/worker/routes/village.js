@@ -13,7 +13,7 @@ import { parseUtc } from '../lib/dates.js';
 import { facilities } from '../lib/listing-features.js';
 import { directoryDetails, scheduleClock, publicProfile } from '../lib/profile.js';
 import { ratingLink } from '../lib/ratings.js';
-import { listingCover, listingLogo } from './covers.js';
+import { listingCover, listingLogo, directoryLogo } from './covers.js';
 import { reviewPageNumber, listingReviews, moderationPage, reviewAction } from './reviews.js';
 import { getFirst, listingPageData, publicPostById, villageHomeData } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
@@ -296,6 +296,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       <div class="directory-list">
         ${items.map(l => `
         <article>
+          ${directoryLogo(l, village.slug)}
           <span class="category">${l.kind === 'group' ? 'Group' : 'Business'}${l.featured ? ' · Featured' : ''}</span>
           <h4><a href="/listings/${l.id}">${escapeHtml(l.title)}</a></h4>
           ${l.checked ? '<strong class="category">Owner-confirmed details</strong>' : ''}

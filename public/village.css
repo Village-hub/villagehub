@@ -229,3 +229,12 @@ main:has(.place-layout) { max-width: 72rem; --green-700: #2d5a3d; --honey-dark: 
   .place-actions > *, .place-actions #bookmark > *, .place-actions button { width: 100%; }
   .place-tabs a { padding-inline: .45rem; }
 }
+
+.directory-logo {
+  float: left; margin: 0 .65rem .4rem 0; width: 40px; height: 40px; border-radius: 10px;
+  display: grid; place-items: center; background: #e3eee4; color: #20472e; font: bold 22px Georgia, serif;
+}
+.directory-list h4 { overflow-wrap: anywhere; }
+.directory-list .closure-badge {
+  display: inline-block; padding: .25em .5em; border-radius: .35em; color: #762f12; background: #ffebd8;
+}

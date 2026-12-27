@@ -80,6 +80,13 @@ export async function handleCover(request, env, slug, id) {
   return new Response(null, { status: 204 });
 }
 
+export function directoryLogo(record, slug) {
+  const initial = Array.from(record.title.trim())[0] || '?';
+  if (!record.logo_key) return `<span class="directory-logo" aria-hidden="true">${escapeHtml(initial)}</span>`;
+  return `<img class="directory-logo" width="40" height="40" alt="" loading="lazy"
+    src="/api/covers/${encodeURIComponent(slug)}/${record.id}?slot=logo&amp;v=${encodeURIComponent(record.logo_key)}">`;
+}
+
 export function listingLogo(record, slug, editing = false, moderate = false) {
   const key = record.logo_key;
   const api = '/api/covers/' + slug + '/' + record.id + '?slot=logo';

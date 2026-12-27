@@ -441,7 +441,7 @@ export function directoryQueries(villageId, { query, kind, category, clock, page
       totals AS (SELECT count(*) AS total FROM matches),
       page AS (SELECT * FROM matches ORDER BY ${order} LIMIT ?
         OFFSET min(?, (SELECT max(0,(total-1)/?) * ? FROM totals)))
-      SELECT p.id,p.title,p.featured,p.name AS category_name,l.kind,l.owner_user_id,l.profile_json,
+      SELECT p.id,p.title,p.featured,p.name AS category_name,l.kind,l.owner_user_id,l.profile_json,l.logo_key,
         CASE WHEN l.confirmed_at >= datetime('now','-180 days') THEN l.confirmed_at END AS checked,
         substr(l.description,1,111) AS description, totals.total,
         (SELECT count(*) FROM listing_reviews WHERE listing_id=p.id AND hidden=0) AS review_count,
@@ -961,7 +961,7 @@ const eventSummary = 'SELECT e.id, e.title, e.starts_at, e.location' + eventSour
 // with this symbol become a reference to the shared row. All input stays bound.
 const homeId = Symbol('outer village');
 const sectionFields = [
-  'id title featured category_name kind owner_user_id profile_json checked description total review_count average',
+  'id title featured category_name kind owner_user_id profile_json logo_key checked description total review_count average',
   'category', 'id title', 'day count', 'id title starts_at location organiser',
   'slug title', 'id body featured created_at listing_id starts_at location publisher',
   'total', 'id title', 'id title', 'id title starts_at location organiser',
