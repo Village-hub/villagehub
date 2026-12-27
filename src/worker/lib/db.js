@@ -29,8 +29,9 @@ const liveCover = `id = ? AND status = 'published' AND archived_at IS NULL
 const coverOwner = `EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON o.user_id = u.id
   WHERE o.listing_id = listings.id AND u.email = ?)`;
 
-export function coverRecord(env, id, slug, email = null) {
-  return getFirst(env, `SELECT village_id, cover_key, cover_alt, ${coverOwner} AS owns
+export function coverRecord(env, id, slug, email = null, logo = false) {
+  const fields = logo ? 'logo_key AS cover_key, logo_alt AS cover_alt' : 'cover_key, cover_alt';
+  return getFirst(env, `SELECT village_id, ${fields}, ${coverOwner} AS owns
     FROM listings WHERE ${liveCover}`, [email, id, slug]);
 }
 
@@ -39,12 +40,12 @@ export function coverRecord(env, id, slug, email = null) {
 const liveOwner = `EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON o.user_id = u.id
   WHERE o.listing_id = listings.id AND u.id = ? AND u.email = ?)`;
 
-export async function beginCover(env, id, slug, { uid, email }, previous, bytes, now = Date.now()) {
+export async function beginCover(env, id, slug, { uid, email }, previous, bytes, now = Date.now(), logo = false) {
   if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 250000) return 'storage';
   const iso = new Date(now).toISOString();
   const second = Math.floor(now / 1000);
   const hourly = ['cover:' + slug, iso.slice(0, 13)];
-  const allowed = `${liveCover} AND ${liveOwner} AND cover_key IS ?
+  const allowed = `${liveCover} AND ${liveOwner} AND ${logo ? 'logo_key' : 'cover_key'} IS ?
     AND (cover_attempt IS NULL OR cover_attempt <= ?)`;
   const params = [id, slug, uid, email, previous, second-10];
   const upsert = ' ON CONFLICT(bucket,window_key) DO UPDATE SET count=count+1 RETURNING count';
@@ -70,18 +71,20 @@ export async function beginCover(env, id, slug, { uid, email }, previous, bytes,
 }
 
 
-export async function publishCover(env, id, slug, { uid, email }, previous, key, alt) {
-  const saved = await run(env, `UPDATE listings SET cover_key=?, cover_alt=?
-    WHERE ${liveCover} AND cover_key IS ? AND ${liveOwner}`,
+export async function publishCover(env, id, slug, { uid, email }, previous, key, alt, logo = false) {
+  const slot = logo ? 'logo' : 'cover';
+  const saved = await run(env, `UPDATE listings SET ${slot}_key=?, ${slot}_alt=?
+    WHERE ${liveCover} AND ${slot}_key IS ? AND ${liveOwner}`,
     [key, alt, id, slug, previous, uid, email]);
   return saved.meta.changes === 1;
 }
 
 // Authorise and log the exact version being removed in a single transaction.
 // No audit entry for stale keys, missing accounts or unauthorised requests.
-export async function removeCover(env, id, slug, { uid, email }, previous, action) {
+export async function removeCover(env, id, slug, { uid, email }, previous, action, logo = false) {
   if (!previous) return false;
-  const allowed = `${liveCover} AND cover_key=? AND EXISTS (
+  const slot = logo ? 'logo' : 'cover';
+  const allowed = `${liveCover} AND ${slot}_key=? AND EXISTS (
     SELECT 1 FROM users u WHERE u.id=? AND u.email=? AND (u.is_site_owner=1
       OR EXISTS (SELECT 1 FROM village_members vm WHERE vm.user_id=u.id
         AND vm.village_id=listings.village_id AND vm.role='owner')
@@ -91,7 +94,7 @@ export async function removeCover(env, id, slug, { uid, email }, previous, actio
     { sql: `INSERT INTO governance_events(actor_email,action,target_type,target_id,village_slug,detail)
         SELECT ?,?,'listing',?,?,''
         FROM listings WHERE ${allowed}`, params: [email, action, String(id), slug, ...params] },
-    { sql: `UPDATE listings SET cover_key=NULL,cover_alt=NULL WHERE ${allowed} RETURNING id`, params },
+    { sql: `UPDATE listings SET ${slot}_key=NULL,${slot}_alt=NULL WHERE ${allowed} RETURNING id`, params },
   ]);
   return removed.results.length === 1;
 }
@@ -526,7 +529,7 @@ export function publicListing(env, villageId, id) {
 }
 
 function publicListingQuery(villageId, id) {
-  return { sql: `SELECT id, title, description, url, kind, profile_json, owner_user_id, village_id, cover_key, cover_alt,
+  return { sql: `SELECT id, title, description, url, kind, profile_json, owner_user_id, logo_key, logo_alt, village_id, cover_key, cover_alt,
       CASE WHEN confirmed_at >= datetime('now','-180 days') THEN confirmed_at END AS checked
     FROM listings WHERE village_id = ? AND id = ?
       AND status = 'published' AND archived_at IS NULL`, params: [villageId, id] };

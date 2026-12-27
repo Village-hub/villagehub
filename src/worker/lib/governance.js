@@ -28,6 +28,7 @@ export const GOVERNANCE_ACTIONS = Object.freeze({
   listingEdited: 'listing_edited',
   listingConfirmed: 'listing_confirmed',
   coverRemoved: 'listing_cover_removed',
+  logoRemoved: 'listing_logo_removed',
   listingArchived: 'listing_archived',
   listingRestored: 'listing_restored',
   listingClaimed: 'listing_claimed',

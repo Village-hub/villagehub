@@ -10,7 +10,7 @@ import { isListingOwner, isVillageOwner, isSiteOwner } from '../lib/roles.js';
 import { GOVERNANCE_ACTIONS as GA, recordGovernanceEvent } from '../lib/governance.js';
 import { pageTrail } from '../lib/navigation.js';
 import { villageHref } from '../lib/village.js';
-import { listingCover } from './covers.js';
+import { listingCover, listingLogo } from './covers.js';
 
 import { sha256Hex } from '../lib/auth.js';
 
@@ -265,13 +265,13 @@ export async function listingPage(env, email, params, url) {
     if (!cover) return fail('Cover editing unavailable.');
     return page('Cover photo', `<nav class="manage-nav" aria-label="Page management">
       <a href="${esc(manage)}">Back to page details</a>${publicLink}</nav>
-      <section class="card"><h2>${esc(l.title)} · ${esc(village.name)}</h2>${cover}</section>`,
+      <section class="card"><h2>${esc(l.title)} · ${esc(village.name)}</h2>${listingLogo(l, village.slug, true)}${cover}</section>`,
       [...trail, [manage, l.title]]);
   }
   const links = `<nav class="manage-nav" aria-label="Page management">
     <a href="${esc(home)}/#directory">${esc(village.name)} directory</a>
     ${publicLink}
-    ${canEditCover ? `<a class="page-action" href="${esc(manage)}&amp;tab=cover">Cover photo</a>` : ''}
+    ${canEditCover ? `<a class="page-action" href="${esc(manage)}&amp;tab=cover">Cover photo and logo</a>` : ''}
     ${ownsPage && published ? `<a href="${esc(home)}/post?manage=1&amp;listing_id=${l.id}">My posts</a>
       ${l.kind === 'group' ? `<a class="page-action" href="${esc(home)}/events/manage?listing_id=${l.id}#add-event">Add a meeting</a>` : ''}
       <a href="${esc(home)}/events/manage?listing_id=${l.id}">Manage events</a>` : ''}
