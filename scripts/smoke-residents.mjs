@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/worker/index.js';
+import { deliverDigest } from '../src/worker/lib/digest.js';
 import { createSession } from '../src/worker/lib/auth.js';
 
 const db = new DatabaseSync(':memory:');
@@ -54,6 +55,41 @@ assert.equal(joinToReview.headers.get('location'), '/v/hill/listings/1#reviews')
 assert.match(await get('/'), /<img class="hero-art" src="\/img\/hero-village\.webp"/);
 await change('join/hill');
 assert.match(await get('/v/hill', ''), /1 resident joined/);
+db.exec('SAVEPOINT digests');
+await change('subscribe/hill', b);
+assert.equal(db.prepare('SELECT count(*) n FROM digest_choices').get().n, 0);
+await change('subscribe/hill');
+assert.match(await get('/manage?residents=1'), /Stop weekly emails/);
+const digest = await get('/manage?digest=hill');
+assert.match(digest, /Cafe news/);
+assert.doesNotMatch(digest, /Secret|Vale update/);
+assert.doesNotMatch(await get('/manage?digest=hill', b), /Cafe news/);
+const monday = Date.parse('2027-01-04T08:00:00Z');
+const sent = [];
+const capture = (_, message) => sent.push(message);
+const live = { ...env, DEPLOYMENT_ENV:'production', WEEKLY_DIGESTS:'1', BREVO_API_KEY:'fixture' };
+await deliverDigest(live, monday, capture);
+delete live.DISPLAY_MAGIC_LINKS;
+await deliverDigest({ ...live, DEPLOYMENT_ENV: 'uat' }, monday, capture);
+await deliverDigest({ ...live, WEEKLY_DIGESTS: '0' }, monday, capture);
+assert.equal(sent.length, 0);
+await deliverDigest(live, monday, capture);
+await deliverDigest(live, monday, capture);
+assert.equal(sent.length, 1);
+assert.equal(sent[0].to, 'a@example.org');
+assert.doesNotMatch(sent[0].text, /Secret|Vale update/);
+await change('unsubscribe/hill');
+assert.equal(db.prepare('SELECT count(*) n FROM digest_choices').get().n, 0);
+await change('subscribe/hill');
+await change('leave/hill');
+assert.equal(db.prepare('SELECT count(*) n FROM digest_choices').get().n, 0);
+for (let i=3; i<=13; i++) {
+  db.prepare('INSERT INTO users(id,email) VALUES(?,?)').run(i, 'test'+i+'@example.org');
+  db.prepare('INSERT INTO village_residents(user_id,village_id) VALUES(?,1)').run(i);
+  await change('subscribe/hill', await cookie('test'+i,i));
+}
+assert.equal(db.prepare('SELECT count(*) n FROM digest_choices').get().n, 10);
+db.exec('ROLLBACK TO digests; RELEASE digests');
 assert.doesNotMatch(await get('/v/hill', ''), /a@example.org/);
 assert.doesNotMatch(await get('/v/hill'), /Post to feed|Manage events/);
 const denied = await request('/v/hill/post', a, new URLSearchParams({ body: 'Resident post' }));
@@ -120,9 +156,11 @@ db.exec("UPDATE villages SET status='active'; DELETE FROM events WHERE id=1");
 assert.doesNotMatch(await get('/manage?section=residents'), /Picnic · Vale/);
 db.exec("INSERT INTO events(village_id, title, starts_at) VALUES(2,'Fair','2099-03-04 12:00:00')");
 await change('save/event/2');
+await change('subscribe/hill');
+assert.equal(db.prepare('SELECT count(*) n FROM digest_choices').get().n, 1);
 db.exec("PRAGMA foreign_keys=OFF");
 await request('/api/manage/account/delete', a, new URLSearchParams({ confirm_email: 'a@example.org' }));
-for (const table of ['village_residents','favourite_listings','saved_events']) {
+for (const table of ['digest_choices','village_residents','favourite_listings','saved_events']) {
   assert.equal(db.prepare('SELECT count(*) n FROM ' + table).get().n, 0, table);
 }
 assert.equal(db.prepare('SELECT count(*) n FROM users WHERE id=1').get().n, 0);
