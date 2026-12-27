@@ -21,9 +21,11 @@ import { listingPage } from './listings.js';
 import { residentPanel, savedPage } from './residents.js';
 import { contributions, contributionPanel } from './contributions.js';
 import { villageHref } from '../lib/village.js';
-import { onboardingVillages, findOrganisations, coverBudget, accountProfile, directoryVillages, homeVillage } from '../lib/db.js';
+import { joinedVillages, onboardingVillages, findOrganisations, coverBudget, accountProfile, directoryVillages, homeVillage } from '../lib/db.js';
 import { approximateLocation, nearestFirst, postcodeDistrict, reordered, villageLocationForm } from '../lib/location.js';
 import { countyName, countyOptions } from '../lib/counties.js';
+
+import { digestText, digestAvailable } from '../lib/digest.js';
 
 export async function handleManage(request, env) {
   const url = new URL(request.url);
@@ -41,6 +43,14 @@ export async function handleManage(request, env) {
     return contributions(request, env, email, url, cookies[SESSION_COOKIE], htmlPage);
   }
   if (url.searchParams.get('saved') === '1') return htmlPage('Saved items', await savedPage(env, email, url));
+  if (url.searchParams.has('digest') && digestAvailable(env)) {
+    const joined = await joinedVillages(env, email);
+    const target = joined.find(v => v.slug === url.searchParams.get('digest') && v.status === 'active');
+    const text = target && await digestText(env, target, url.origin);
+    return htmlPage('Weekly email preview', `<h1>Weekly email preview</h1>
+      <div class="card" style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(text || 'No updates available. Empty weeks are skipped.')}</div>
+      <a href="/manage?residents=1#residents">Back to joined villages</a>`);
+  }
   if (url.searchParams.has('organisation')) return organisationFinder(env, url);
   if (url.searchParams.has('listings') || url.searchParams.has('claim')) return listingPage(env, email, url.searchParams, url);
 

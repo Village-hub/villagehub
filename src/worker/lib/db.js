@@ -102,7 +102,7 @@ export async function removeCover(env, id, slug, { uid, email }, previous, actio
 export function residentErasure(userId) {
   return [
     { sql: 'UPDATE listings SET suggested_by=NULL, suggested_kind=NULL, suggestion_key=NULL WHERE suggested_by=?', params: [userId] },
-    ...['contribution_github', 'listing_reviews', 'village_residents', 'favourite_listings', 'saved_events'].map(table =>
+    ...['contribution_github', 'listing_reviews', 'digest_choices', 'village_residents', 'favourite_listings', 'saved_events'].map(table =>
       ({ sql: `DELETE FROM ${table} WHERE user_id = ?`, params: [userId] })),
   ];
 }
@@ -135,8 +135,52 @@ function residentStatusQuery(villageId, email) {
     params: [email, villageId, villageId, email, email, villageId] };
 }
 
+export function digestChoice(env, email, slug, on) {
+  if (!on) return run(env, `DELETE FROM digest_choices WHERE user_id=(SELECT id FROM users WHERE email=?)
+    AND village_id=(SELECT id FROM villages WHERE slug=?)`, [email, slug]);
+  return run(env, `WITH slots(slot) AS (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9))
+    INSERT OR IGNORE INTO digest_choices(user_id,village_id,slot)
+    SELECT u.id,v.id,s.slot FROM users u JOIN village_residents r ON u.id=r.user_id
+    JOIN villages v ON v.id=r.village_id CROSS JOIN slots s
+    WHERE u.email=? AND v.slug=? AND v.status='active'
+      AND NOT EXISTS (SELECT 1 FROM digest_choices WHERE slot=s.slot)
+    ORDER BY s.slot LIMIT 1`, [email,slug]);
+}
+
+export function digestTarget(env, slot) {
+  return getFirst(env, `SELECT d.user_id,d.village_id,d.slot,d.opted_at,u.email,v.name,v.slug,v.county,v.place
+    FROM digest_choices d JOIN village_residents r USING(user_id,village_id)
+    JOIN users u ON u.id=d.user_id JOIN villages v ON v.id=d.village_id
+    WHERE d.slot=? AND v.status='active'`, [slot]);
+}
+
+export function reserveDigest(env, target, day) {
+  return run(env, `INSERT INTO digest_slots(slot,last_day)
+    SELECT d.slot,? FROM digest_choices d JOIN villages v ON v.id=d.village_id
+    JOIN users u ON u.id=d.user_id
+    WHERE d.slot=? AND u.id=? AND v.id=? AND u.email=? AND d.opted_at=? AND v.status='active'
+    ON CONFLICT(slot) DO UPDATE SET last_day=excluded.last_day WHERE last_day<excluded.last_day`,
+    [day,target.slot,target.user_id,target.village_id,target.email,target.opted_at]);
+}
+
+export async function digestContent(env, villageId) {
+  const rows = await batch(env, [
+    { sql: `SELECT p.id,substr(p.body,1,120) AS body FROM posts p
+      LEFT JOIN listings l ON l.id=p.listing_id AND l.village_id=p.village_id
+      WHERE p.village_id=? AND p.created_at>=datetime('now','-7 days')
+      AND (p.listing_id IS NULL OR (l.status='published' AND l.archived_at IS NULL))
+      ORDER BY p.created_at DESC,p.id DESC LIMIT 4`, params: [villageId] },
+    { sql: `SELECT e.id,e.title,e.starts_at` + eventSource +
+      " AND (e.listing_id IS NULL OR l.id IS NOT NULL) AND e.starts_at>=datetime('now') AND e.starts_at<datetime('now','+7 days') ORDER BY e.starts_at,e.id LIMIT 6",
+      params: [villageId] },
+  ]);
+  return rows.map(r => r.results);
+}
+
 export function joinedVillages(env, email) {
-  return getAll(env, `SELECT v.slug, v.name, v.county, v.place, v.status, r.is_home FROM village_residents r
+  return getAll(env, `SELECT v.slug, v.name, v.county, v.place, v.status, r.is_home, v.id AS village_id,
+    EXISTS (SELECT 1 FROM digest_choices d WHERE d.user_id=r.user_id AND d.village_id=r.village_id) AS digest
+    FROM village_residents r
     JOIN villages v ON v.id = r.village_id JOIN users u ON u.id = r.user_id
     WHERE u.email = ? ORDER BY r.is_home DESC, v.name COLLATE NOCASE`, [email]);
 }

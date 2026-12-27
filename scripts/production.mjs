@@ -24,8 +24,10 @@ export function productionConfig(env) {
     images: { binding: 'IMAGES' },
     r2_buckets: [{ binding: 'COVERS', bucket_name: 'village-hub-production-covers' }],
     workers_dev: false, preview_urls: false,
+    triggers: { crons: env.ENABLE_WEEKLY_DIGESTS === '1' ? ['0-45/5 8 * * MON'] : [] },
     vars: {
       DEPLOYMENT_ENV: 'production',
+      WEEKLY_DIGESTS: env.ENABLE_WEEKLY_DIGESTS === '1' ? '1' : '0',
       CONTACT_EMAIL: env.PRODUCTION_CONTACT_ROLLBACK === 'proton'
         ? 'villagehub@proton.me' : 'contact@villagehub.uk',
     },
