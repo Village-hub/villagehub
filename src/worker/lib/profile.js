@@ -216,6 +216,28 @@ function scheduleAt({ hours = {}, exceptions = [] }, { date, local, weekday }) {
   return { today, override, upcoming, active, local, date };
 }
 
+function businessStatus(profile, { today, active, local, date, override }) {
+  if (profile.availability === 'call') return 'On call';
+  if (profile.availability === 'flexible') return 'No fixed hours';
+  if (today?.mode === 'arrange') return 'By arrangement today';
+  if (active) {
+    const end = today.second && local >= today.second ? today.finish : today.end;
+    const minutes = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+    const left = minutes(end) - minutes(local);
+    // Avoid wall-clock countdowns across a potential UK clock change.
+    const soon = left <= 60 && (local >= '02:00' || new Date(date).getUTCDay() !== 0);
+    return 'Open now · ' + (soon ? 'Closes in ' + left + (left === 1 ? ' minute' : ' minutes')
+      : 'Closes at ' + (end === '24:00' ? 'midnight' : end));
+  }
+  const next = [today?.start, today?.second].find(t => t && t > local);
+  if (next) return 'Opens today at ' + next;
+  const tomorrow = scheduleClock(Date.parse(date + 'T12:00:00Z') + 86400000);
+  const start = scheduleAt(profile, tomorrow).today?.start;
+  const closed = today?.start ? 'Closed now' : override || today?.mode === 'closed' ? 'Closed today' : '';
+  if (start) return (closed ? closed + ' · ' : '') + 'Opens tomorrow at ' + start;
+  return closed || 'Hours unknown';
+}
+
 function nextMeeting(profile, now) {
   // Use UK noon for subsequent calendar days to avoid DST boundary skips.
   const current = scheduleAt(profile, scheduleClock(now));
@@ -234,19 +256,19 @@ function nextMeeting(profile, now) {
 // Only public profile fields belong on a result card. Never use the claim contact.
 export function directoryDetails(listing, clock) {
   const profile = JSON.parse(listing.profile_json || '{}');
-  const { phone, address, postcode, availability } = profile;
+  const { phone, address, postcode } = profile;
   const place = [address, postcode].filter(Boolean).join(', ');
-  const { today, active, override } = scheduleAt(profile, clock);
+  const schedule = scheduleAt(profile, clock);
+  const { today, active, override } = schedule;
   const group = listing.kind === 'group';
-  let status = group ? 'No meeting time listed' : 'Hours unknown';
-  if (!group && availability === 'call') status = 'On call';
-  else if (!group && availability === 'flexible') status = 'No fixed hours';
-  else if (active) status = group ? 'Meeting now' : 'Open now';
+  let status = 'No meeting time listed';
+  if (!group) status = businessStatus(profile, schedule);
+  else if (active) status = 'Meeting now';
   else if (today?.mode === 'arrange') status = 'By arrangement today';
   else if (today?.start) {
     const next = [today.start, today.second].find(t => t && t > clock.local);
-    status = next ? (group ? 'Meets' : 'Opens') + ' today at ' + next : group ? 'Finished today' : 'Closed now';
-  } else if (override || today?.mode === 'closed') status = group ? 'No meeting today' : 'Closed today';
+    status = next ? 'Meets today at ' + next : 'Finished today';
+  } else if (override || today?.mode === 'closed') status = 'No meeting today';
   return `<p><strong>${esc(status)}</strong>${place ? '<br>' + esc(place) : ''}</p>
     ${phone && validPhone(phone) ? `<a class="card-phone" href="tel:${phone.replace(/[^+0-9]/g, '')}">Call ${esc(phone)}</a>` : ''}`;
 }
@@ -269,8 +291,9 @@ export function publicProfile(listing, now = Date.now(), website = '') {
   const { hours = {}, links = [], instagram, phone, facebook, address, postcode } = profile;
   const place = [address, postcode].filter(Boolean).join(', ');
   const group = listing.kind === 'group';
-  const { today, override, upcoming, active } = scheduleAt(profile, scheduleClock(now));
-  const badge = active ? (group ? 'Meeting now' : 'Open now') :
+  const current = scheduleAt(profile, scheduleClock(now));
+  const { today, override, upcoming, active } = current;
+  const badge = !group ? businessStatus(profile, current) : active ? 'Meeting now' :
     override ? (override.start ? 'Special hours today' : 'Closed today') :
     today?.mode === 'arrange' ? 'By arrangement today' : today?.mode === 'closed' ? (group ? 'No meeting today' : 'Closed today') : '';
   const rows = Object.entries(hours).map(([i, h]) => {
@@ -278,7 +301,7 @@ export function publicProfile(listing, now = Date.now(), website = '') {
       h.mode === 'arrange' ? 'By arrangement' : esc(h.start + '-' + h.end);
     return `<li>${days[i]} · ${slot}${h.second ? ', ' + esc(h.second + '-' + h.finish) : ''}</li>`;
   });
-  const schedule = `<details class="schedule" open><summary>${group ? 'Meeting times' : 'Opening hours'}${badge ? ' · <strong>' + badge + '</strong>' : ''}</summary>
+  const schedule = `<details class="schedule" open><summary>${group ? 'Meeting times' : 'Opening hours'}${badge ? ' · <strong>' + esc(badge) + '</strong>' : ''}</summary>
     ${upcoming.length ? `<h3>Special hours</h3><ul>${upcoming.map(e =>
       `<li>${esc(e.from === e.until ? e.from : e.from + ' to ' + e.until)} · ${e.start ? esc(e.start + '-' + e.end) : 'Closed'}</li>`).join('')}</ul><strong>Regular hours</strong>` : ''}
     ${group && rows.length ? nextMeeting(profile, now) : ''}
