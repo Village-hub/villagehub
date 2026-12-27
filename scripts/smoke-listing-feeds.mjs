@@ -99,6 +99,9 @@ const selectedFeatures = { feature_wifi: 'yes', feature_beginners: 'yes', featur
 db.exec("UPDATE villages SET moderation_level='auto' WHERE id=1");
 await visit(featureEdit, { ...clubDetails, ...selectedFeatures }, 302);
 const publicClub = await visit('/listings/1');
+assert.match(publicClub, /Suggest a correction/);
+assert.match(publicClub, /mailto:contact@villagehub.uk\?subject=Listing%20correction%3A%20hill%20%231&amp;body=What%20needs/);
+assert.match(publicClub, /quote hill #1/);
 assert.match(publicClub, /Wi-Fi[\s\S]*Beginners welcome[\s\S]*Volunteers welcome/);
 assert.doesNotMatch(publicClub, /Delivery|Outdoor seating/);
 assert.match(await visit('/manage?listings=hill&edit=1', null, 200, true), /name="feature_wifi" value="yes" checked/);
