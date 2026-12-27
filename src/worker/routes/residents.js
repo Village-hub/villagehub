@@ -78,6 +78,12 @@ export async function savedPage(env, email, url) {
     <p><a href="${manage}">Manage my villages</a></p>`;
 }
 
+export function digestAction(v, villages) {
+  if (v.digest) return form('unsubscribe/' + encodeURIComponent(v.slug), 'Stop weekly emails', 'dashboard');
+  if (villages.some(row => row.digest)) return '<p>Stop your current weekly email before choosing another village.</p>';
+  return form('subscribe/' + encodeURIComponent(v.slug), 'Subscribe to weekly email', 'dashboard');
+}
+
 export async function residentPanel(env, email, url) {
   const [villages, saved] = await Promise.all([joinedVillages(env, email), savedItems(env, email)]);
   const directory = 'https://' + villageDomain(env);
@@ -92,9 +98,7 @@ export async function residentPanel(env, email, url) {
           ${v.is_home ? '<strong>Home village</strong>' : form('home/' + encodeURIComponent(v.slug), 'Make home', 'dashboard')}` :
           `<span>${esc(v.name)} · Unavailable</span>`}
         ${v.status === 'active' && digestAvailable(env) ? `<a href="/manage?digest=${encodeURIComponent(v.slug)}">Preview weekly email<span class="sr-only"> for ${esc(v.name)}</span></a>` : ''}
-        ${v.digest ? form('unsubscribe/' + encodeURIComponent(v.slug), 'Stop weekly emails', 'dashboard') :
-          v.status === 'active' && digestAvailable(env) && !villages.some(row => row.digest)
-            ? form('subscribe/' + encodeURIComponent(v.slug), 'Subscribe to weekly email', 'dashboard') : ''}
+        ${v.digest ? digestAction(v, villages) : ''}
         ${form('leave/' + encodeURIComponent(v.slug), 'Leave village', 'dashboard')}</div>`).join('')}
       <h2>Favourites and saved events</h2><a href="/manage?saved=1">Saved items</a>
       ${savedRows(saved, url, env, 'dashboard') ||

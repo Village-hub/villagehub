@@ -18,14 +18,14 @@ import { loginQuery, loginDestination } from './auth.js';
 import { registry } from './registry.js';
 import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
-import { residentPanel, savedPage } from './residents.js';
+import { digestAction, residentPanel, savedPage } from './residents.js';
 import { contributions, contributionPanel } from './contributions.js';
 import { villageHref } from '../lib/village.js';
 import { joinedVillages, onboardingVillages, findOrganisations, coverBudget, accountProfile, directoryVillages, homeVillage } from '../lib/db.js';
 import { approximateLocation, nearestFirst, postcodeDistrict, reordered, villageLocationForm } from '../lib/location.js';
 import { countyName, countyOptions } from '../lib/counties.js';
 
-import { digestText, digestAvailable } from '../lib/digest.js';
+import { digestSubject, digestText, digestAvailable } from '../lib/digest.js';
 
 export async function handleManage(request, env) {
   const url = new URL(request.url);
@@ -48,7 +48,11 @@ export async function handleManage(request, env) {
     const target = joined.find(v => v.slug === url.searchParams.get('digest') && v.status === 'active');
     const text = target && await digestText(env, target, url.origin);
     return htmlPage('Weekly email preview', `<h1>Weekly email preview</h1>
+      ${target ? `<p>For ${escapeHtml(target.name)} on Mondays. This preview uses today's news and events. The contents may change before delivery. Empty weeks are skipped.</p>
+      ${env.DEPLOYMENT_ENV === 'production' ? '' : '<p><strong>Test mode. No emails are sent.</strong></p>'}
+      <p>Subject: ${escapeHtml(digestSubject)}</p>` : ''}
       <div class="card" style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(text || 'No updates available. Empty weeks are skipped.')}</div>
+      ${target ? digestAction(target, joined) : ''}
       <a href="/manage?residents=1#residents">Back to joined villages</a>`);
   }
   if (url.searchParams.has('organisation')) return organisationFinder(env, url);
@@ -200,8 +204,12 @@ async function villageSettings(env, email, url, owned, siteOwner) {
       ${v.last_activity ? '<p>Last management activity: ' + escapeHtml(v.last_activity) + ' UTC</p>' : ''}
       ${v.pending ? `<p><a class="back-link" href="/manage?listings=${encodeURIComponent(v.slug)}&amp;status=pending">Review pending listings</a></p>` : ''}
       ${v.requests ? `<p><a class="back-link" href="/manage?listings=${encodeURIComponent(v.slug)}">Review ownership requests</a></p>` : ''}
+      <nav class="manage-nav" aria-label="Quick actions for ${escapeHtml(v.name)}">
+        ${owned.some(row => row.slug === v.slug) ? `<a href="${escapeHtml(villageHref(v, url, env))}/events/manage#add-event">Add event</a>
+        <a href="${escapeHtml(villageHref(v, url, env))}/post">Post an update</a>` : ''}
+        <a href="/manage?listings=${encodeURIComponent(v.slug)}">Manage listings in ${escapeHtml(v.name)}</a>
+      </nav>
       ${villageLocationForm(v, 'village', siteOwner)}
-      <a href="/manage?listings=${encodeURIComponent(v.slug)}">Manage listings in ${escapeHtml(v.name)}</a>
       <p>${v.published} published · ${v.upcoming} upcoming events · <a href="/manage?listings=${encodeURIComponent(v.slug)}&amp;history=1">Recent activity</a></p>
       <p><a href="${escapeHtml(villageHref(v, url, env))}/reviews">Moderate reviews<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
       <p><a class="quick-add" href="/manage?listings=${encodeURIComponent(v.slug)}&amp;edit=new">Add an unclaimed business or group<span class="sr-only"> in ${escapeHtml(v.name)}</span></a></p>
@@ -222,7 +230,7 @@ async function businessSettings(env, email, url) {
 // carries its current co-owners and whether the caller is the primary pointer.
   const rows = await getAll(
     env,
-    `SELECT v.slug AS village_slug, v.name AS village_name, l.id, l.title, l.status, l.archived_at, l.owner_user_id, pu.email AS primary_email
+    `SELECT v.slug AS village_slug, v.name AS village_name, l.id, l.title, l.status, l.archived_at, l.confirmed_at, l.owner_user_id, pu.email AS primary_email
        FROM listing_owners lo
        JOIN listings l ON l.id = lo.listing_id
        JOIN villages v ON v.id = l.village_id
@@ -442,6 +450,16 @@ function renderConfirmDelete(email, notice) {
  * remove them, or transfer primary ownership when organisers change over time. v1 rule: targets
  * must already have signed in once (same as village role grants).
  */
+function confirmationReminder(l) {
+  if (!l.confirmed_at || l.archived_at || l.status !== 'published') return '';
+  const expiry = Date.parse(l.confirmed_at.replace(' ', 'T') + 'Z') + 180 * 86400000;
+  const days = Math.ceil((expiry - Date.now()) / 86400000);
+  if (days > 30) return '';
+  const message = days <= 0 ? 'Details confirmation expired.' :
+    'Details confirmation expires in ' + days + (days === 1 ? ' day.' : ' days.');
+  return `<p><strong>${message}</strong> <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}#confirm-details">Review details</a></p>`;
+}
+
 function renderMyListingsCard(listings, env) {
   const hidden = listings.filter(l => l.archived_at || l.status === 'rejected');
   const items = rows => rows
@@ -450,16 +468,17 @@ function renderMyListingsCard(listings, env) {
       const owners = l.owner_emails.join(', ');
       return `<li><h3>${escapeHtml(l.title)}</h3>
         <a href="${home}/">${escapeHtml(l.village_name)}</a> · ${l.archived_at ? 'Archived' : escapeHtml(l.status)}
+        ${confirmationReminder(l)}
         <div class="manage-nav">
           <a class="page-action" href="${home}/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}">${l.archived_at ? 'Restore listing' : 'Manage page'}</a>
+          ${l.status === 'published' && !l.archived_at ? `<a href="${home}/events/manage?listing_id=${l.id}#add-event">Add event</a>
+          <a href="${home}/post?listing_id=${l.id}">Post an update</a>` : ''}
           ${l.status === 'published' && !l.archived_at ? `<a href="${home}/listings/${l.id}">View public page</a>` : ''}
         </div>
         ${l.status === 'published' && !l.archived_at ? `<nav class="manage-nav" aria-label="Manage ${escapeHtml(l.title)}">
           <a href="/manage?listings=${encodeURIComponent(l.village_slug)}&amp;share=${l.id}">Manage other villages</a>
           <a href="${home}/listings/${l.id}#reviews">View and flag reviews</a>
-          <a href="${home}/post?listing_id=${l.id}">Post an update</a>
           <a href="${home}/post?manage=1&amp;listing_id=${l.id}">My posts</a>
-          <a href="${home}/events/manage?listing_id=${l.id}#add-event">Add event</a>
           <a href="${home}/events/manage?listing_id=${l.id}">Manage events</a>
         </nav>` : ''}
         <details><summary>Manage ownership</summary>

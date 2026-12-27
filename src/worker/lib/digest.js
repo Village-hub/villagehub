@@ -3,6 +3,7 @@ import { sendMail } from './mail.js';
 import { formatUkDateTime } from './dates.js';
 import { villagePath } from './village.js';
 
+export const digestSubject = 'Your weekly Village Hub update';
 export const digestAvailable = env => env.DEPLOYMENT_ENV !== 'production' || env.WEEKLY_DIGESTS === '1';
 
 export async function digestText(env, village, origin) {
@@ -32,5 +33,5 @@ export async function deliverDigest(env, scheduledTime, send = sendMail) {
   const text = await digestText(env, target, 'https://villagehub.uk');
   if (!text) return;
   const saved = await reserveDigest(env, target, date.toISOString().slice(0, 10));
-  if (saved.meta.changes) await send(env, { to: target.email, subject: 'Your weekly Village Hub update', text }, 'villagehub.uk');
+  if (saved.meta.changes) await send(env, { to: target.email, subject: digestSubject, text }, 'villagehub.uk');
 }
