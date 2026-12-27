@@ -6,13 +6,15 @@
 
 ## Contributor handover · 27 December 2026
 
-The maintainer signed off [UAT revision f3e272e](https://github.com/Village-hub/villagehub/actions/runs/52090110634) on 27 December 2026. [v0.17.0](https://github.com/Village-hub/villagehub/releases/tag/v0.17.0) keeps schema 0027. Follow the [beta checks](docs/BETA.md) for participant feedback.
+The maintainer signed off [UAT revision 856a5ba](https://github.com/Village-hub/villagehub/actions/runs/52129676889) on 27 December 2026 for v0.18.0 on schema 0031. The [release record](https://github.com/Village-hub/villagehub/releases/tag/v0.18.0) identifies the production commit. Follow the [beta checks](docs/BETA.md) for participant feedback.
 
 ### Start here
 
 1. Read [CONTRIBUTING.md](./CONTRIBUTING.md). Fetch origin, branch from `origin/uat` and open a focused PR into `uat`. Keep the UAT branch permanent. Only promote to `main` by PR after sign-off. Production deployment needs separate explicit approval.
 2. Follow the [local setup](README.md#local-development) and [testing guide](docs/TESTING.md).
 3. [Cloudflare UAT](https://uat.villagehub.uk/) serves [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) at its new county path. UAT displays sign-in links to anyone, so use synthetic data only. No production credentials are needed to contribute.
+
+The [v0.18.0 checklist](docs/ROADMAP.md#v0180---community-management) covers village management and publishing. Live weekly digests remain off.
 
 ### Next releases
 
@@ -27,10 +29,11 @@ Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only be
 | [v0.14.0](docs/ROADMAP.md#v0140--easier-business-and-group-management) | Clear navigation between villages, public pages and management. Easier page and cover editing, optional facilities and features, business availability options (regular hours, Call anytime or No fixed hours), recurring group meetings and usability testing with older residents. Display names and retrospective village review remain planned. |
 | [v0.15.0](docs/ROADMAP.md#v0150--resident-reviews-and-contributions) | Released via #162 on 21 December 2026 on schema 0026. Includes reviews, contributions, saved items, accessible navigation, sign-in returns, form recovery, D1 pagination, bounded calendars and 640 × 360 covers. [UAT CPU tests](docs/PERFORMANCE.md) are paused after #154. First requests and uploads still need headroom. #155 moves moderation navigation to Manage and simplifies sharing. Optional GitHub verification remains open. #156 replaces long dashes with plain hyphens. #157 is the final code change on schema 0026: postcode search, nearer villages first, Find My Village, an account menu with display names, and automatic creation of new villages unless a similar one exists. #158 adds shared guidance for Codex and Claude Code in `AGENTS.md` and `CLAUDE.md`. |
 | [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) | Released via #174 on 23 December at `d46b502`. #163 protects promotions. #164-166 update listings, Manage and announcements. #167 adds a county to villages and requests on schema 0027. #168-169 serve villages at one address, `villagehub.uk/<county>/<village>`, with host-only sessions and no redirect from the retired subdomains. #170 adds the UAT hostname, #171 adds county editing in Village admin and #172 preserves absolute canonical links. County browsing follows in 0.17. A sitemap split remains open. |
+| [v0.18.0](docs/ROADMAP.md#v0180---community-management) | Signed off at `856a5ba` on schema 0031 (#197-209). Dashboard, onboarding, review queues, post previews, edited listings, owner confirmations, closures, logos, meeting gap checks, reversible cancellations, dashboard shortcuts, renewal reminders and optional email previews. Production delivery of digests defaults off. |
 | [v0.17.0](docs/ROADMAP.md#v0170---mobile-usability-and-recovery) | Signed off at `f3e272e` on schema 0027 (#175-194). Mobile search, removable filters, registration recovery, event deletion review, sharing and saved items. Adds a county index, compact village cards, facility filters, public directory contacts, date shortcuts, social previews, breadcrumbs, recent listings, correction emails, next opening times, village sharing, a listing checklist and [owner guidance](docs/VILLAGE-OWNERS.md). |
 | v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |
 
-**Later backlog** · [Optional Facebook Page feeds](docs/ROADMAP.md#facebook-page-feeds---backlog-only) need a permissions and privacy review. Explore optional logos beside business and group names on village directory cards, separate from cover photos. Consider images for posts and events and a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
+**Later backlog** · [Optional Facebook Page feeds](docs/ROADMAP.md#facebook-page-feeds---backlog-only) need a permissions and privacy review. Consider images for posts and events and a separate village forum only after agreeing moderation responsibilities. Resident posting stays outside the announcement feeds.
 
 **Maintainability** · `routes/village.js` is split into focused modules ([PR #124](https://github.com/Village-hub/villagehub/pull/124)). Follow-up items for consolidating route-level SQL into `lib/db.js` and reviewing cover-read caching during beta are tracked in [Codebase maintainability](docs/ROADMAP.md#codebase-maintainability).
 

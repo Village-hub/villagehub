@@ -158,6 +158,13 @@ main:has(.settings-layout) { max-width:62rem; }
   .month-nav strong { order:-1; width:100%; text-align:center; }
   .month-nav a { text-align:center; flex:1; }
 }
+@media print {
+  body:has(#agenda) { background:white; color:black; }
+  body:has(#agenda) :is(header.site,nav,form,.calendar-grid,.back-link,.print-help,#subscription,.skip-link,main > p) { display:none; }
+  main:has(#agenda) { max-width:none; padding:0; }
+  .event-summary { break-inside:avoid; box-shadow:none; padding:.4rem; border:0; border-bottom:1px solid; }
+  .event-summary :is(h3,p) { margin:.25rem 0; }
+}
 .table-scroll { overflow:auto; overflow-wrap:anywhere; }
 header.site, main { overflow-wrap:anywhere; }
 form, fieldset, input, select, textarea { min-width:0; max-width:100%; }
@@ -174,7 +181,8 @@ form, fieldset, input, select, textarea { min-width:0; max-width:100%; }
   .event-editor select { display:block; max-width:100%; padding:.6rem; }
 }
 .share-actions { display:inline-flex; align-items:center; flex-wrap:wrap; gap:.6rem; }
-.share-actions button { background:none; color:var(--green); border:1px solid currentColor; margin:0; padding:.4rem .75rem; }
+.share-actions button { background:var(--green); color:white; border:1px solid transparent; margin:0; padding:.4rem .75rem; min-height:44px; font-weight:700; }
+.share-actions button:hover { background:#203819; }
 .schedule strong { color:var(--green); }
 @media(max-width: 560px) {
   .slots { grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -193,6 +201,16 @@ button, summary, .back-link, #bookmark { scroll-margin-block:6rem 2rem; }
 .form-problem a { color:inherit; }
 :target, :focus-visible { scroll-margin-block:6rem 2rem; }
 :is(input,select,textarea,fieldset):target { outline:3px solid #9d301c; outline-offset:3px; }
+.village-stats { display:grid; gap:.65rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); }
+.village-stats div { background:#eef4ec; border-radius:.65rem; padding:.8rem; overflow-wrap:anywhere; }
+.village-stats dd { margin:0; font-size:1.65rem; font-weight:bold; color:var(--green); }
+.settings-row summary, .listing-checklist summary, .event-list summary, [data-logo] summary, #listings summary { padding-block:.8rem; cursor:pointer; overflow-wrap:anywhere; }
+@media(max-width:560px) {
+  .settings-row a, .listing-checklist a { display:inline-flex; align-items:center; min-height:44px; overflow-wrap:anywhere; }
+  .listing-actions { gap:.8rem; flex-wrap:wrap; }
+  .event-list button, .resident-row button, [data-logo] button { white-space:normal; overflow-wrap:anywhere; max-width:100%; }
+  .manage-sections :is(summary,li,p,form), .event-editor { overflow-wrap:anywhere; min-width:0; }
+}
 @media (forced-colors:active) { :focus-visible { outline:3px solid Highlight; } }
 </style>
 </head>

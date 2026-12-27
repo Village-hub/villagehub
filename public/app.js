@@ -15,6 +15,18 @@ for (const preview of document.querySelectorAll('output#address-preview')) {
   update();
 }
 
+// Only prompt when leaving an edited form. Never persist its contents.
+for (const form of document.querySelectorAll('form[data-warn], .listing-form, .suggestion, .event-editor')) {
+  const warn = event => {
+    event.preventDefault();
+    event.returnValue = true;
+  };
+  const clear = () => window.removeEventListener('beforeunload', warn);
+  form.addEventListener('input', () => window.addEventListener('beforeunload', warn));
+  form.addEventListener('submit', clear);
+  form.addEventListener('reset', clear);
+}
+
 // Read the live fields so a copied day can immediately be copied again.
 for (const button of document.querySelectorAll('button[data-copy-hours]')) {
   const day = Number(button.dataset.copyHours);
@@ -31,6 +43,7 @@ for (const button of document.querySelectorAll('button[data-copy-hours]')) {
     }
     keys.forEach((key, index) => { fields[key + day].value = values[index]; });
     row.querySelector('details').open = Boolean(values[3] || values[4]);
+    row.dispatchEvent(new Event('input', { bubbles: true }));
     status.textContent = 'Hours copied. You can still change them.';
   });
   button.hidden = false;
@@ -106,4 +119,65 @@ for (const link of document.querySelectorAll('a[data-share]')) {
     }
   });
   link.replaceWith(button, status);
+}
+
+// Logos use the same version and budget checks as covers. Only the square
+// preview leaves the browser. Flatten transparency onto white for bare VP8.
+for (const panel of document.querySelectorAll('details[data-logo]')) {
+  const form = panel.querySelector('form');
+  const status = panel.querySelector('[role=status]');
+  const remove = panel.querySelector('button[type=button]');
+  const send = async (body, alt = '') => {
+    const headers = { 'x-cover-version': panel.dataset.version, 'x-cover-rights': 'yes',
+      'x-cover-alt': encodeURIComponent(alt), 'content-type': 'image/webp' };
+    try {
+      const response = await fetch(panel.dataset.api, {
+        method: body ? 'POST' : 'DELETE', headers, body, redirect: 'error', mode: 'same-origin',
+      });
+      if (response.status === 204) return location.reload();
+      status.textContent = response.status === 429 ? 'Upload limit reached. Try again later.' :
+        'Logo unchanged. Reload to check the current version and try again.';
+    } catch { status.textContent = 'Could not save the logo. Check your connection.'; }
+  };
+  remove?.addEventListener('click', () => {
+    if (confirm('Remove the published logo?')) send(null);
+  });
+  if (!form) continue;
+  const input = form.querySelector('input[type=file]');
+  const canvas = form.querySelector('canvas');
+  const publish = form.querySelector('button');
+  let preview;
+  input.addEventListener('change', async () => {
+    preview = null;
+    publish.disabled = canvas.hidden = true;
+    const file = input.files[0];
+    if (!file || file.size > 5000000 || !['image/jpeg','image/png','image/webp'].includes(file.type)) {
+      status.textContent = 'Choose a PNG, JPEG or WebP up to 5 MB.';
+      return;
+    }
+    try {
+      const { openPhoto, compress } = await import('/cover-preview/resize.mjs');
+      const image = await openPhoto(file);
+      if (input.files[0] !== file) { image.close(); return; }
+      const ratio = 160 / Math.max(image.width, image.height);
+      const w = image.width * ratio, h = image.height * ratio;
+      const ctx = canvas.getContext('2d', { alpha: false });
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, 160, 160);
+      ctx.drawImage(image, (160-w)/2, (160-h)/2, w, h);
+      image.close();
+      const blob = await compress(canvas, 32000);
+      if (input.files[0] !== file) return;
+      preview = blob;
+      publish.disabled = canvas.hidden = false;
+      status.textContent = 'Check the preview before publishing.';
+    } catch { status.textContent = 'Preview unavailable. Try a smaller image or a browser with WebP support.'; }
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!preview) return;
+    publish.disabled = true;
+    await send(preview, form.elements.alt.value);
+    publish.disabled = !preview;
+  });
 }

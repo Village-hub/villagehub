@@ -7,7 +7,7 @@ import { ukParts, monthGrid, ukLocalToUtc, utcToUkNaive } from '../src/worker/li
 import { EMAIL_RE, isVillageSlug } from '../src/worker/lib/validate.js';
 import { villageAddress, villageHref, villagePath } from '../src/worker/lib/village.js';
 
-import { publicProfile, profileFields, parseProfile } from '../src/worker/lib/profile.js';
+import { directoryDetails, scheduleClock, publicProfile, profileFields, parseProfile } from '../src/worker/lib/profile.js';
 
 const social = new URLSearchParams({ mode_0: 'arrange', instagram_url: 'https://instagram.com/test.shop/' });
 const savedProfile = parseProfile(social).json;
@@ -97,6 +97,10 @@ const split = new URLSearchParams({
   fromDate_1: '2027-06-21', specialStart_1: '08:00', specialEnd_1: '10:00',
 });
 const venue = { profile_json: parseProfile(split).json };
+const cardAt = date => directoryDetails(venue, scheduleClock(Date.parse(date + 'T13:00Z')));
+assert.match(cardAt('2027-06-14'), /closure-badge/);
+assert.match(cardAt('2027-06-16'), /closure-badge/);
+assert.doesNotMatch(cardAt('2027-06-17'), /closure-badge/);
 const at = stamp => publicProfile(venue, Date.parse(stamp + 'Z'));
 assert.match(at('2027-06-07T13:00'), /Open now · Closes at 18:00/);
 assert.match(at('2027-06-07T10:30'), /Closes in 30 minutes/);
@@ -106,7 +110,7 @@ assert.match(at('2027-06-06T15:00'), /Opens tomorrow at 09:00/);
 assert.doesNotMatch(at('2027-06-13T15:00'), /Opens tomorrow/);
 assert.match(at('2027-06-20T15:00'), /Opens tomorrow at 08:00/);
 assert.doesNotMatch(at('2027-06-07T12:00'), /Open now/);
-assert.match(at('2027-06-14T13:00'), /Closed today/);
+assert.match(at('2027-06-14T13:00'), /Closed today · Temporarily closed through 16\/06\/2027/);
 assert.doesNotMatch(at('2027-06-14T13:00'), /Open now/);
 assert.match(at('2027-06-21T07:30'), /Open now/);
 assert.doesNotMatch(at('2027-06-21T13:00'), /Open now/);

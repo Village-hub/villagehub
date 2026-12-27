@@ -55,3 +55,7 @@ Replace Cloudflare metrics and live logs with host request counts, duration and 
 The optional uat.villagehub.uk front end uses a Cloudflare Worker Custom Domain.
 On exit, drop the alias or replace src/uat-host.mjs with a reverse proxy preserving
 its fixed destination, origin checks, session cookie isolation and noindex header.
+
+## Weekly digest portability
+
+The optional 0.18 scheduler uses a Worker scheduled handler. On another host, run the same delivery function on Mondays at 08:00 through 08:45 UTC every five minutes. Keep the SQLite consent and slot records and disable the old schedule before cutover. Keep the mail adapter and opt-out path. Logo files use the same storage adapter and backup requirements as covers. Copy objects for both listing keys.

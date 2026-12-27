@@ -1,7 +1,8 @@
-import { changeResidence, changeSave, isSaved, joinedVillages, residentUpdates, savedItems } from '../lib/db.js';
+import { digestChoice, changeResidence, changeSave, isSaved, joinedVillages, residentUpdates, savedItems } from '../lib/db.js';
 import { escapeHtml as esc, redirect } from '../lib/html.js';
 import { formatUkDateTime } from '../lib/dates.js';
 import { villageDomain, villageHref } from '../lib/village.js';
+import { digestAvailable } from '../lib/digest.js';
 import { isVillageSlug } from '../lib/validate.js';
 
 const manage = '/manage?residents=1#residents';
@@ -15,6 +16,13 @@ export async function residentAction(env, email, parts, fields) {
   const [action, target, key] = parts;
   const dashboard = fields.get('from') === 'dashboard';
   const fail = () => redirect('/manage?err=This+selection+is+unavailable.');
+  if (parts.length === 2 && ['subscribe','unsubscribe'].includes(action) && isVillageSlug(target)) {
+    const on = action === 'subscribe';
+    if (on && !digestAvailable(env)) return fail();
+    const result = await digestChoice(env, email, target, on);
+    if (on && !result.meta.changes) return redirect('/manage?residents=1&err=Check+your+membership+or+try+again+when+a+weekly+email+place+is+available.#residents');
+    return redirect(manage);
+  }
   if (parts.length === 2 && ['join', 'leave', 'home'].includes(action) && isVillageSlug(target)) {
     const result = await changeResidence(env, email, target, action);
     if (action === 'home' && !result.meta.changes) return fail();
@@ -70,17 +78,27 @@ export async function savedPage(env, email, url) {
     <p><a href="${manage}">Manage my villages</a></p>`;
 }
 
+export function digestAction(v, villages) {
+  if (v.digest) return form('unsubscribe/' + encodeURIComponent(v.slug), 'Stop weekly emails', 'dashboard');
+  if (villages.some(row => row.digest)) return '<p>Stop your current weekly email before choosing another village.</p>';
+  return form('subscribe/' + encodeURIComponent(v.slug), 'Subscribe to weekly email', 'dashboard');
+}
+
 export async function residentPanel(env, email, url) {
   const [villages, saved] = await Promise.all([joinedVillages(env, email), savedItems(env, email)]);
   const directory = 'https://' + villageDomain(env);
   return `<div class="card" id="residents">
       <h2>Joined villages</h2>
+      ${villages.length && digestAvailable(env) ? `<p>Optional weekly email for one joined village. Get recent news and upcoming events on Mondays. Stop here at any time. Limited to ten places.
+        ${env.DEPLOYMENT_ENV === 'production' ? '' : 'Test mode. No emails are sent.'}</p>` : ''}
       <p><a href="${esc(directory)}/#villages">Find a village</a> and choose Join village on its page. Only the count is public.</p>
-      ${villages.length ? '<p>Leaving clears your home choice for that village and keeps your saved items and management roles.</p>' : ''}
+      ${villages.length ? '<p>Leaving stops weekly emails, clears your home choice for that village and keeps your saved items and management roles.</p>' : ''}
       ${villages.map(v => `<div class="resident-row">
         ${v.status === 'active' ? `<a href="${esc(villageHref(v, url, env))}">${esc(v.name)}</a>
           ${v.is_home ? '<strong>Home village</strong>' : form('home/' + encodeURIComponent(v.slug), 'Make home', 'dashboard')}` :
           `<span>${esc(v.name)} · Unavailable</span>`}
+        ${v.status === 'active' && digestAvailable(env) ? `<a href="/manage?digest=${encodeURIComponent(v.slug)}">Preview weekly email<span class="sr-only"> for ${esc(v.name)}</span></a>` : ''}
+        ${v.digest ? digestAction(v, villages) : ''}
         ${form('leave/' + encodeURIComponent(v.slug), 'Leave village', 'dashboard')}</div>`).join('')}
       <h2>Favourites and saved events</h2><a href="/manage?saved=1">Saved items</a>
       ${savedRows(saved, url, env, 'dashboard') ||

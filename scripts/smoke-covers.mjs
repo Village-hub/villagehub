@@ -227,3 +227,27 @@ assert.equal(liveImage.status, 200);
 assert.deepEqual(Buffer.from(await liveImage.arrayBuffer()), bytes);
 assert.equal((await worker.fetch(new Request('https://vale.villagehub.uk' + url(key())), live)).status, 404);
 console.log('Cover upgrade, WebP validation, ownership, replacement, removal, visibility and budgets passed.');
+
+const square = await image(160,160).webp().toBuffer();
+const logoPath = '/api/covers/hill/1?slot=logo';
+const logoRequest = (cookie, data, version = 'none') => worker.fetch(new Request(origin + logoPath, {
+  method: data ? 'POST' : 'DELETE', body: data, headers: { origin, cookie, 'content-type':'image/webp',
+    'x-cover-alt':'Square', 'x-cover-rights':'yes', 'x-cover-version':version }
+}), env);
+db.exec('UPDATE listings SET cover_attempt=NULL');
+const originalCover = key();
+assert.equal((await logoRequest(other, square)).status, 403);
+assert.equal((await logoRequest(owner, bytes)).status, 400);
+db.exec('UPDATE listings SET cover_attempt=NULL');
+assert.equal((await logoRequest(owner, square)).status, 204);
+const logoKey = db.prepare('SELECT logo_key FROM listings WHERE id=1').get().logo_key;
+assert.equal(key(), originalCover);
+assert.equal((await get(logoPath+'&v='+logoKey)).status, 200);
+assert.match(await (await get('/v/hill/listings/1')).text(), /alt="Square"/);
+for (const path of ['/v/hill', '/v/hill?kind=business']) {
+  assert.match(await (await get(path)).text(), /loading="lazy"[^>]*slot=logo/);
+}
+assert.equal((await logoRequest(co, null, logoKey)).status, 403);
+assert.equal((await logoRequest(other, null, logoKey)).status, 204);
+assert.equal((await get(logoPath+'&v='+logoKey)).status, 404);
+assert.equal(key(), originalCover);

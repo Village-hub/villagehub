@@ -1,4 +1,25 @@
-import { ukLocalToUtc, utcToUkNaive } from './dates.js';
+import { ukLocalToUtc, utcToUkNaive, parseUtc } from './dates.js';
+import { scheduleAt, scheduleClock } from './profile.js';
+
+// Walk UK calendar dates rather than adding hours to an instant across BST.
+export function meetingDates(profile, now) {
+  const noon = Date.parse(scheduleClock(now).date + 'T12:00:00Z');
+  const dates = [];
+  for (let i = 0; i < 28; i++) {
+    const clock = scheduleClock(noon + i * 86400000);
+    const { today } = scheduleAt(profile, clock);
+    if (!today?.start) continue;
+    for (const [from, to] of [[today.start, today.end], [today.second, today.finish]]) {
+      if (!from || !to) continue;
+      const start = ukLocalToUtc(clock.date + 'T' + from);
+      const end = to === '24:00'
+        ? ukLocalToUtc(scheduleClock(noon + (i + 1) * 86400000).date + 'T00:00')
+        : ukLocalToUtc(clock.date + 'T' + to);
+      if (start && end && start < end && parseUtc(start) > now) dates.push({ start, end });
+    }
+  }
+  return dates;
+}
 
 // Shift each existing occurrence by the same wall-clock interval, preserving
 // skipped months and cancellations. Validate every date before writing any.

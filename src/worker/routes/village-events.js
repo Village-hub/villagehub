@@ -2,8 +2,8 @@
  * Village calendar, event detail, ICS feeds, and event management routes.
  */
 import { villageTrail } from '../lib/navigation.js';
-import { occurrences, shiftSeries } from '../lib/recurrence.js';
-import { publicEvent, upcoming, calendarPage, saveEvent, managedEvents, deleteEvent, seriesDates } from '../lib/db.js';
+import { occurrences, shiftSeries, meetingDates } from '../lib/recurrence.js';
+import { publicListing, addMeetings, setCancellation, meetingCoverage, publicEvent, upcoming, calendarPage, saveEvent, managedEvents, deleteEvent, seriesDates } from '../lib/db.js';
 import { sha256Hex } from '../lib/auth.js';
 import { escapeHtml } from '../lib/html.js';
 import { saveControl } from './residents.js';
@@ -158,7 +158,7 @@ export async function handleEventsRoute(request, env, village, url) {
     ${day ? `<input type="hidden" name="day" value="${day}">` : ''}
     ${organiserSelect(choices, selected, 'All organisers')}
     <button>Filter calendar</button></form>` : '';
-  const subscription = `<details class="card" id="subscription"><summary>Follow the village calendar</summary>
+  const subscription = `<p class="print-help">Use your browser's Print option to print this page of events.</p><details class="card" id="subscription"><summary>Follow the village calendar</summary>
     <p>For updates, copy the link below into your calendar app's subscribe by URL option. Opening the file once may only import a snapshot.</p>
     <a class="back-link" href="/events.ics">Subscribe to the calendar (.ics)</a></details>`;
   if (window) {
@@ -252,7 +252,7 @@ export async function handleEventIcs(env, village, id) {
       uid: `event-${event.id}@villagehub.uk`,
       startsAtUtc: event.starts_at,
       endsAtUtc: event.ends_at || null,
-      title: event.title,
+      title: event.title, cancelled: event.cancelled, sequence: event.calendar_sequence,
       description: calendarDescription(event),
       location: event.location,
     });
@@ -278,7 +278,7 @@ export async function handleEventsIcsSubscription(env, village) {
       uid: `event-${e.id}@villagehub.uk`, // same UID scheme as the per-event download → calendar apps de-duplicate correctly
       startsAtUtc: e.starts_at,
       endsAtUtc: e.ends_at || null,
-      title: e.title,
+      title: e.title, cancelled: e.cancelled, sequence: e.calendar_sequence,
       description: calendarDescription(e),
       location: e.location,
     })),
@@ -321,6 +321,37 @@ export async function handleEventsManage(request, env, village, url) {
     ? (await managedEvents(env, village.id, access, id))[0] : null;
   if ((idField || action === 'delete' || scope !== 'one') && !selected) return redirect('/events/manage?err=missing-id');
   if (scope !== 'one' && !selected.series_id) return invalidForm();
+
+  if (action === 'meetings') {
+    const organiser = Number(formData.get('listing_id'));
+    if (!canPublishAs(access, organiser)) return invalidForm();
+    const group = await publicListing(env, village.id, organiser);
+    if (group?.kind !== 'group') return invalidForm();
+    const dates = meetingDates(JSON.parse(group.profile_json || '{}'), Date.now());
+    const rows = await meetingCoverage(env, village.id, group.id, dates);
+    const coverage = new Map(rows.map(row => [row.starts_at, row.active]));
+    const review = await sha256Hex(JSON.stringify([group.id, group.title, group.profile_json, dates, rows]));
+    if (!dates.length || review !== formData.get('review')) {
+      return htmlPage('Review meetings', `<h1>${escapeHtml(group.title)} meetings</h1>
+        <p>Public calendar for ${escapeHtml(village.name)}. Existing entries at the same time are skipped.
+        Check the next four weeks. Times missing during a clock change are skipped.</p>
+        ${dates.length ? `<ul>${dates.map(d => `<li>${formatEventWhen(d.start)} to ${formatUkTime(d.end)} - <strong>${!coverage.has(d.start) ? 'Missing - will publish' : coverage.get(d.start) ? 'Already published' : 'Cancelled - skipped'}</strong></li>`).join('')}</ul>
+        <form method="post" action="/events/manage">
+          <input type="hidden" name="action" value="meetings">
+          <input type="hidden" name="listing_id" value="${organiser}">
+          <button name="review" value="${review}">Publish meetings</button>
+        </form>` : '<p>Add weekly meeting times on the group page first.</p>'}
+        <a class="back-link" href="/events/manage">Back without publishing</a>`);
+    }
+    const saved = await addMeetings(env, village.id, group, dates, access);
+    return redirect('/events/manage?msg=' + (saved.meta.changes ? 'meetings' : 'unchanged'));
+  }
+  if (action === 'cancel-date' || action === 'restore-date') {
+    if (!selected || scope !== 'one') return invalidForm();
+    const cancel = action === 'cancel-date';
+    const result = await setCancellation(env, village.id, selected, access, cancel);
+    return redirect(result.meta.changes ? '/events/manage?msg=' + (cancel ? 'cancelled' : 'restored') : '/events/manage?err=missing-id');
+  }
 
   if (action === 'delete') {
     // Recheck permission and the affected dates on both submissions. A changed
@@ -401,7 +432,12 @@ export async function handleEventsManage(request, env, village, url) {
 async function renderEventsManageList(env, village, access, selected, msg, err) {
   const events = await managedEvents(env, village.id, access);
 
-  const banner = msg === 'created'
+  const group = selected && canPublishAs(access, selected) ? await publicListing(env, village.id, selected) : null;
+  const banner = msg === 'restored' ? '<p role="status">Date restored as a standalone event.</p>'
+    : msg === 'cancelled' ? '<p role="status">Cancellation published for this date.</p>'
+    : msg === 'meetings' ? '<p role="status">New meetings published. Check the dates below.</p>'
+    : msg === 'unchanged' ? '<p role="status">No new dates added. Check for existing meetings or a changed schedule.</p>'
+    : msg === 'created'
     ? `<div class="banner ok">Event created - it now appears on the calendar.</div>`
     : msg === 'updated'
       ? `<div class="banner ok">Event updated.</div>`
@@ -423,7 +459,13 @@ async function renderEventsManageList(env, village, access, selected, msg, err) 
       <tr style="border-top:1px solid #e3ddcf">
         <td style="padding:.5rem .4rem;white-space:nowrap">${formatEventWhen(e.starts_at)}</td>
         <td style="padding:.5rem .4rem"><strong>${escapeHtml(e.title)}</strong>${e.location ? `<div class="muted">${escapeHtml(e.location)}</div>` : ''}</td>
-        <td style="padding:.5rem .4rem;white-space:nowrap;text-align:right">
+        <td style="padding:.5rem .4rem;text-align:right">
+          ${e.cancelled ? `<strong>Cancelled</strong>
+            <form method="post" action="/events/manage"><input type="hidden" name="id" value="${e.id}">
+            <button name="action" value="restore-date" aria-label="Restore date for ${escapeHtml(e.title)} on ${formatEventWhen(e.starts_at)}">Restore date</button></form>` : `<details><summary aria-label="Cancel this date for ${escapeHtml(e.title)} on ${formatEventWhen(e.starts_at)}">Cancel this date</summary>
+            <p style="white-space:normal">Keep a public cancellation notice for this date only.</p>
+            <form method="post" action="/events/manage"><input type="hidden" name="id" value="${e.id}">
+              <button name="action" value="cancel-date">Publish cancellation</button></form></details>`}
           <a href="/events/manage/${e.id}" aria-label="Edit ${escapeHtml(e.title)}">Edit</a> ·
           <form method="post" action="/events/manage" style="display:inline">
             <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${e.id}">
@@ -443,6 +485,11 @@ async function renderEventsManageList(env, village, access, selected, msg, err) 
     </section>
     <section class="card">
       <h2 id="add-event" style="margin-top:0">Add an event</h2>
+      ${group?.kind === 'group' ? `<form method="post" action="/events/manage">
+        <p>Build a calendar from the weekly schedule for ${escapeHtml(group.title)}. Review dates before publishing.</p>
+        <input type="hidden" name="listing_id" value="${group.id}">
+        <button name="action" value="meetings">Review four weeks of meetings</button>
+      </form>` : ''}
       ${eventFormInner(access, null, selected)}
     </section>
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
@@ -462,6 +509,7 @@ function renderEventForm(village, access, event, err) {
 
   const body = `
     <h1>Edit: ${escapeHtml(event.title)}</h1>
+    ${event.cancelled ? '<p>This date stays cancelled until you choose Restore date in event management.</p>' : ''}
     ${err ? `<div class="banner err">${escapeHtml(eventErrorText(err))}</div>` : ''}
     <section class="card">
       ${eventFormInner(access, event)}

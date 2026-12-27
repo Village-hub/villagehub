@@ -49,7 +49,7 @@ function contentLine(value) {
  * @param {string} [e.location]
  * @returns {string} full .ics body
  */
-export function buildEventIcs({ uid, startsAtUtc, endsAtUtc, title, description = '', location = '' }) {
+export function buildEventIcs({ uid, startsAtUtc, endsAtUtc, title, cancelled = false, sequence = 0, description = '', location = '' }) {
   const startMs = parseUtc(startsAtUtc);
   if (Number.isNaN(startMs)) throw new Error('buildEventIcs: invalid starts_at');
 
@@ -59,7 +59,7 @@ export function buildEventIcs({ uid, startsAtUtc, endsAtUtc, title, description 
     'PRODID:-//Village Hub//events v1//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    ...veventLines({ uid, startsAtUtc, endsAtUtc, title, description, location }),
+    ...veventLines({ uid, startsAtUtc, endsAtUtc, title, cancelled, sequence, description, location }),
     'END:VCALENDAR',
   ];
 
@@ -93,7 +93,7 @@ export function buildCalendarIcs({ calendarName = 'Village Hub', events = [] }) 
 }
 
 /** The VEVENT block shared by the single-event and calendar builders (no BEGIN/END:VCALENDAR). */
-function veventLines({ uid, startsAtUtc, endsAtUtc, title, description = '', location = '' }) {
+function veventLines({ uid, startsAtUtc, endsAtUtc, title, cancelled = false, sequence = 0, description = '', location = '' }) {
   const startMs = parseUtc(startsAtUtc);
   const endMs = endsAtUtc ? parseUtc(endsAtUtc) : NaN;
 
@@ -107,6 +107,9 @@ function veventLines({ uid, startsAtUtc, endsAtUtc, title, description = '', loc
   lines.push(
     contentLine(`SUMMARY:${escapeIcsText(title)}`),
   );
+  if (sequence) lines.push('SEQUENCE:' + Number(sequence));
+  if (cancelled) lines.push('STATUS:CANCELLED');
+  else if (sequence) lines.push('STATUS:CONFIRMED');
   if (description) lines.push(contentLine(`DESCRIPTION:${escapeIcsText(description)}`));
   if (location) lines.push(contentLine(`LOCATION:${escapeIcsText(location)}`));
   lines.push('END:VEVENT');

@@ -33,7 +33,7 @@ export async function readImage(request) {
 
 // Accept only a bare lossy WebP key frame. Reject EXIF, XMP, alpha, animation,
 // extra chunks, scaling flags and oversized dimensions before allocating pixels.
-export function coverFrame(bytes) {
+export function coverFrame(bytes, logo = false) {
   if (!bytes || bytes.length < 30 || bytes.length > 250000) return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const length = view.getUint32(16, true);
@@ -43,12 +43,13 @@ export function coverFrame(bytes) {
       view.getUint32(8) !== 0x57454250 || view.getUint32(12) !== 0x56503820 ||
       20 + length + (length % 2) !== bytes.length || (length % 2 && bytes.at(-1) !== 0) ||
       (bytes[20] & 1) || bytes[23] !== 157 || bytes[24] !== 1 || bytes[25] !== 42 ||
-      !width || width > 640 || height > 360 || width * 9 !== height * 16) return false;
+      (logo ? width !== 160 || height !== 160 || bytes.length > 32000
+        : !width || width > 640 || height > 360 || width * 9 !== height * 16)) return false;
   return { width, height };
 }
 
-export async function validCover(bytes, decode) {
-  const frame = coverFrame(bytes);
+export async function validCover(bytes, decode, logo = false) {
+  const frame = coverFrame(bytes, logo);
   if (!frame) return false;
   const { width, height } = frame;
   try {
@@ -63,9 +64,10 @@ export async function validCover(bytes, decode) {
 // For bare VP8 the key frame header above is the sole source of dimensions.
 // Resize the entire frame without cropping. Validate only the disposable PNG
 // here so the Worker never receives a full second copy of the decoded photo.
-export async function decodeImage(images, bytes) {
+export async function decodeImage(images, bytes, square = false) {
+  const width = square ? 9 : 16;
   const output = await images.input(new Response(bytes).body)
-    .transform({ width: 16, height: 9, fit: 'scale-down' })
+    .transform({ width, height: 9, fit: 'scale-down' })
     .output({ format: 'image/png' });
   const response = output.response();
   if (!response.ok) throw new Error('Image decode failed');
@@ -74,5 +76,5 @@ export async function decodeImage(images, bytes) {
       png.getUint32(12) !== 0x49484452 || png.getUint32(png.byteLength - 8) !== 0x49454e44) {
     throw new Error('Incomplete decoded image');
   }
-  return png.getUint32(16) === 16 && png.getUint32(20) === 9;
+  return png.getUint32(16) === width && png.getUint32(20) === 9;
 }

@@ -3,6 +3,18 @@
 How code travels from idea to production, and the exact commands for each deploy.
 Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
+## v0.18.0 release checks
+
+The maintainer signed off [UAT revision 856a5ba](https://github.com/Village-hub/villagehub/actions/runs/52129676889) on 27 December 2026 for v0.18.0 on schema 0031. The [release record](https://github.com/Village-hub/villagehub/releases/tag/v0.18.0) identifies the production commit. The sign-off PR changes documentation only. Confirm the runtime tree matches 856a5ba.
+
+Start with production v0.17.0 at e337bda. Back up before promotion and verify D1 migration history. Apply 0028 (confirmation and recent changes), 0029 (logo references), 0030 (digest choices and slots) and 0031 (event status) in order. Before 0031 review any event titles beginning with the exact prefix `Cancelled: `. Migration converts these legacy notices to detached cancelled dates and removes the prefix from the editable title. Older Workers cannot display the new status, so reconcile cancelled dates before rollback. Keep the existing isolated buckets, Images bindings and credentials. Recheck the exact candidate on UAT using [the checklist](ROADMAP.md#v0180---community-management).
+
+Weekly emails are opt-in. The production deployment helper reads the GitHub environment variable `ENABLE_WEEKLY_DIGESTS`. Leave it unset until the operator checks Brevo headroom, privacy, opt-out and sender delivery. Only the exact value `1` adds a [Worker cron](https://developers.cloudflare.com/workers/configuration/cron-triggers/) on the next approved production deployment. UAT has no cron and cannot deliver. Check the trigger list after deployment. To pause, unset the variable and redeploy through the release process. Users can still stop an existing subscription.
+
+Ten shared slots run at five-minute intervals on Monday from 08:00 to 08:45 UTC. Each sends at most once per week. Delivery requires an active village, current resident and opted-in address. Empty weeks are skipped. A failed send after reservation is not retried. Check failures without logging recipients or content. Sign in to unsubscribe through My villages.
+
+After approval, run `node scripts/check-beta.mjs 0.18.0`, check both hosts, the www redirect, account settings and the public calendar. Confirm that an unauthorised account cannot publish a logo or confirm details. For rollback stop the digest schedule, restore the v0.17.0 Worker and matching assets, and retain the additive schema. A D1 restore contains object references only. Check R2 separately.
+
 ## v0.17.0 release checks
 
 The maintainer signed off [UAT revision f3e272e](https://github.com/Village-hub/villagehub/actions/runs/52090110634) on 27 December 2026. The release documentation follows that revision. Confirm the promoted source and assets match it. Keep schema 0027. No new secrets, DNS changes or migrations. Verify the deployment commit and version on UAT, the DB-backed Tideswell directory and the [0.17 tasks](ROADMAP.md#v0170---mobile-usability-and-recovery). UAT shows the link directly. Verify real email separately with the account holder after an approved production deployment.

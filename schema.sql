@@ -66,3 +66,8 @@
 --   rate_limits      bucket, window_key, count — fixed-window rate-limit counters (0007); PK (bucket, window_key)
 --   governance_events id, actor_email, action, target_type, target_id, village_slug, detail, created_at —
 --                    append-only governance audit trail (0009); insert-only from the app's side
+-- 0028 listings.confirmed_at expires after 180 days. Changes and owner removal clear confirmation.
+-- 0029 listings.logo_key and logo_alt use the existing cover budget and R2 binding.
+-- 0030 digest_choices stores one opted-in village per account. digest_slots tracks the last reserved day per slot.
+
+-- 0031 events.cancelled and calendar_sequence track individual cancellations and restorations.

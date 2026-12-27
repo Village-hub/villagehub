@@ -10,7 +10,12 @@ import { isListingOwner, isVillageOwner, isSiteOwner } from '../lib/roles.js';
 import { GOVERNANCE_ACTIONS as GA, recordGovernanceEvent } from '../lib/governance.js';
 import { pageTrail } from '../lib/navigation.js';
 import { villageHref } from '../lib/village.js';
-import { listingCover } from './covers.js';
+import { listingCover, listingLogo } from './covers.js';
+
+import { sha256Hex } from '../lib/auth.js';
+
+const detailsVersion = l => sha256Hex(JSON.stringify([l.id, l.title, l.description, l.url, l.kind,
+  l.profile_json, l.category_id, l.updated_at, l.confirmed_at]));
 
 const panel = slug => '/manage?listings=' + encodeURIComponent(slug);
 const endpoint = slug => '/api/manage/villages/' + encodeURIComponent(slug) + '/listings';
@@ -110,7 +115,8 @@ async function overview(env, village, params) {
     matches('kind', l.kind) && matches('category', l.category_id ?? 'other') &&
     matches('status', l.archived_at ? 'archived' : l.status) &&
     matches('ownership', l.owner_user_id ? 'claimed' : 'unclaimed'));
-  const pending = rows.filter(l => l.status === 'pending' && !l.archived_at);
+  const pending = rows.filter(l => l.status === 'pending' && !l.archived_at)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
   const published = rows.filter(l => l.status === 'published' && !l.archived_at);
   const hidden = rows.filter(l => l.archived_at || l.status === 'rejected');
   const row = l => `<div class="listing-row">
@@ -140,12 +146,13 @@ async function overview(env, village, params) {
       <button>Filter listings</button> <a href="${panel(village.slug)}">Reset</a>
       <p>${rows.length} of ${all.length} listings</p>
     </form>
-    ${pending.length ? `<section class="card"><h2>Pending listings</h2>
+    ${pending.length ? `<section class="card"><h2>Pending listings</h2><p>Oldest first. Approve to publish or reject to keep the listing hidden.</p>
       ${pending.map(l => `<article class="listing-row">
         <h3><a href="${panel(village.slug)}&amp;edit=${l.id}">${esc(l.title)} · #${l.id}</a></h3>
         ${l.description ? `<p>${esc(l.description)}</p>` : ''}
         ${isHttpUrl(l.url) ? `<p><a href="${esc(l.url)}" rel="noopener noreferrer">${esc(l.url)}</a></p>` : ''}
         ${publicProfile(l)}
+        <p>Submitted ${esc(l.created_at)} UTC</p>
         <div class="listing-actions">
           <form method="post" action="${endpoint(village.slug)}/${l.id}/approve"><button>Approve listing</button></form>
           <form method="post" action="${endpoint(village.slug)}/${l.id}/reject"><button class="reject">Reject listing</button></form>
@@ -258,17 +265,23 @@ export async function listingPage(env, email, params, url) {
     if (!cover) return fail('Cover editing unavailable.');
     return page('Cover photo', `<nav class="manage-nav" aria-label="Page management">
       <a href="${esc(manage)}">Back to page details</a>${publicLink}</nav>
-      <section class="card"><h2>${esc(l.title)} · ${esc(village.name)}</h2>${cover}</section>`,
+      <section class="card"><h2>${esc(l.title)} · ${esc(village.name)}</h2>${listingLogo(l, village.slug, true)}${cover}</section>`,
       [...trail, [manage, l.title]]);
   }
   const links = `<nav class="manage-nav" aria-label="Page management">
     <a href="${esc(home)}/#directory">${esc(village.name)} directory</a>
     ${publicLink}
-    ${canEditCover ? `<a class="page-action" href="${esc(manage)}&amp;tab=cover">Cover photo</a>` : ''}
+    ${canEditCover ? `<a class="page-action" href="${esc(manage)}&amp;tab=cover">Cover photo and logo</a>` : ''}
     ${ownsPage && published ? `<a href="${esc(home)}/post?manage=1&amp;listing_id=${l.id}">My posts</a>
       ${l.kind === 'group' ? `<a class="page-action" href="${esc(home)}/events/manage?listing_id=${l.id}#add-event">Add a meeting</a>` : ''}
       <a href="${esc(home)}/events/manage?listing_id=${l.id}">Manage events</a>` : ''}
-  </nav>`;
+  </nav>
+  ${ownsPage && published ? `<details id="confirm-details" class="card"><summary>Confirm published details</summary>
+    <p>Check the public page first. This badge tells visitors an owner checked the saved details. It does not verify identity. It expires after 180 days or when details change.</p>
+    ${l.confirmed_at ? `<p>Last confirmed ${esc(formatUkDateTime(l.confirmed_at))}</p>` : ''}
+    <form method="post" action="${endpoint(village.slug)}/${l.id}/confirm-details">
+      <button name="version" value="${await detailsVersion(l)}">I confirm the published details are correct</button>
+    </form></details>` : ''}`;
   const matches = moderator && l.id && (l.archived_at || l.status !== 'published')
     ? await db.publishedNamesakes(env, village.id, l.title) : [];
   return editor(village, l, await db.listingCategories(env, village.id), moderator, null, matches, { trail, links });
@@ -319,6 +332,15 @@ export async function listingAction(env, email, form, slug, id, action) {
   if (!Number.isSafeInteger(id) || id < 1) return fail('Invalid listing.');
   const l = await db.managedListing(env, village.id, id);
   if (!l) return fail('Listing unavailable.');
+  if (action === 'confirm-details') {
+    if (form.get('version') !== await detailsVersion(l) || !await isListingOwner(env, email, id)) {
+      return fail('Open your listing and check the current details first.');
+    }
+    const result = await db.confirmDetails(env, village.id, l, email);
+    if (!result.meta.changes) return fail('Unable to confirm this listing.');
+    await audit(GA.listingConfirmed, id);
+    return ok('Published details confirmed.');
+  }
   if (action === 'move-pin') {
     const move = form.get('move');
     if (!moderator || !['up', 'down'].includes(move)) return fail('Cannot move this pin.');

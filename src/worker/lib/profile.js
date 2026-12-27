@@ -169,7 +169,7 @@ export function profileFields(json, form) {
     }).join('')}
     </fieldset>
     <details class="profile"${exceptions.length || specialSlots.some(i => form?.get('fromDate_' + i)) ? ' open' : ''}>
-      <summary>Holiday closures and special hours</summary>
+      <summary>Temporary closures and special hours</summary>
       <p>Leave the last date blank for one day. Leave both times blank for a closure. These dates override normal hours. Clear a row to remove it.</p>
       ${specialSlots.map(i => `<fieldset><legend>Exception ${i + 1}</legend>
         <div class="slots"><label>First date<input type="date" name="fromDate_${i}" value="${value('fromDate_' + i, exceptions[i]?.from)}"></label>
@@ -207,7 +207,7 @@ function isActive(today, local) {
     (today?.second && today.second <= local && local < today.finish));
 }
 
-function scheduleAt({ hours = {}, exceptions = [] }, { date, local, weekday }) {
+export function scheduleAt({ hours = {}, exceptions = [] }, { date, local, weekday }) {
   const upcoming = exceptions.filter(e => e.until >= date).sort((a, b) => a.from.localeCompare(b.from));
   const override = upcoming.find(e => e.from <= date);
   const today = override || hours[weekday];
@@ -217,6 +217,9 @@ function scheduleAt({ hours = {}, exceptions = [] }, { date, local, weekday }) {
 }
 
 function businessStatus(profile, { today, active, local, date, override }) {
+  if (override && !override.start) {
+    return override.until > date ? 'Closed today · Temporarily closed through ' + override.until.split('-').reverse().join('/') : 'Closed today';
+  }
   if (profile.availability === 'call') return 'On call';
   if (profile.availability === 'flexible') return 'No fixed hours';
   if (today?.mode === 'arrange') return 'By arrangement today';
@@ -269,7 +272,8 @@ export function directoryDetails(listing, clock) {
     const next = [today.start, today.second].find(t => t && t > clock.local);
     status = next ? 'Meets today at ' + next : 'Finished today';
   } else if (override || today?.mode === 'closed') status = 'No meeting today';
-  return `<p><strong>${esc(status)}</strong>${place ? '<br>' + esc(place) : ''}</p>
+  const closure = !group && override && !override.start;
+  return `<p><strong${closure ? ' class="closure-badge"' : ''}>${esc(status)}</strong>${place ? '<br>' + esc(place) : ''}</p>
     ${phone && validPhone(phone) ? `<a class="card-phone" href="tel:${phone.replace(/[^+0-9]/g, '')}">Call ${esc(phone)}</a>` : ''}`;
 }
 

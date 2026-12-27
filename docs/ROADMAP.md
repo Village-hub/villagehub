@@ -12,6 +12,21 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 - [ ] **Next** — test a familiar village feed, directory, listing pages, events and saved items with older and less confident users (UX06–12).
 - [ ] **Then** — simplify publishing and moderation, apply the review criteria below and trial optional features (UX13–18).
 
+## v0.18.0 - Community management
+
+The maintainer signed off [UAT revision 856a5ba](https://github.com/Village-hub/villagehub/actions/runs/52129676889) on 27 December 2026 for v0.18.0 on schema 0031. The [release record](https://github.com/Village-hub/villagehub/releases/tag/v0.18.0) identifies the production commit. Use synthetic data on UAT. Keep mail disabled there. Unchecked items remain useful for hands-on beta testing.
+
+- [ ] Test onboarding, duplicate detection, publishing previews, unsaved edits and moderation on a small screen.
+- [ ] Check regular group meetings, exceptions, cancellation notices, calendar subscriptions and printed agendas.
+- [ ] Test owner confirmation, listing logos, recent changes and temporary closures. Check visibility after withdrawal, suspension and ownership changes.
+- [ ] Rehearse optional digests without sending email. Check sign-up, opt-out and erasure.
+- [x] Review [free-tier capacity and restore evidence](PERFORMANCE.md#018-free-tier-review) and [Facebook feasibility](DECISIONS.md#018-community-management).
+- [ ] Check shortcuts with a village owner and a listing owner. Check the 30-day reminder, active closure badge, initial fallback and uploaded logo on a phone.
+- [ ] Cancel one date, edit the title, check the meeting gap review and restore the date. Refresh a subscribed calendar and confirm only that date changed.
+- [x] Recorded maintainer sign-off at 856a5ba. Keep live digest delivery off pending the [operator checks](DEPLOYMENT.md#v0180-release-checks).
+
+Implementation covers versioning (#197), management and publishing (#198), meetings (#199), owner confirmations and closures (#200), logos (#201), release guidance (#202), resident digests (#203), Help (#204), restoration and schedule coverage (#205), directory badges and logos (#206) and dashboard and preview actions (#207), updated Help (#208) and green Share controls (#209). The [owner guide](VILLAGE-OWNERS.md) explains each workflow.
+
 ## v0.17.0 - Mobile usability and recovery
 
 The maintainer signed off [UAT revision f3e272e](https://github.com/Village-hub/villagehub/actions/runs/52090110634) on 27 December 2026. The [release record](https://github.com/Village-hub/villagehub/releases/tag/v0.17.0) identifies the main commit. Unticked tasks remain useful for beta testing. No new migration, dependency or paid service. See the [mobile review](UX-BACKLOG.md#v017-mobile-review) and [release checks](DEPLOYMENT.md#v0170-release-checks).
@@ -291,7 +306,6 @@ UAT includes CI reporting, private diagnostics, beta guidance, feed privacy, gat
 
 ### Later backlog
 
-- Optional small business or group logo in addition to the cover photo. Try it beside the listing name on village directory cards. Compare layouts with and without a logo, long names, narrow screens and enlarged text. Review storage and read costs before enabling extra images.
 - Village hero uploads, directory thumbnails, galleries and images in feed posts and events.
 - A separate village forum needs a moderation plan. Keep public feeds limited to authorised publishers.
 

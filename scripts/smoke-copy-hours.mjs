@@ -10,11 +10,16 @@ const elements = {};
 for (const [, name] of html.matchAll(/name="(\w+_\d+)"/g)) elements[name] = { value: '' };
 const rows = buttons.map(([, copyHours]) => {
   const details = {};
-  const row = { querySelector: () => details, addEventListener(type, fn) { this[type] = fn; } };
+  const row = { dispatchEvent(event) {
+    assert.equal(event.type, 'input');
+    assert.ok(event.bubbles);
+    this.input();
+  }, querySelector: () => details, addEventListener(type, fn) { this[type] = fn; } };
   return { dataset: { copyHours }, form: { elements }, nextElementSibling: {}, details,
     closest: () => row, addEventListener(type, fn) { this[type] = fn; } };
 });
 runInNewContext(readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), {
+  Event,
   document: { addEventListener() {}, querySelectorAll: selector => selector === 'button[data-copy-hours]' ? rows : [] }
 });
 elements.start_1.value = '08:00';
