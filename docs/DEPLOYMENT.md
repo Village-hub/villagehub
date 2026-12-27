@@ -5,6 +5,8 @@ Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision 
 
 ## v0.18.0 release checks
 
+The maintainer signed off [UAT revision 856a5ba](https://github.com/Village-hub/villagehub/actions/runs/52129676889) on 27 December 2026 for v0.18.0 on schema 0031. The [release record](https://github.com/Village-hub/villagehub/releases/tag/v0.18.0) identifies the production commit. The sign-off PR changes documentation only. Confirm the runtime tree matches 856a5ba.
+
 Start with production v0.17.0 at e337bda. Back up before promotion and verify D1 migration history. Apply 0028 (confirmation and recent changes), 0029 (logo references), 0030 (digest choices and slots) and 0031 (event status) in order. Before 0031 review any event titles beginning with the exact prefix `Cancelled: `. Migration converts these legacy notices to detached cancelled dates and removes the prefix from the editable title. Older Workers cannot display the new status, so reconcile cancelled dates before rollback. Keep the existing isolated buckets, Images bindings and credentials. Recheck the exact candidate on UAT using [the checklist](ROADMAP.md#v0180---community-management).
 
 Weekly emails are opt-in. The production deployment helper reads the GitHub environment variable `ENABLE_WEEKLY_DIGESTS`. Leave it unset until the operator checks Brevo headroom, privacy, opt-out and sender delivery. Only the exact value `1` adds a [Worker cron](https://developers.cloudflare.com/workers/configuration/cron-triggers/) on the next approved production deployment. UAT has no cron and cannot deliver. Check the trigger list after deployment. To pause, unset the variable and redeploy through the release process. Users can still stop an existing subscription.

@@ -14,7 +14,7 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ## v0.18.0 - Community management
 
-Production stays on [v0.17.0](https://github.com/Village-hub/villagehub/releases/tag/v0.17.0) via [#196](https://github.com/Village-hub/villagehub/pull/196) at e337bda. Use synthetic data on UAT. Keep mail disabled there.
+The maintainer signed off [UAT revision 856a5ba](https://github.com/Village-hub/villagehub/actions/runs/52129676889) on 27 December 2026 for v0.18.0 on schema 0031. The [release record](https://github.com/Village-hub/villagehub/releases/tag/v0.18.0) identifies the production commit. Use synthetic data on UAT. Keep mail disabled there. Unchecked items remain useful for hands-on beta testing.
 
 - [ ] Test onboarding, duplicate detection, publishing previews, unsaved edits and moderation on a small screen.
 - [ ] Check regular group meetings, exceptions, cancellation notices, calendar subscriptions and printed agendas.
@@ -23,9 +23,9 @@ Production stays on [v0.17.0](https://github.com/Village-hub/villagehub/releases
 - [x] Review [free-tier capacity and restore evidence](PERFORMANCE.md#018-free-tier-review) and [Facebook feasibility](DECISIONS.md#018-community-management).
 - [ ] Check shortcuts with a village owner and a listing owner. Check the 30-day reminder, active closure badge, initial fallback and uploaded logo on a phone.
 - [ ] Cancel one date, edit the title, check the meeting gap review and restore the date. Refresh a subscribed calendar and confirm only that date changed.
-- [ ] Record the integrated UAT commit and maintainer sign-off. Keep live digest delivery off pending the [operator checks](DEPLOYMENT.md#v0180-release-checks).
+- [x] Recorded maintainer sign-off at 856a5ba. Keep live digest delivery off pending the [operator checks](DEPLOYMENT.md#v0180-release-checks).
 
-Implementation covers versioning (#197), management and publishing (#198), meetings (#199), owner confirmations and closures (#200), logos (#201), release guidance (#202), resident digests (#203), Help (#204), restoration and schedule coverage (#205), directory badges and logos (#206) and dashboard and preview actions (#207). The [owner guide](VILLAGE-OWNERS.md) explains each workflow.
+Implementation covers versioning (#197), management and publishing (#198), meetings (#199), owner confirmations and closures (#200), logos (#201), release guidance (#202), resident digests (#203), Help (#204), restoration and schedule coverage (#205), directory badges and logos (#206) and dashboard and preview actions (#207), updated Help (#208) and green Share controls (#209). The [owner guide](VILLAGE-OWNERS.md) explains each workflow.
 
 ## v0.17.0 - Mobile usability and recovery
 
