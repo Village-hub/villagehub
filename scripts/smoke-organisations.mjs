@@ -75,6 +75,7 @@ const site = await signIn('site');
 const editor = await signIn('editor');
 const panel = '/manage?listings=smokeorg';
 const ownerDashboard = await get('/manage?section=village', admin);
+assert.match(ownerDashboard, /Village dashboard[\s\S]*Village owner checklist/);
 assert.ok(ownerDashboard.includes('aria-current="page">Village admin') && !ownerDashboard.includes('id="my-account"'));
 assert.ok(ownerDashboard.includes(panel + '&amp;edit=new') && !ownerDashboard.includes('>Site admin</a>'));
 assert.ok(ownerDashboard.includes('Create a business or club/group page') && !ownerDashboard.includes('Add a group page'));

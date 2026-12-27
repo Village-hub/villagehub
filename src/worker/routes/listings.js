@@ -110,7 +110,8 @@ async function overview(env, village, params) {
     matches('kind', l.kind) && matches('category', l.category_id ?? 'other') &&
     matches('status', l.archived_at ? 'archived' : l.status) &&
     matches('ownership', l.owner_user_id ? 'claimed' : 'unclaimed'));
-  const pending = rows.filter(l => l.status === 'pending' && !l.archived_at);
+  const pending = rows.filter(l => l.status === 'pending' && !l.archived_at)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
   const published = rows.filter(l => l.status === 'published' && !l.archived_at);
   const hidden = rows.filter(l => l.archived_at || l.status === 'rejected');
   const row = l => `<div class="listing-row">
@@ -140,12 +141,13 @@ async function overview(env, village, params) {
       <button>Filter listings</button> <a href="${panel(village.slug)}">Reset</a>
       <p>${rows.length} of ${all.length} listings</p>
     </form>
-    ${pending.length ? `<section class="card"><h2>Pending listings</h2>
+    ${pending.length ? `<section class="card"><h2>Pending listings</h2><p>Oldest first. Approve to publish or reject to keep the listing hidden.</p>
       ${pending.map(l => `<article class="listing-row">
         <h3><a href="${panel(village.slug)}&amp;edit=${l.id}">${esc(l.title)} · #${l.id}</a></h3>
         ${l.description ? `<p>${esc(l.description)}</p>` : ''}
         ${isHttpUrl(l.url) ? `<p><a href="${esc(l.url)}" rel="noopener noreferrer">${esc(l.url)}</a></p>` : ''}
         ${publicProfile(l)}
+        <p>Submitted ${esc(l.created_at)} UTC</p>
         <div class="listing-actions">
           <form method="post" action="${endpoint(village.slug)}/${l.id}/approve"><button>Approve listing</button></form>
           <form method="post" action="${endpoint(village.slug)}/${l.id}/reject"><button class="reject">Reject listing</button></form>

@@ -170,6 +170,7 @@ function renderSubmitForm(village, url, categories, formData, error, matches = [
   const value = key => escapeHtml(String(formData?.get(key) || '').slice(0, 2000));
   const body = `
     <h1>Suggest a listing for ${escapeHtml(village.name)}</h1>
+    <p>Check for an existing page first. Only enter public details. If you do not represent the organisation, leave the page unclaimed.</p>
     ${error ? formProblem(error, field) : ''}
     <div class="card">
       ${matches.length ? `<div class="banner err" role="alert"><strong>Is this already listed?</strong>
@@ -240,10 +241,12 @@ export async function handleFeedPost(request, env, village, url) {
   if (!canPublishAs(access, id)) return invalidForm();
   const body = String(formData.get('body') || '').trim().slice(0, 2000);
   if (!body) return renderPostForm(village, access, id, 'Please write something first.');
-  await publishPost(env, village.id, email, body, id);
+  if (formData.get('action') === 'preview') return renderPostForm(village, access, id, '', body);
+  const result = await publishPost(env, village.id, email, body, id);
   const bodyHtml = `
     <h1>Posted!</h1>
     <div class="banner ok">Your post is live on the ${escapeHtml(village.name)} feed.</div>
+    ${result.meta?.last_row_id ? `<a href="/posts/${result.meta.last_row_id}">View published post</a>` : ''}
     <p><a href="/">← Back to ${escapeHtml(village.name)}</a></p>`;
   return htmlPage('Posted', bodyHtml);
 }
@@ -289,17 +292,23 @@ async function manageAuthorPosts(request, env, village, url, access) {
     ${posts.length > 10 ? `<a href="${escapeHtml(base)}&amp;page=${page + 1}">Older posts</a>` : ''}`);
 }
 
-function renderPostForm(village, access, selected, error) {
+function renderPostForm(village, access, selected, error, preview = '') {
+  const author = access.choices.find(l => l.id === selected)?.title || village.name;
   const body = `
     <h1>Post to the ${escapeHtml(village.name)} feed</h1>
     <p><a href="/post?manage=1">Manage my posts</a></p>
     <p>Anyone can read this post on the village page and in RSS. Only include contact details you have permission to share.</p>
     ${error ? `<div class="banner err" role="alert">${escapeHtml(error)}</div>` : ''}
     <div class="card">
-      <form method="post" action="/post">
+      ${preview ? `<article class="activity"><h2>Preview - not published</h2>
+        <strong>Posting as ${escapeHtml(author)} in ${escapeHtml(village.name)}</strong>
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(preview)}</p>
+        <a href="#body">Edit text</a> · <a href="/">Cancel</a></article>` : ''}
+      <form data-warn method="post" action="/post">
         ${organiserSelect(access.choices, selected, access.owner ? 'Village announcement' : '')}
         <label for="body">Your post *</label>
-        <textarea id="body" name="body" rows="6" required maxlength="2000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit"></textarea>
+        <textarea id="body" name="body" rows="6" required maxlength="2000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit">${escapeHtml(preview)}</textarea>
+        <button type="submit" name="action" value="preview">Preview post</button>
         <button type="submit">Publish to feed</button>
       </form>
       <p class="muted">Text-first, chronological - no comments or likes by design.</p>

@@ -15,6 +15,18 @@ for (const preview of document.querySelectorAll('output#address-preview')) {
   update();
 }
 
+// Only prompt when leaving an edited form. Never persist its contents.
+for (const form of document.querySelectorAll('form[data-warn], .listing-form, .suggestion, .event-editor')) {
+  const warn = event => {
+    event.preventDefault();
+    event.returnValue = true;
+  };
+  const clear = () => window.removeEventListener('beforeunload', warn);
+  form.addEventListener('input', () => window.addEventListener('beforeunload', warn));
+  form.addEventListener('submit', clear);
+  form.addEventListener('reset', clear);
+}
+
 // Read the live fields so a copied day can immediately be copied again.
 for (const button of document.querySelectorAll('button[data-copy-hours]')) {
   const day = Number(button.dataset.copyHours);
@@ -31,6 +43,7 @@ for (const button of document.querySelectorAll('button[data-copy-hours]')) {
     }
     keys.forEach((key, index) => { fields[key + day].value = values[index]; });
     row.querySelector('details').open = Boolean(values[3] || values[4]);
+    row.dispatchEvent(new Event('input', { bubbles: true }));
     status.textContent = 'Hours copied. You can still change them.';
   });
   button.hidden = false;
