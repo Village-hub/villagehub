@@ -225,6 +225,13 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       <a href="/?kind=business#directory"${kind === 'business' ? ' aria-current="true"' : ''}>Businesses</a>
       <a href="/?kind=group#directory"${kind === 'group' ? ' aria-current="true"' : ''}>Clubs &amp; groups</a>
     </nav>
+    <details class="wrap village-share">
+      <summary>Share this village</summary>
+      <div class="share-actions">
+        <a data-share="village" href="/">Village link</a>
+        <a href="https://wa.me/?text=${encodeURIComponent(url.origin + (env.previewPrefix || '') + '/')}" rel="noopener noreferrer">Share on WhatsApp</a>
+      </div>
+    </details>
     <div class="wrap village-grid">
     <div class="village-content">
     ${villageWelcome(content)}

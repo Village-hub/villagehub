@@ -68,8 +68,11 @@ for (const section of sections) {
 // Share only the public permalink provided by the server. Never copy the current
 // location, which may include search terms or private sign-in parameters.
 for (const link of document.querySelectorAll('a[data-share]')) {
+  const village = link.dataset.share === 'village' &&
+    /^\/[a-z0-9-]+\/[a-z0-9-]+\/$/.test(link.pathname) &&
+    link.pathname === location.pathname.replace(/\/?$/, '/');
   if (link.origin !== location.origin || link.search || link.hash ||
-      !/\/(listings|events|posts)\/[1-9]\d*$/.test(link.pathname)) continue;
+      (!village && !/\/(listings|events|posts)\/[1-9]\d*$/.test(link.pathname))) continue;
   const url = link.href;
   const status = document.createElement('span');
   status.setAttribute('role', 'status');
