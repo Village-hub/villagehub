@@ -1304,6 +1304,8 @@ export async function contributionStats(env, email, before) {
     ), suggestions AS (
       SELECT count(CASE WHEN l.suggested_kind='business' THEN 1 END) AS businesses,
         count(CASE WHEN l.suggested_kind='group' THEN 1 END) AS groups,
+        count(CASE WHEN l.status='published' AND l.suggested_kind='business' THEN 1 END) AS published_businesses,
+        count(CASE WHEN l.status='published' AND l.suggested_kind='group' THEN 1 END) AS published_groups,
         count(CASE WHEN l.status='pending' THEN 1 END) AS pending ${contributingListings}
     ) SELECT reviews.*, suggestions.*, g.login, g.merged, g.issues, g.reviewed, g.synced_at
       FROM reviews CROSS JOIN suggestions LEFT JOIN contribution_github g
