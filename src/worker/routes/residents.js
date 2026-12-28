@@ -7,9 +7,9 @@ import { isVillageSlug } from '../lib/validate.js';
 
 const manage = '/manage?residents=1#residents';
 const savedPath = '/manage?saved=1';
-const form = (path, label, from = 'page') =>
+const form = (path, label, from = 'page', context = '') =>
   `<form method="post" action="/api/manage/residents/${path}">
-    <button class="btn btn-green" name="from" value="${from}">${esc(label)}</button>
+    <button class="btn btn-green" name="from" value="${from}">${esc(label)}${context ? `<span class="sr-only"> ${esc(context)}</span>` : ''}</button>
   </form>`;
 
 export async function residentAction(env, email, parts, fields) {
@@ -53,16 +53,16 @@ export async function saveControl(env, email, type, id, knownSaved) {
   const label = type === 'event' ? (saved ? 'Remove saved event' : 'Save event') :
     (saved ? 'Remove from favourites' : 'Add to favourites');
   return `<div id="bookmark">${form((saved ? 'remove' : 'save') + '/' + type + '/' + id, label)}
-    ${saved ? `<strong role="status">Saved privately</strong> <a href="${savedPath}">View saved items</a>` :
+    ${saved ? `<strong role="status">Saved privately</strong> <a class="back-link" href="${savedPath}#saved-${type}-${id}">View saved items</a>` :
       type === 'event' ? '<p>Only you can see your saved events. Saving here does not add this to your calendar.</p>' :
         '<p>Only you can see your favourites.</p>'}</div>`;
 }
 
 function savedRows(items, url, env, from) {
   return items.map(s => `<div class="resident-row">
-    <a href="${esc(villageHref(s, url, env))}/${s.type}s/${s.id}">${esc(s.title)} · ${esc(s.name)}</a>
+    <a id="saved-${s.type}-${s.id}" href="${esc(villageHref(s, url, env))}/${s.type}s/${s.id}">${esc(s.title)} · ${esc(s.name)}</a>
     ${s.starts_at ? esc(formatUkDateTime(s.starts_at)) : ''}
-    ${form('remove/' + s.type + '/' + s.id, 'Remove', from)}</div>`).join('');
+    ${form('remove/' + s.type + '/' + s.id, 'Remove', from, s.title + ' in ' + s.name + ' from saved items')}</div>`).join('');
 }
 
 export async function savedPage(env, email, url) {
@@ -71,9 +71,12 @@ export async function savedPage(env, email, url) {
   const listings = saved.filter(s => s.type === 'listing');
   return `<h1>Saved items</h1><p>Only you can see this list. Removing an item keeps it on the village page.</p>
     ${!saved.length ? `<p>No saved items yet. <a class="back-link" href="https://${esc(villageDomain(env))}/#villages">Find a village to explore</a></p>` : ''}
-    <section class="card"><h2>Favourite businesses and groups (${listings.length})</h2>
+    ${listings.length && events.length ? `<nav class="manage-nav" aria-label="Saved items">
+      <a href="#favourites">Favourites (${listings.length})</a>
+      <a href="#saved-events">Events (${events.length})</a></nav>` : ''}
+    <section class="card"><h2 id="favourites" tabindex="-1">Favourite businesses and groups (${listings.length})</h2>
       ${savedRows(listings, url, env, 'saved') || '<p>Choose “Add to favourites” on a business or group page.</p>'}</section>
-    <section class="card"><h2>Saved events (${events.length})</h2>
+    <section class="card"><h2 id="saved-events" tabindex="-1">Saved events (${events.length})</h2>
       ${savedRows(events, url, env, 'saved') || '<p>Choose “Save event” on an event page.</p>'}</section>
     <p><a href="${manage}">Manage my villages</a></p>`;
 }

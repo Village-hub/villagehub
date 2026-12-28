@@ -126,8 +126,17 @@ const savedHtml = await saved.text();
 assert.match(savedHtml, /Cafe · Hill/);
 assert.match(savedHtml, /Saved events \(1\)/);
 assert.match(savedHtml, /Picnic · Vale/);
+assert.match(savedHtml, /href="#favourites">Favourites \(1\)/);
+assert.match(savedHtml, /href="#saved-events">Events \(1\)/);
+for (const [path, target, context] of [
+  ['/v/hill/listings/1', 'saved-listing-1', 'Cafe in Hill'],
+  ['/v/vale/events/1', 'saved-event-1', 'Picnic in Vale'],
+]) {
+  assert.ok((await get(path)).includes(`?saved=1#${target}">View saved items`));
+  assert.ok(savedHtml.includes(`id="${target}"`));
+  assert.ok(savedHtml.includes(`Remove<span class="sr-only"> ${context} from saved items</span>`));
+}
 assert.doesNotMatch(savedHtml, /Delete my account/);
-assert.match(await get('/v/hill/listings/1'), /View saved items/);
 assert.match(await get('/manage?saved=1', ''), /<h1>Sign in/);
 assert.doesNotMatch(await get('/manage?saved=1', b), /Cafe · Hill|Picnic · Vale/);
 assert.match(await get('/manage?section=residents'), /Cafe · Hill/);
@@ -135,6 +144,7 @@ assert.match(await get('/manage?section=residents'), /Picnic · Vale/);
 const remove = await request('/api/manage/residents/remove/listing/1', a, new URLSearchParams({ from: 'saved' }));
 assert.equal(remove.headers.get('Location'), '/manage?saved=1');
 assert.match(await get('/manage?saved=1'), /Favourite businesses and groups \(0\)/);
+assert.doesNotMatch(await get('/manage?saved=1'), /href="#favourites"|id="saved-listing-1"/);
 assert.doesNotMatch(await get('/manage?section=residents'), /Cafe · Hill/);
 await change('save/listing/1');
 await change('remove/event/1');
