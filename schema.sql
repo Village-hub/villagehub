@@ -71,3 +71,4 @@
 -- 0030 digest_choices stores one opted-in village per account. digest_slots tracks the last reserved day per slot.
 
 -- 0031 events.cancelled and calendar_sequence track individual cancellations and restorations.
+-- 0032 contributor_badges (user_id, github_username, status) stores private requests and badge visibility.

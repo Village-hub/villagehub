@@ -102,13 +102,38 @@ export async function removeCover(env, id, slug, { uid, email }, previous, actio
 export function residentErasure(userId) {
   return [
     { sql: 'UPDATE listings SET suggested_by=NULL, suggested_kind=NULL, suggestion_key=NULL WHERE suggested_by=?', params: [userId] },
-    ...['contribution_github', 'listing_reviews', 'digest_choices', 'village_residents', 'favourite_listings', 'saved_events'].map(table =>
+    ...['contributor_badges', 'contribution_github', 'listing_reviews', 'digest_choices', 'village_residents', 'favourite_listings', 'saved_events'].map(table =>
       ({ sql: `DELETE FROM ${table} WHERE user_id = ?`, params: [userId] })),
   ];
 }
 
 export function accountProfile(env, email) {
-  return getFirst(env, 'SELECT role_intent, display_name FROM users WHERE email=?', [email]);
+  return getFirst(env, `SELECT role_intent, display_name, b.github_username, b.status AS badge_status
+    FROM users u LEFT JOIN contributor_badges b ON b.user_id=u.id WHERE u.email=?`, [email]);
+}
+
+export function contributorRequests(env) {
+  return getAll(env, `SELECT b.user_id, b.github_username, b.status, u.display_name
+    FROM contributor_badges b JOIN users u ON u.id=b.user_id
+    ORDER BY b.status='pending' DESC, b.github_username`);
+}
+
+export function changeContributorBadge(env, email, action, username) {
+  if (action === 'request') return run(env, `INSERT INTO contributor_badges(user_id,github_username)
+    SELECT id,? FROM users WHERE email=? ON CONFLICT(user_id) DO NOTHING`, [username, email]);
+  if (action === 'withdraw') return run(env, `DELETE FROM contributor_badges
+    WHERE user_id=(SELECT id FROM users WHERE email=?) AND status='pending'`, [email]);
+  return run(env, `UPDATE contributor_badges SET status=? WHERE user_id=(SELECT id FROM users WHERE email=?)
+    AND status IN ('hidden','visible')`, [action === 'show' ? 'visible' : 'hidden', email]);
+}
+
+export function decideContributorBadge(env, actor, id, username, action) {
+  const condition = `user_id=? AND github_username=? AND user_id<>(SELECT id FROM users WHERE email=?)
+    AND EXISTS (SELECT 1 FROM users WHERE email=? AND is_site_owner=1)`;
+  const sql = action === 'approve'
+    ? `UPDATE OR IGNORE contributor_badges SET status='hidden' WHERE ${condition} AND status='pending'`
+    : `DELETE FROM contributor_badges WHERE ${condition} AND status ${action === 'decline' ? '=' : '<>'} 'pending'`;
+  return run(env, sql, [id, username, actor, actor]);
 }
 
 export function setDisplayName(env, email, name) {
@@ -1178,7 +1203,8 @@ const reviewMember = `SELECT r.user_id FROM village_residents r JOIN users u ON 
   WHERE u.email = ? AND r.village_id = ?`;
 
 const publicByline = `CASE WHEN r.use_email=1 THEN (SELECT email FROM users WHERE id=r.user_id)
-  ELSE r.display_name END AS display_name`;
+  ELSE r.display_name END AS display_name,
+  r.use_email=0 AND EXISTS (SELECT 1 FROM contributor_badges b WHERE b.user_id=r.user_id AND b.status='visible') AS contributor`;
 
 function reviewPageQuery(listingId, offset) {
   return { sql: `WITH totals AS (

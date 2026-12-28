@@ -159,6 +159,58 @@ assert.equal(db.prepare('SELECT role FROM village_members WHERE user_id=2').get(
 await change('leave/vale');
 assert.doesNotMatch(await get('/'), /Vale update|Picnic|· Home/);
 await change('join/vale');
+// A username request is private and never grants access or publishes a badge by itself.
+db.exec(`UPDATE users SET display_name='Alex' WHERE id=1;
+  INSERT INTO users(id,email,is_site_owner) VALUES(3,'test3@example.org',1);
+  INSERT INTO listing_reviews(listing_id,user_id,display_name,rating,body) VALUES(1,1,'Alex',4,'Good coffee');`);
+const owner = await cookie('test3', 3);
+const badge = (user, action, username = 'sample-dev', id = 1) =>
+  request('/api/manage/' + (['approve','decline','revoke'].includes(action) ? 'site' : 'account') + '/contributor',
+    user, new URLSearchParams({ action, github_username: username, user_id: id }));
+const badgeState = () => db.prepare('SELECT status FROM contributor_badges WHERE user_id=1').get()?.status;
+assert.match(await get('/manage?account=1'), /name="github_username" required/);
+for (const invalid of ['', '@person', 'x--y', 'https://github.com/test', 'x'.repeat(40)]) {
+  await badge(a, 'request', invalid);
+  assert.equal(badgeState(), undefined);
+}
+await badge(a, 'request');
+assert.equal(badgeState(), 'pending');
+assert.match(await get('/manage?account=1'), /Awaiting Site Owner review/);
+await badge(a, 'withdraw');
+assert.equal(badgeState(), undefined);
+await badge(a, 'request');
+assert.match(await get('/manage?section=site', owner), /@sample-dev/);
+assert.doesNotMatch(await get('/manage?section=site', b), /sample-dev/);
+await badge(b, 'approve');
+await badge(a, 'show');
+await badge(owner, 'approve', 'wrong-name');
+assert.equal(badgeState(), 'pending');
+await badge(owner, 'request', 'other-dev');
+await badge(owner, 'approve', 'other-dev', 3);
+assert.equal(db.prepare('SELECT status FROM contributor_badges WHERE user_id=3').get().status, 'pending');
+await badge(owner, 'withdraw');
+await badge(owner, 'approve');
+assert.equal(badgeState(), 'hidden');
+assert.match(await get('/manage?account=1'), /Show badge/);
+assert.doesNotMatch(await get('/v/hill/listings/1', ''), /GitHub contributor|sample-dev/);
+await badge(a, 'show');
+const publicReview = await get('/v/hill/listings/1', '');
+assert.match(publicReview, /Alex <span class="contributor-badge">GitHub contributor/);
+assert.doesNotMatch(publicReview, /sample-dev/);
+assert.match(await get('/manage?account=1'), /Hide badge/);
+assert.doesNotMatch(await get('/manage?section=site', a), /Approve badge|Revoke badge/);
+assert.equal(db.prepare('SELECT is_site_owner FROM users WHERE id=1').get().is_site_owner, 0);
+await badge(b, 'request', 'Sample-Dev');
+await badge(owner, 'approve', 'Sample-Dev', 2);
+assert.equal(db.prepare('SELECT status FROM contributor_badges WHERE user_id=2').get().status, 'pending');
+await badge(owner, 'decline', 'Sample-Dev', 2);
+await badge(a, 'hide');
+assert.doesNotMatch(await get('/v/hill/listings/1', ''), /GitHub contributor/);
+await badge(a, 'show');
+await badge(owner, 'revoke');
+assert.equal(badgeState(), undefined);
+assert.equal(db.prepare("SELECT count(*) n FROM governance_events WHERE action LIKE 'contributor_%'").get().n, 3);
+await badge(a, 'request');
 db.exec("UPDATE villages SET status='suspended' WHERE slug='vale'; UPDATE listings SET archived_at=datetime('now') WHERE id=1");
 assert.doesNotMatch(await get('/'), /Cafe news|Vale update|Picnic/);
 assert.doesNotMatch(await get('/manage?section=residents'), /Cafe · Hill|Picnic · Vale/);
@@ -174,7 +226,7 @@ await change('subscribe/hill');
 assert.equal(db.prepare('SELECT count(*) n FROM digest_choices').get().n, 1);
 db.exec("PRAGMA foreign_keys=OFF");
 await request('/api/manage/account/delete', a, new URLSearchParams({ confirm_email: 'a@example.org' }));
-for (const table of ['digest_choices','village_residents','favourite_listings','saved_events']) {
+for (const table of ['contributor_badges','digest_choices','village_residents','favourite_listings','saved_events']) {
   assert.equal(db.prepare('SELECT count(*) n FROM ' + table).get().n, 0, table);
 }
 assert.equal(db.prepare('SELECT count(*) n FROM users WHERE id=1').get().n, 0);
