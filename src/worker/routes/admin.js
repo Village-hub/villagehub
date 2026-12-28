@@ -91,7 +91,7 @@ export async function handleAdminAction(request, env) {
     return redirect('/manage?account=1&ok=Display+name+saved.');
   }
   section = settingsSection(segs, form);
-  if (segs[0] === 'residents') return residentAction(env, email, segs.slice(1), form);
+  if (segs[0] === 'residents') return residentAction(env, email, segs.slice(1), form, url);
 
   // POST /api/manage/home-village - join a village and make it home, or clear the home choice.
   // Uses resident membership, so it grants no role and never touches village_members.

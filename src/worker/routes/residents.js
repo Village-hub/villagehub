@@ -12,10 +12,16 @@ const form = (path, label, from = 'page', context = '') =>
     <button class="btn btn-green" name="from" value="${from}">${esc(label)}${context ? `<span class="sr-only"> ${esc(context)}</span>` : ''}</button>
   </form>`;
 
-export async function residentAction(env, email, parts, fields) {
+export async function residentAction(env, email, parts, fields, url) {
   const [action, target, key] = parts;
   const dashboard = fields.get('from') === 'dashboard';
   const fail = () => redirect('/manage?err=This+selection+is+unavailable.');
+  if (parts.length === 1 && action === 'hide-tip') {
+    const response = redirect(manage);
+    response.headers.append('Set-Cookie', 'vh_hide_tip=1; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax' +
+      (url.protocol === 'https:' ? '; Secure' : ''));
+    return response;
+  }
   if (parts.length === 2 && ['subscribe','unsubscribe'].includes(action) && isVillageSlug(target)) {
     const on = action === 'subscribe';
     if (on && !digestAvailable(env)) return fail();
@@ -87,11 +93,17 @@ export function digestAction(v, villages) {
   return form('subscribe/' + encodeURIComponent(v.slug), 'Subscribe to weekly email', 'dashboard');
 }
 
-export async function residentPanel(env, email, url) {
+export async function residentPanel(env, email, url, hideTip) {
   const [villages, saved] = await Promise.all([joinedVillages(env, email), savedItems(env, email)]);
   const directory = 'https://' + villageDomain(env);
+  const first = villages.find(v => v.status === 'active');
   return `<div class="card" id="residents">
       <h2>Joined villages</h2>
+      ${first && !hideTip && !saved.length ? `<aside aria-label="Village tip">
+        <p>Looking for a group? Choose Add to favourites on its page to save it here privately.</p>
+        <a class="quick-add" href="${esc(villageHref(first, url, env))}/?kind=group#directory">Explore groups in ${esc(first.name)}</a>
+        ${form('hide-tip', 'Hide tip on this browser')}
+      </aside>` : ''}
       ${villages.length && digestAvailable(env) ? `<p>Optional weekly email for one joined village. Get recent news and upcoming events on Mondays. Stop here at any time. Limited to ten places.
         ${env.DEPLOYMENT_ENV === 'production' ? '' : 'Test mode. No emails are sent.'}</p>` : ''}
       <p><a href="${esc(directory)}/#villages">Find a village</a> and choose Join village on its page. Only the count is public.</p>
