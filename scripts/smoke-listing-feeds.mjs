@@ -511,4 +511,22 @@ for (const [task, destination] of [
 const fixWebsite = await visit('/submit', { title:'Community & friends', kind:'group', url:'ftp://example.org' });
 assert.match(fixWebsite, /href="#url"/);
 assert.match(fixWebsite, /value="Community &amp; friends"/);
+assert.match(fixWebsite, /id="suggestion-error">Website link must start/);
+assert.match(fixWebsite, /value="group" selected/);
+for (const [field, page] of [
+  ['url', fixWebsite],
+  ['title', await visit('/submit', { title: '  ' })],
+  ['kind', await visit('/submit', { title: 'Cafe', kind: 'unknown' })],
+  ['category', await visit('/submit', { title: 'Cafe', category_id: '-1' })],
+]) {
+  assert.ok(page.includes(`href="#${field}"`));
+  const control = page.match(new RegExp(`<(?:input|select) id="${field}"[^>]*>`))[0];
+  assert.match(control, /aria-invalid="true"/);
+  assert.ok(control.includes(`aria-describedby="${field === 'category' ? 'category-help ' : ''}suggestion-error"`));
+  assert.equal(page.match(/id="suggestion-error"/g)?.length, 1);
+}
+assert.doesNotMatch(await visit('/submit'), /suggestion-error|aria-invalid="true"/);
+const fixProfile = await visit('/submit', { title: 'Cafe', availability: 'unknown' });
+assert.match(fixProfile, /href="#profile-details"/);
+assert.match(fixProfile, /id="profile-details"[^>]*><p [^>]*id="suggestion-error">Choose how to show your availability/);
 console.log('Listing feeds, categories, permissions, profile and recurrence checks passed.');
