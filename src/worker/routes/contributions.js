@@ -71,6 +71,14 @@ export async function contributionPanel(env, email, url) {
   return `<h2>My contributions</h2>
     <p>Only you can see this breakdown.</p>
     ${Object.hasOwn(messages, result) ? `<p role="status">${messages[result]}</p>` : ''}
+    ${published.length || publishedBefore ? `<section class="card" id="published-suggestions" tabindex="-1">
+      <h2>Your published suggestions</h2>
+      ${published.length ? `<p>You helped add these pages to the village directory. Only you can see this list.</p>
+        <ul>${published.slice(0,10).map(p => `<li><a class="back-link" href="${esc(villageHref(p, url, env))}/listings/${p.id}">${esc(p.title)} · ${esc(p.name)}</a></li>`).join('')}</ul>` :
+        '<p>No older published suggestions.</p>'}
+      ${published.length > 10 ? `<a class="back-link" href="${page}&amp;publishedBefore=${published[9].id}#published-suggestions">Older published suggestions</a>` : ''}
+      ${publishedBefore ? `<a class="back-link" href="${page}#published-suggestions">Latest published suggestions</a>` : ''}
+    </section>` : ''}
     <section class="card"><h2>${total} ${total === 1 ? 'contribution' : 'contributions'} in total</h2>
       <dl class="contribution-counts">${categories.map(([label, count]) =>
         `<div><dt>${label}</dt><dd>${count}</dd></div>`).join('')}</dl>
@@ -83,14 +91,6 @@ export async function contributionPanel(env, email, url) {
       ${pending.length > 10 ? `<a href="${page}&amp;before=${pending[9].id}">Older suggestions</a>` : ''}
       ${cursor ? `<a href="${page}">Latest suggestions</a>` : ''}
     </section>
-    ${published.length || publishedBefore ? `<section class="card" id="published-suggestions" tabindex="-1">
-      <h2>Your published suggestions</h2>
-      ${published.length ? `<p>You helped add these pages to the village directory. Only you can see this list.</p>
-        <ul>${published.slice(0,10).map(p => `<li><a class="back-link" href="${esc(villageHref(p, url, env))}/listings/${p.id}">${esc(p.title)} · ${esc(p.name)}</a></li>`).join('')}</ul>` :
-        '<p>No older published suggestions.</p>'}
-      ${published.length > 10 ? `<a class="back-link" href="${page}&amp;publishedBefore=${published[9].id}#published-suggestions">Older published suggestions</a>` : ''}
-      ${publishedBefore ? `<a class="back-link" href="${page}#published-suggestions">Latest published suggestions</a>` : ''}
-    </section>` : ''}
     <section class="card"><h2>GitHub</h2>${githubPanel(env, url, c)}</section>`;
 }
 
