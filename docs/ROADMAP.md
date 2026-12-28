@@ -12,6 +12,23 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 - [ ] **Next** — test a familiar village feed, directory, listing pages, events and saved items with older and less confident users (UX06–12).
 - [ ] **Then** — simplify publishing and moderation, apply the review criteria below and trial optional features (UX13–18).
 
+## v0.19.0 - Accessibility and usability
+
+Help residents read, navigate and recover from mistakes. Use the [UX backlog](UX-BACKLOG.md) to check existing behaviour before changing it.
+
+- [ ] **Reading and navigation (UX01-02)** Improve text size, contrast, spacing and touch targets. Keep keyboard focus visible and mark the current section without relying on colour.
+- [ ] **Forms and errors (UX03, UX05)** Keep labels visible after typing. Link an error summary to each affected field, explain how to fix it and retain safe entries.
+- [ ] **Sign-in and return (UX04)** Explain where to find the email and how to replace an expired link. After confirmation, return users to a safe local page with their original action available.
+- [ ] **Feed, directory and saved items (UX06-08, UX11)** Make it easy to return from an update or listing without losing filters, recover from empty results and find saved items after saving.
+- [ ] **GitHub contributor badge** Let users opt in to a text-labelled badge beside their display name. Proposed review process: a Site Owner confirms the user's connection to a public Village Hub contribution on GitHub. Let users hide the badge and Site Owners revoke it. Keep verification details private. The badge grants no permissions.
+
+### UAT sign-off
+
+- [ ] Use keyboard navigation, forced colours, 200% zoom and a narrow phone screen to search, filter and correct a form. Repeat the core tasks without JavaScript.
+- [ ] Try an expired sign-in link, request another and resume the original task. Check that an external return address is rejected.
+- [ ] Ask older and less confident residents to read an update, return to filtered results and retrieve a saved listing without prompting. Record where they needed help in the beta notes.
+- [ ] With synthetic accounts, check badge approval, accessible wording, hiding and revocation. Confirm that users cannot award themselves a badge and that management access stays unchanged.
+
 ## v0.18.0 - Community management
 
 The maintainer signed off [UAT revision 856a5ba](https://github.com/Village-hub/villagehub/actions/runs/52129676889) on 27 December 2026 for v0.18.0 on schema 0031. The [release record](https://github.com/Village-hub/villagehub/releases/tag/v0.18.0) identifies the production commit. Use synthetic data on UAT. Keep mail disabled there. Unchecked items remain useful for hands-on beta testing.
