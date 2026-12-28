@@ -133,21 +133,40 @@ function villageProblem(village, url, slug, env) {
   }
 }
 
-async function renderVillagePage(knownVillage, env, url, email, slug) {
+function directorySelection(url) {
   const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
   const onlyOpen = kind !== 'group' && url.searchParams.get('open') === '1';
-  const now = Date.now();
-  const dates = calendarSelection(url.searchParams.get('month'), now);
-  const selection = feedSelection(url);
   const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
-  const localClock = scheduleClock(now);
-  const clock = onlyOpen ? localClock : null;
   const requested = new Set(url.searchParams.getAll('facility'));
   const selected = facilities.filter(([key]) => requested.has(key));
   const rawPage = url.searchParams.get('directoryPage');
+  const requestedPage = /^[1-9]\d{0,5}$/.test(rawPage) ? Number(rawPage) : 1;
+  return { kind, onlyOpen, query, selected, requestedPage };
+}
+
+// Rebuild a local directory query. Never carry arbitrary parameters or a return URL.
+function directoryQuery({ kind, onlyOpen, query, selected, requestedPage }, category) {
+  const params = new URLSearchParams();
+  if (query) params.set('q', query);
+  if (kind) params.set('kind', kind);
+  if (category) params.set('category', category);
+  for (const [key] of selected) params.append('facility', key);
+  if (onlyOpen) params.set('open', '1');
+  if (requestedPage > 1) params.set('directoryPage', requestedPage);
+  return params.size ? '?' + params.toString() : '';
+}
+
+async function renderVillagePage(knownVillage, env, url, email, slug) {
+  const filtersFromUrl = directorySelection(url);
+  const { kind, onlyOpen, query, selected, requestedPage } = filtersFromUrl;
+  const now = Date.now();
+  const dates = calendarSelection(url.searchParams.get('month'), now);
+  const selection = feedSelection(url);
+  const localClock = scheduleClock(now);
+  const clock = onlyOpen ? localClock : null;
   const size = 24;
   const directory = { clock, kind, facilities: selected.map(([key]) => key), category: url.searchParams.get('category'), query: query.toLowerCase(),
-    size, page: /^[1-9]\d{0,5}$/.test(rawPage) ? Number(rawPage) : 1 };
+    size, page: requestedPage };
   const { village, listings, categories, pins, recent, updated, counts, events, later, groups, posts, resident } =
     await villageHomeData(env, knownVillage, email, directory, dates, selection, slug);
   if (!knownVillage) {
@@ -162,6 +181,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
   const resultCount = listings[0]?.total || 0;
   const pages = Math.ceil(resultCount / size);
   const page = Math.min(directory.page, pages || 1);
+  const listingQuery = escapeHtml(directoryQuery({ ...filtersFromUrl, requestedPage: page }, category));
   const offset = (page - 1) * size;
   const byCategory = new Map();
   for (const l of listings) {
@@ -268,7 +288,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       <details class="facilities"${selected.length ? ' open' : ''}>
         <summary>Access and facilities${selected.length ? ' (' + selected.length + ')' : ''}</summary>
         <fieldset><legend>Show places with all selected facilities</legend>
-          ${facilities.map(([key, label]) => `<label><input type="checkbox" name="facility" value="${key}"${requested.has(key) ? ' checked' : ''}> ${escapeHtml(label)}</label>`).join('')}
+          ${facilities.map(([key, label]) => `<label><input type="checkbox" name="facility" value="${key}"${directory.facilities.includes(key) ? ' checked' : ''}> ${escapeHtml(label)}</label>`).join('')}
         </fieldset>
       </details>
       <label class="directory-query">Search businesses and groups in ${escapeHtml(village.name)}
@@ -298,7 +318,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
         <article>
           ${directoryLogo(l, village.slug)}
           <span class="category">${l.kind === 'group' ? 'Group' : 'Business'}${l.featured ? ' · Featured' : ''}</span>
-          <h4><a href="/listings/${l.id}">${escapeHtml(l.title)}</a></h4>
+          <h4><a href="/listings/${l.id}${listingQuery}">${escapeHtml(l.title)}</a></h4>
           ${l.checked ? '<strong class="category">Owner-confirmed details</strong>' : ''}
           ${ratingLink(l.average, l.review_count, l.id)}
           ${l.description ? `<p>${escapeHtml(shortSummary(l.description))}</p>` : ''}
@@ -344,6 +364,7 @@ function shortSummary(text) {
 }
 
 async function renderListingPage(env, village, id, email, url) {
+  const directory = '/' + directoryQuery(directorySelection(url), url.searchParams.get('category')) + '#directory';
   const page = reviewPageNumber(url);
   const { listing, posts, rows, viewer } = await listingPageData(env, village.id, id, email, page);
   if (!listing) return missingPage('Listing');
@@ -356,8 +377,8 @@ async function renderListingPage(env, village, id, email, url) {
   const correction = 'mailto:' + contactAddress(env) + '?subject=' + encodeURIComponent('Listing correction: ' + reference)
     + '&body=' + encodeURIComponent('What needs changing?\r\n\r\nSuggested correction:\r\n\r\nPublic source (optional):\r\n');
   return htmlPage(`${listing.title} · ${village.name}`, `
-    ${villageTrail(url, env, village, listing.title, ['/#directory', 'Directory'])}
-    <a class="back-link" href="/#directory">← Back to ${escapeHtml(village.name)} directory</a>
+    ${villageTrail(url, env, village, listing.title, [directory, 'Directory'])}
+    <a class="back-link" href="${escapeHtml(directory)}">← Back to ${escapeHtml(village.name)} directory</a>
     ${ownsPage ? `<nav class="manage-nav" aria-label="Page owner">
       <a class="page-action" href="/manage?listings=${encodeURIComponent(village.slug)}&amp;edit=${id}">Manage page</a>
       <a href="/manage?section=business#owned-pages">My businesses and groups</a>
