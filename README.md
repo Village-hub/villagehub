@@ -2,7 +2,7 @@
 
 **Beta** · [Latest published release](https://github.com/Village-hub/villagehub/releases/latest) · [Live Worker version](https://villagehub.uk/api/health)
 
-[v0.18.0](docs/ROADMAP.md#v0180---community-management) adds village dashboards, listing reminders, directory logos and closure badges, reviewed meeting schedules, reversible cancellations and weekly email previews on UAT. Production weekly emails stay disabled pending operator checks. Use synthetic data only on [UAT](https://uat.villagehub.uk/derbyshire/tideswell). See the [beta guide](docs/BETA.md). See [owner instructions](docs/VILLAGE-OWNERS.md) and [deployment limits](docs/DEPLOYMENT.md#v0180-release-checks).
+[v0.19.0](docs/ROADMAP.md#v0190---accessibility-and-usability) is awaiting UAT sign-off. It improves keyboard navigation, form recovery and finding saved items. Residents can see the directory pages they helped publish and request an optional GitHub contributor badge. Use synthetic data only on [UAT](https://uat.villagehub.uk/derbyshire/tideswell). Production weekly emails stay disabled pending operator checks. See the [beta guide](docs/BETA.md), [owner instructions](docs/VILLAGE-OWNERS.md) and [release checks](docs/DEPLOYMENT.md#v0190-release-checks).
 
 Village Hub is an open-source community directory. Anyone can browse [the villages](https://villagehub.uk/), read local news and events, and find businesses and groups. [Tideswell](https://villagehub.uk/?q=Tideswell) is the first village.
 
