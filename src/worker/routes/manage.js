@@ -14,7 +14,7 @@ import { isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { villageContentForm } from '../lib/village-content.js';
 import { invitation } from '../lib/invitations.js';
 import { layout, escapeHtml } from '../lib/html.js';
-import { loginQuery, loginDestination } from './auth.js';
+import { loginQuery, loginDestination, signInForm } from './auth.js';
 import { registry } from './registry.js';
 import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
@@ -400,11 +400,7 @@ function renderLogin(url, env = {}, inbox = '') {
       ${query === '?task=request' ? '<p>After you sign in, you will return to the village request form.</p>' : ''}
       ${claiming ? '<p>Sign in with your organisation email to continue your claim.</p>' : ''}
       <p>${displayMode ? 'This test site shows your sign-in link on the next page.' : 'We’ll email you a link to sign in.'} You don’t need a password.</p>
-      <form method="post" action="/api/auth/request-link${query}">
-        <label for="email">Your email</label>
-        <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.org">
-        <button type="submit">${displayMode ? 'Show me my sign-in link' : 'Email me a sign-in link'}</button>
-      </form>
+      ${signInForm(url, displayMode)}
       <p class="muted">On a shared computer, sign out when you finish. <a href="/privacy">Privacy notice</a></p>
     </div>
     <a class="back-link" href="${back ? destination : '/'}">← ${back || 'Back to home'}</a>`;

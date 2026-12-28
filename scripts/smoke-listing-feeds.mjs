@@ -470,6 +470,23 @@ const invalidCounty = await fetchPreview('/api/village-requests', {
 const countyRetry = await invalidCounty.text();
 assert.ok(countyRetry.includes('href="#county"') && countyRetry.includes('value="Hill &amp; Dale"'));
 assert.ok(countyRetry.includes('name="county" aria-invalid="true" aria-describedby="request-error"'));
+const badAddress = await fetchPreview('/v/hill/api/auth/request-link?task=listing-2', {
+  method: 'POST', headers: { origin: preview }, body: new URLSearchParams({ email: 'a"><b>' }),
+});
+assert.equal(badAddress.status, 400);
+assert.match(badAddress.headers.get('cache-control'), /no-store/);
+const emailRetry = await badAddress.text();
+assert.match(emailRetry, /action="\/v\/hill\/api\/auth\/request-link\?task=listing-2"/);
+assert.match(emailRetry, /value="a&quot;&gt;&lt;b&gt;" aria-invalid="true" aria-describedby="email-error" autofocus/);
+assert.match(emailRetry, /id="email-error"[^>]*>[^<]*No link was sent/);
+assert.match(emailRetry, /Show me my sign-in link/);
+assert.doesNotMatch(emailRetry, /Use the newest link/);
+const badJson = await fetchPreview('/api/auth/request-link', {
+  method: 'POST', headers: { origin: preview, 'content-type': 'application/json' },
+  body: JSON.stringify({ email: 'invalid' }),
+});
+assert.equal(badJson.status, 400);
+assert.deepEqual(await badJson.json(), { error: 'Please enter a valid email address.' });
 const requestLogin = await (await fetchPreview('/manage?task=request')).text();
 assert.ok(requestLogin.includes('action="/api/auth/request-link?task=request"'));
 const requestLink = await fetchPreview('/api/auth/request-link?task=request', {

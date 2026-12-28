@@ -59,6 +59,16 @@ export function loginDestination(url) {
   }
 }
 
+export function signInForm(url, displayMode, invalidEmail) {
+  const correcting = invalidEmail !== undefined;
+  return `<form method="post" action="/api/auth/request-link${loginQuery(url)}">
+        <label for="email">Your email</label>
+        ${correcting ? '<p id="email-error" class="banner err" role="alert">Enter a valid email address, for example name@example.org. No link was sent.</p>' : ''}
+        <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.org"${correcting ? ` value="${escapeHtml(invalidEmail.slice(0, 320))}" aria-invalid="true" aria-describedby="email-error" autofocus` : ''}>
+        <button type="submit">${displayMode ? 'Show me my sign-in link' : 'Email me a sign-in link'}</button>
+      </form>`;
+}
+
 export async function handleRequestLink(request, env) {
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { Allow: 'POST' } });
   let email = '';
@@ -78,7 +88,9 @@ export async function handleRequestLink(request, env) {
   }
   email = String(email).trim().toLowerCase();
 
-  if (!EMAIL_RE.test(email)) return errorResponse(request, 400, 'Please enter a valid email address.');
+  if (!EMAIL_RE.test(email)) {
+    return errorResponse(request, 400, 'Please enter a valid email address.', { email, displayMode: env.DISPLAY_MAGIC_LINKS });
+  }
 
   const token = newMagicLinkToken();
   const result = await reserveLink(env, email, await sha256Hex(token),
@@ -220,7 +232,7 @@ function renderDisplayLinkPage(link, email) {
   });
 }
 
-function errorResponse(request, status, message) {
+function errorResponse(request, status, message, correction) {
   const wantsJson =
     (request.headers.get('content-type') || '').includes('application/json') ||
     (request.headers.get('accept') || '').includes('application/json');
@@ -228,7 +240,10 @@ function errorResponse(request, status, message) {
   return new Response(
     layout({
       title: 'Sign-in problem',
-      body: `<h1>Couldn't sign you in</h1><div class="banner err" role="alert">${escapeHtml(message)}</div>
+      body: correction ? `<h1>Check your email address</h1>
+        ${signInForm(new URL(request.url), correction.displayMode, correction.email)}
+        <a class="back-link" href="/help#sign-in">Get help signing in</a>` :
+        `<h1>Couldn't sign you in</h1><div class="banner err" role="alert">${escapeHtml(message)}</div>
         ${status === 400 ? '<p>Use the newest link and check the email address before confirming. Each link works only once.</p>' : ''}
         <p><a class="page-action" href="/manage${loginQuery(new URL(request.url))}">Request a new sign-in link</a></p>
         <a class="back-link" href="/help#sign-in">Get help signing in</a>`,
