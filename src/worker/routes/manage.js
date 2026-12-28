@@ -98,7 +98,7 @@ export async function handleManage(request, env) {
     case 'site': content = await siteSettings(env); break;
     case 'village': content = await villageSettings(env, email, url, owned, siteOwner); break;
     case 'business': content = await businessSettings(env, email, url); break;
-    case 'residents': content = await residentPanel(env, email, url); break;
+    case 'residents': content = await residentPanel(env, email, url, cookies.vh_hide_tip === '1'); break;
     default: content = accountSettings(env, email, memberships, profile);
   }
   const links = [...sections].map(([key, label]) =>

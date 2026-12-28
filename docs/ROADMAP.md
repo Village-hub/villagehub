@@ -14,30 +14,35 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ## v0.19.0 - Accessibility and usability
 
-Help residents read, navigate and recover from mistakes. Use the [UX backlog](UX-BACKLOG.md) to check existing behaviour before changing it.
+The candidate awaits UAT sign-off on schema 0032. The [UX backlog](UX-BACKLOG.md) covers wider beta testing. The items below record the implementation scope.
 
-- [ ] **Reading and navigation (UX01-02)** Improve text size, contrast, spacing and touch targets. Keep keyboard focus visible and mark the current section without relying on colour.
-- [ ] **Forms and errors (UX03, UX05)** Keep labels visible after typing. Link an error summary to each affected field, explain how to fix it and retain safe entries.
-- [ ] **Sign-in and return (UX04)** Explain where to find the email and how to replace an expired link. After confirmation, return users to a safe local page with their original action available.
-- [ ] **Feed, directory and saved items (UX06-08, UX11)** Make it easy to return from an update or listing without losing filters, recover from empty results and find saved items after saving.
-- [ ] **GitHub contributor badge** Require a GitHub username in Manage > My account to request a badge. A different person with Site Owner access checks account control and a public Village Hub contribution. Approved badges stay hidden until the member chooses to show the label beside their display name on reviews. Let members hide the badge and Site Owners revoke it. Keep usernames private. The badge grants no permissions.
+- [x] **Reading and navigation (UX01-02)** Keep the focused skip link readable, enlarge listing claim targets and increase category count text (#213-214).
+- [x] **Forms and errors (UX03, UX05)** Connect listing suggestion errors to inline corrections and retain safe entries (#215).
+- [x] **Sign-in and return (UX04)** Let residents correct an invalid address while preserving the original task (#216).
+- [x] **Feed, directory and saved items (UX06-08, UX11)** Restore filters and page numbers, target the original update and jump to a saved item (#217-219).
+- [x] **GitHub contributor badge (#220)** Require a GitHub username in Manage > My account to request a badge. A different person with Site Owner access checks account control and a public Village Hub contribution. Approved badges stay hidden until the member chooses to show the label beside their display name on reviews. Let members hide the badge and Site Owners revoke it. Keep usernames private. The badge grants no permissions.
 
 ### Private milestones and useful next steps
 
 Judge success by what neighbours can do, such as finding a new club or getting a local business listed. Give published work priority over counts. Keep recognition private by default and make any public credit optional and reversible. Avoid leaderboards, streaks, pressure to return and targets for time spent on the site.
 
-- [ ] **Local milestones ([#221](https://github.com/Village-hub/villagehub/pull/221)).** In My contributions, recognise a published review, a published business suggestion and a published group suggestion. Show progress in words and with a labelled progress bar. Count each category once while qualifying content is public. Keep private totals separate from the optional GitHub badge.
-- [ ] **Help someone get started.** Offer one optional task with a direct link from My villages, such as saving an event or finding a group. Respect people who only browse. Let them dismiss the prompt.
-- [ ] **Show the result.** Link each published suggestion back to its live page in My contributions so the member can see what neighbours can now find. Remove the link if the page becomes unavailable.
+- [x] **Local milestones ([#221](https://github.com/Village-hub/villagehub/pull/221)).** In My contributions, recognise a published review, a published business suggestion and a published group suggestion. Show progress in words and with a labelled progress bar. Count each category once while qualifying content is public. Keep private totals separate from the optional GitHub badge.
+- [x] **Help someone get started.** Offer a link to local groups in My villages when a resident has joined an active village and has no saved items. Remember dismissal in this browser for a year.
+- [x] **Show the result (#223).** Link published suggestions to their live pages before showing counts. Exclude unavailable pages.
 
 ### UAT sign-off
 
-- [ ] Use keyboard navigation, forced colours, 200% zoom and a narrow phone screen to search, filter and correct a form. Repeat the core tasks without JavaScript.
-- [ ] Try an expired sign-in link, request another and resume the original task. Check that an external return address is rejected.
-- [ ] Ask older and less confident residents to read an update, return to filtered results and retrieve a saved listing without prompting. Record where they needed help in the beta notes.
-- [ ] With synthetic accounts, check badge approval, accessible wording, hiding and revocation. Confirm that users cannot award themselves a badge and that management access stays unchanged.
+Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synthetic accounts only. The milestone and discovery plan is in #222.
 
+- [ ] Use keyboard navigation, forced colours, 200% zoom and a narrow phone screen to search, filter and correct a form. Repeat the core tasks without JavaScript.
+- [ ] Check focus visibility, non-colour current section cues, spacing, touch targets and persistent field labels. Check that error summaries link to corrections and keep safe entries. Review the inbox and replacement link instructions without sending email from UAT.
+- [ ] Correct an invalid sign-in address and a rejected listing URL. Try an expired sign-in link, request another and resume the original task. Check that an external return address is rejected.
+- [ ] Open an update on page two of the posts feed and a listing with multiple filters. Return using Back and the breadcrumb. Clear an empty search and check that Share omits filters.
+- [ ] Join a village with a fresh account. In My villages follow Explore groups, then return and choose Hide tip on this browser. Reload to check it stays hidden. Save an item and use View saved items to find it again.
+- [ ] Ask older and less confident residents to read an update, return to filtered results and retrieve a saved listing without prompting. Record where they needed help in the beta notes.
+- [ ] Request a badge in My account. Check withdrawal, independent approval, hidden default, opt-in on named reviews, hiding and revocation. Confirm that the username stays private, self-approval fails and management access stays unchanged.
 - [ ] Check milestones with two accounts. Try pending, published, edited, hidden and archived contributions. Confirm privacy, keyboard access and progress text with JavaScript disabled.
+- [ ] Record the exact UAT revision, successful smoke and deployment runs, migration 0032 and the maintainer's decision. Production needs separate approval.
 
 ## v0.20.0 - Local discovery and participation
 
