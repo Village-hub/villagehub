@@ -45,6 +45,7 @@ import {
   villageFeed,
   handleFeedRss,
   handleListingSubmission,
+  postFeedQuery,
   handleGroupPage,
   handleFeedPost,
 } from './village-content.js';
@@ -85,11 +86,14 @@ export async function handleVillageHost(request, env) {
   if (post && Number.isSafeInteger(+post[1])) {
     const item = await publicPostById(env, village.id, +post[1]);
     if (!item) return missingPage('Post');
+    const selection = feedSelection(url);
+    const back = ['all', 'posts'].includes(url.searchParams.get('feed'))
+      ? '/' + postFeedQuery(selection) + '#feed-post-' + item.id : '/#village-feed';
     return htmlPage('Village update', `
-      ${villageTrail(url, env, village, 'Update', ['/#village-feed', 'Village news'])}
+      ${villageTrail(url, env, village, 'Update', [back, 'Village news'])}
       <h1>Update from ${escapeHtml(item.publisher || village.name)}</h1>
       <section class="card">${activityCards([item], village)}</section>
-      <p><a href="/#village-feed">Back to village feed</a></p>`,
+      <p><a class="back-link" href="${escapeHtml(back)}">Back to village feed</a></p>`,
       { headMeta: '<link rel="stylesheet" href="/village.css">' +
         publicMeta(url, env, '/posts/' + item.id, 'Update from ' + (item.publisher || village.name), item.body) });
   }
