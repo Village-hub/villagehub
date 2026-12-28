@@ -359,6 +359,14 @@ const posts = await feed('/?feed=posts');
 assert.doesNotMatch(posts, /Village event|Village update 2/);
 const more = await feed('/?feed=posts&page=2');
 assert.match(more, /Village update 2/);
+const postId = more.match(/id="feed-post-(\d+)" tabindex="-1"/)[1];
+assert.ok(more.includes(`href="/v/hill/posts/${postId}?feed=posts&amp;page=2"`));
+const postDetail = await visit(`/posts/${postId}?feed=posts&page=2&return=https://other.example`);
+const returnHref = `href="/v/hill/?feed=posts&amp;page=2#feed-post-${postId}"`;
+assert.ok(postDetail.includes(returnHref + '>Back to village feed'));
+assert.ok(postDetail.includes(returnHref + '>Village news'));
+assert.ok(postDetail.includes(`data-share href="/v/hill/posts/${postId}"`));
+assert.match(await visit(`/posts/${postId}?feed=events&page=2`), /href="\/v\/hill\/#village-feed">Back to village feed/);
 assert.doesNotMatch(more, /Village update 8/);
 assert.match(more, /Newer updates/);
 assert.match(posts, /Older updates/);
@@ -417,7 +425,7 @@ db.exec('DELETE FROM listing_reviews WHERE rating=4');
 assert.match(await visit('/?q=Repairs'), /No reviews yet/);
 assert.match(mixed, /class="byline"[\s\S]*class="event-preview"/);
 assert.doesNotMatch(mixed, />View event<|>Copy link</);
-for (const [, card] of mixed.matchAll(/<article class="activity">([\s\S]*?)<\/article>/g)) {
+for (const [, card] of mixed.matchAll(/<article class="activity"[^>]*>([\s\S]*?)<\/article>/g)) {
   assert.equal(card.match(/data-share/g)?.length, 1);
   assert.ok(card.indexOf('data-share') < card.indexOf('</header>'));
 }
@@ -426,7 +434,7 @@ assert.doesNotMatch(mixed, /Write a post/);
 assert.match(await visit('/',null,200,true), /Write a post/);
 const longPost = db.prepare('INSERT INTO posts(village_id,body,featured) VALUES(1,?,1)')
   .run('Village news '.repeat(45)+'End of post').lastInsertRowid;
-assert.match(await feed('/'), /Read full update/);
+assert.ok((await feed('/')).includes(`href="/v/hill/posts/${longPost}?feed=all">Read full update`));
 assert.doesNotMatch(await feed('/'), /End of post/);
 assert.match(await visit('/posts/'+longPost), /End of post/);
 for (let i=0;i<25;i++) {

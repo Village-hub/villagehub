@@ -64,21 +64,23 @@ export function shareLink(path, label, text = label + ' link') {
   return `<span class="share-actions"><a data-share href="${path}">${escapeHtml(text)}</a></span>`;
 }
 
-export function activityCards(items, village, preview = false) {
+export function activityCards(items, village, feedQuery = '') {
   return items.map(p => {
     const publisher = p.publisher || village.name;
     const event = Boolean(p.starts_at);
     const path = (event ? '/events/' : '/posts/') + p.id;
-    const shortened = preview && !event && p.body.length > 480;
+    const fromFeed = !event && Boolean(feedQuery);
+    const postHref = path + escapeHtml(feedQuery);
+    const shortened = fromFeed && p.body.length > 480;
     const text = shortened ? Array.from(p.body).slice(0, 460).join('').trimEnd() + '…' : p.body;
-    return `<article class="activity">
+    return `<article class="activity"${fromFeed ? ` id="feed-post-${p.id}" tabindex="-1"` : ''}>
       <header class="byline">
         <span class="publisher-icon" aria-hidden="true">${escapeHtml(Array.from(publisher)[0].toUpperCase())}</span>
         <div><strong>${p.publisher
           ? `<a href="/listings/${p.listing_id}">${escapeHtml(publisher)}</a>`
           : escapeHtml(publisher)}</strong>
           ${p.featured ? '<span class="pinned">📌 Pinned</span>' : ''}
-          <div class="post-date">${event ? 'Event posted' : 'Update'} · ${event ? formatEventWhen(p.created_at) : `<a href="${path}">${formatEventWhen(p.created_at)}</a>`}</div>
+          <div class="post-date">${event ? 'Event posted' : 'Update'} · ${event ? formatEventWhen(p.created_at) : `<a href="${postHref}">${formatEventWhen(p.created_at)}</a>`}</div>
         </div>
         ${shareLink(path, event ? 'Event' : 'Post')}
       </header>
@@ -87,7 +89,7 @@ export function activityCards(items, village, preview = false) {
         <div>${formatEventWhen(p.starts_at)}</div>
         ${p.location ? `<div>${escapeHtml(p.location)}</div>` : ''}
       </div>` : `<p class="post-text">${escapeHtml(text)}</p>`}
-      ${shortened ? `<a href="${path}">Read full update</a>` : ''}
+      ${shortened ? `<a href="${postHref}">Read full update</a>` : ''}
     </article>`;
   }).join('');
 }
