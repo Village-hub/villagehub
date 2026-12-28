@@ -24,6 +24,8 @@ Help residents read, navigate and recover from mistakes. Use the [UX backlog](UX
 
 ### Private milestones and useful next steps
 
+Judge success by what neighbours can do, such as finding a new club or getting a local business listed. Give published work priority over counts. Keep recognition private by default and make any public credit optional and reversible. Avoid leaderboards, streaks, pressure to return and targets for time spent on the site.
+
 - [ ] **Local milestones ([#221](https://github.com/Village-hub/villagehub/pull/221)).** In My contributions, recognise a published review, a published business suggestion and a published group suggestion. Show progress in words and with a labelled progress bar. Count each category once while qualifying content is public. Keep private totals separate from the optional GitHub badge.
 - [ ] **Help someone get started.** Offer one optional task with a direct link from My villages, such as saving an event or finding a group. Respect people who only browse. Let them dismiss the prompt.
 - [ ] **Show the result.** Link each published suggestion back to its live page in My contributions so the member can see what neighbours can now find. Remove the link if the page becomes unavailable.
@@ -49,6 +51,7 @@ Prioritise changes that help residents make plans and find useful updates. Start
 
 ### Discover and contribute
 
+- [ ] **Optional local recognition.** Ask contributors and village groups whether a short thank-you on a published listing would help people connect. Trial only with agreement from both sides. Preview the exact display name, allow either side to remove it and keep contact details private. Make clear that suggesting a page gives no ownership or endorsement.
 - [ ] **Saved searches.** Reopen a directory search such as dog-friendly places with parking across chosen villages. Show new matches since the last visit and let residents delete searches.
 - [ ] **Village challenges.** Pilot an optional monthly task chosen by a Village Owner, such as filling gaps in the clubs directory. Count distinct published additions, show aggregate progress and thank contributors privately. Avoid public rankings, visit streaks and rewards for high ratings.
 - [ ] **Ways to help.** Let approved groups post time-limited volunteering requests with a date, commitment and public contact route. Expire them automatically and support reporting.
