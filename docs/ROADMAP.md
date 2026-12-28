@@ -22,12 +22,40 @@ Help residents read, navigate and recover from mistakes. Use the [UX backlog](UX
 - [ ] **Feed, directory and saved items (UX06-08, UX11)** Make it easy to return from an update or listing without losing filters, recover from empty results and find saved items after saving.
 - [ ] **GitHub contributor badge** Require a GitHub username in Manage > My account to request a badge. A different person with Site Owner access checks account control and a public Village Hub contribution. Approved badges stay hidden until the member chooses to show the label beside their display name on reviews. Let members hide the badge and Site Owners revoke it. Keep usernames private. The badge grants no permissions.
 
+### Private milestones and useful next steps
+
+- [ ] **Local milestones ([#221](https://github.com/Village-hub/villagehub/pull/221)).** In My contributions, recognise a published review, a published business suggestion and a published group suggestion. Show progress in words and with a labelled progress bar. Count each category once while qualifying content is public. Keep private totals separate from the optional GitHub badge.
+- [ ] **Help someone get started.** Offer one optional task with a direct link from My villages, such as saving an event or finding a group. Respect people who only browse. Let them dismiss the prompt.
+- [ ] **Show the result.** Link each published suggestion back to its live page in My contributions so the member can see what neighbours can now find. Remove the link if the page becomes unavailable.
+
 ### UAT sign-off
 
 - [ ] Use keyboard navigation, forced colours, 200% zoom and a narrow phone screen to search, filter and correct a form. Repeat the core tasks without JavaScript.
 - [ ] Try an expired sign-in link, request another and resume the original task. Check that an external return address is rejected.
 - [ ] Ask older and less confident residents to read an update, return to filtered results and retrieve a saved listing without prompting. Record where they needed help in the beta notes.
 - [ ] With synthetic accounts, check badge approval, accessible wording, hiding and revocation. Confirm that users cannot award themselves a badge and that management access stays unchanged.
+
+- [ ] Check milestones with two accounts. Try pending, published, edited, hidden and archived contributions. Confirm privacy, keyboard access and progress text with JavaScript disabled.
+
+## v0.20.0 - Local discovery and participation
+
+Prioritise changes that help residents make plans and find useful updates. Start with on-site features within the £0/month budget. Keep email delivery off until the separate operator checks pass.
+
+### Plan the week
+
+- [ ] **Changes to saved plans.** Show time and venue changes, cancellations and restorations for saved events on the resident homepage. Show the old and new details where available. Let residents dismiss an update. Never expose withdrawn content.
+- [ ] **My weekend.** Combine events from joined villages in one Europe/London agenda. Filter by village and day, flag clashes between saved events and offer calendar export. Share individual public event links without exposing the private itinerary.
+- [ ] **Follow favourites.** Show new posts, closures and upcoming events from favourite businesses and groups. Let residents mute a source without removing it from favourites.
+
+### Discover and contribute
+
+- [ ] **Saved searches.** Reopen a directory search such as dog-friendly places with parking across chosen villages. Show new matches since the last visit and let residents delete searches.
+- [ ] **Village challenges.** Pilot an optional monthly task chosen by a Village Owner, such as filling gaps in the clubs directory. Count distinct published additions, show aggregate progress and thank contributors privately. Avoid public rankings, visit streaks and rewards for high ratings.
+- [ ] **Ways to help.** Let approved groups post time-limited volunteering requests with a date, commitment and public contact route. Expire them automatically and support reporting.
+
+### Beta checks
+
+- [ ] Ask residents to spot a changed plan, find a new activity and complete a useful task. Record whether they succeeded unaided and what brought them back. Check empty villages, duplicate submissions, moderation, privacy and account deletion before wider rollout.
 
 ## v0.18.0 - Community management
 
