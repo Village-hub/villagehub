@@ -50,7 +50,10 @@ a:not(.btn, .skip-link) { color: var(--green-700); text-underline-offset: .18em;
 .facilities fieldset { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); min-width: 0; border: 1px solid var(--line); border-radius: .65rem; }
 .facilities label { display: flex; align-items: center; gap: .5rem; min-height: 44px; font-weight: 400; }
 .facilities input[type=checkbox] { width: 1.2rem; height: 1.2rem; flex: none; }
-.directory-list .card-phone { position: relative; display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.directory-list .card-phone, .directory-list .muted a {
+  position: relative; display: inline-flex; align-items: center; min-height: 44px; max-width: 100%;
+}
+.directory-list .card-phone { font-weight: 600; }
 .directory-results { margin-block: 1rem; display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
 .directory-results a { padding-inline: .5rem; background: #edf3ea; border-radius: .5rem; display: inline-flex; align-items: center; min-height: 44px; }
 .directory-filter .open-filter { display:flex; align-items:center; gap:.5rem; min-height:44px; }
@@ -92,7 +95,7 @@ a:not(.btn, .skip-link) { color: var(--green-700); text-underline-offset: .18em;
   .directory-filter button { grid-column: 1 / -1; }
 }
 .directory-heading { display: flex; gap: .65rem; align-items: center; margin: 1.5rem 0 .6rem; }
-.directory-heading span { font: 600 .85rem system-ui; padding: .15rem .55rem; border-radius: 1rem; background: #fbe6bf; }
+.directory-heading span { font: 600 1rem system-ui; padding: .15rem .55rem; border-radius: 1rem; background: #fbe6bf; }
 .directory-list { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%, 17rem),1fr)); gap: 1rem; }
 .directory-list article { position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; }
 .directory-list article:is(:hover,:focus-within) { border-color: var(--green-500); }
@@ -100,7 +103,6 @@ a:not(.btn, .skip-link) { color: var(--green-700); text-underline-offset: .18em;
 .directory-list h4 a { text-decoration: none; }
 .directory-list h4 a::after { content: ''; position: absolute; inset: 0; }
 .directory-list p { margin: .4rem 0 0; font-size: 1rem; }
-.directory-list .muted a { position: relative; }
 article.public-listing {
   --green-700: #2d5a3d; --honey-dark: #8f5c12;
   background: #fffdf7; border-radius: 16px; border-top: 5px solid var(--honey);
