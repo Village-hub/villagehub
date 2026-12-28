@@ -1294,8 +1294,8 @@ const contributingListings = `FROM listings l JOIN villages v ON v.id=l.village_
   WHERE l.suggested_by=(SELECT id FROM users WHERE email=?) AND v.status='active'
   AND l.archived_at IS NULL AND l.status IN ('pending','published')`;
 
-export async function contributionStats(env, email, before) {
-  const [counts, pending] = await Promise.all([
+export async function contributionStats(env, email, before, publishedBefore) {
+  const [counts, pending, published] = await Promise.all([
     getFirst(env, `WITH reviews AS (
       SELECT count(*) AS written, coalesce(sum(r.edit_count),0) AS edits
       FROM listing_reviews r JOIN listings l ON l.id=r.listing_id JOIN villages v ON v.id=l.village_id
@@ -1312,8 +1312,10 @@ export async function contributionStats(env, email, before) {
       ON g.user_id=(SELECT id FROM users WHERE email=?)`, [email,email,email]),
     getAll(env, `SELECT l.id,l.title,v.name ${contributingListings} AND l.status='pending'
       AND l.id<? ORDER BY l.id DESC LIMIT 11`, [email,before]),
+    getAll(env, `SELECT l.id,l.title,v.name,v.slug,v.county,v.place ${contributingListings} AND l.status='published'
+      AND l.id<? ORDER BY l.id DESC LIMIT 11`, [email,publishedBefore]),
   ]);
-  return { counts, pending };
+  return { counts, pending, published };
 }
 
 export function beginGithubLink(env, email, flow, verifier) {

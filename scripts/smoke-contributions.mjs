@@ -118,6 +118,28 @@ assert.match(await stats(0), /0 of 3 earned/);
 db.exec("UPDATE villages SET status='active'; UPDATE listings SET archived_at=CURRENT_TIMESTAMP WHERE id=3");
 await stats(0);
 
+// A public listing does not make its contributor public.
+assert.doesNotMatch(await get(path), /Your published suggestions|Tea &amp; Toast/);
+db.exec("SAVEPOINT pages; UPDATE listings SET archived_at=NULL WHERE id=3");
+const liveSuggestions = await get(path);
+assert.match(liveSuggestions, /\/v\/hill\/listings\/3">Tea &amp; Toast · Hill/);
+assert.doesNotMatch(liveSuggestions, /Walking club/);
+assert.doesNotMatch(await get(path,b), /Your published suggestions|Tea &amp; Toast/);
+db.exec("UPDATE villages SET county='derbyshire',place='hill' WHERE id=1");
+for (let i=1;i<=10;i++) {
+  db.prepare("INSERT INTO listings(village_id,title,status,suggested_by,suggested_kind) VALUES(1,?,'published',1,'group')").run('Club '+i);
+}
+const newest = await get(path);
+assert.doesNotMatch(newest, /Tea &amp; Toast/);
+const olderId = newest.match(/publishedBefore=(\d+)#published-suggestions/)[1];
+const older = await get(path + '&publishedBefore=' + olderId);
+assert.match(older, /\/derbyshire\/hill\/listings\/3">Tea &amp; Toast · Hill/);
+assert.doesNotMatch(older, /Club 1 · Hill/);
+assert.match(older, /Latest published suggestions/);
+db.exec("UPDATE villages SET status='suspended' WHERE id=1");
+assert.doesNotMatch(await get(path), /Your published suggestions|Club 1 · Hill/);
+db.exec('ROLLBACK TO pages; RELEASE pages');
+
 // Public GitHub activity only. The fixture intercepts every outbound request.
 const base = 'https://villagehub.uk';
 const live = { ...env, DEPLOYMENT_ENV:'production', BREVO_API_KEY:'fixture', MAIL_FROM:'test@example.org',
