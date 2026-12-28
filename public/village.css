@@ -12,7 +12,7 @@ body { overflow-wrap: anywhere; }
   .village-grid .diary { padding-inline: .45rem; }
   .diary th { padding-inline: 0; letter-spacing: -.04em; }
 }
-a:not(.btn) { color: var(--green-700); text-underline-offset: .18em; }
+a:not(.btn, .skip-link) { color: var(--green-700); text-underline-offset: .18em; }
 .village-banner { background: var(--cream); border-bottom: 1px solid var(--line); }
 .village-banner .wrap {
   display: grid; grid-template-columns: 1fr 48%; align-items: center;
