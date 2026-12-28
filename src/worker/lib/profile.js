@@ -98,9 +98,9 @@ export function parseProfile(form) {
   return { json: JSON.stringify({ availability, hours, links, instagram, phone, facebook, address, postcode, exceptions, features }) };
 }
 
-export function categoryField(categories, selected) {
+export function categoryField(categories, selected, errorId = '') {
   return `<label for="category">Category</label>
-    <select id="category" name="category_id" aria-describedby="category-help">
+    <select id="category" name="category_id" aria-describedby="category-help${errorId ? ' ' + esc(errorId) : ''}"${errorId ? ' aria-invalid="true"' : ''}>
       <option value="">Other</option>
       ${categories.map(c => `<option value="${c.id}"${c.id === Number(selected) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
     </select>
