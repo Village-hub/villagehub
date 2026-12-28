@@ -42,7 +42,7 @@ function editor(listing, row, email) {
 }
 
 function card(row, actions) {
-  return `<article class="review"><h3>${esc(row.display_name)}</h3>
+  return `<article class="review"><h3>${esc(row.display_name)}${row.contributor ? ' <span class="contributor-badge">GitHub contributor</span>' : ''}</h3>
     <span class="stars" aria-hidden="true">${'★'.repeat(row.rating)}${'☆'.repeat(5-row.rating)}</span>
     ${row.rating} out of 5 · ${esc(formatUkDate(row.updated_at))}
     <p>${esc(row.body)}</p>${actions}</article>`;

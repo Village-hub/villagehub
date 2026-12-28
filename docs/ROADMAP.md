@@ -20,7 +20,7 @@ Help residents read, navigate and recover from mistakes. Use the [UX backlog](UX
 - [ ] **Forms and errors (UX03, UX05)** Keep labels visible after typing. Link an error summary to each affected field, explain how to fix it and retain safe entries.
 - [ ] **Sign-in and return (UX04)** Explain where to find the email and how to replace an expired link. After confirmation, return users to a safe local page with their original action available.
 - [ ] **Feed, directory and saved items (UX06-08, UX11)** Make it easy to return from an update or listing without losing filters, recover from empty results and find saved items after saving.
-- [ ] **GitHub contributor badge** Let users opt in to a text-labelled badge beside their display name. Proposed review process: a Site Owner confirms the user's connection to a public Village Hub contribution on GitHub. Let users hide the badge and Site Owners revoke it. Keep verification details private. The badge grants no permissions.
+- [ ] **GitHub contributor badge** Require a GitHub username in Manage > My account to request a badge. A different person with Site Owner access checks account control and a public Village Hub contribution. Approved badges stay hidden until the member chooses to show the label beside their display name on reviews. Let members hide the badge and Site Owners revoke it. Keep usernames private. The badge grants no permissions.
 
 ### UAT sign-off
 

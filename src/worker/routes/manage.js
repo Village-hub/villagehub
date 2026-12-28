@@ -8,7 +8,7 @@
  * governance endpoints stay owner-only.
  */
 import { verifySession, parseCookies, SESSION_COOKIE, MAGIC_LINK_TTL_MINUTES } from '../lib/auth.js';
-import { getFirst, getAll, villagesWithoutOwners, registryRows, listingQueues, myPendingClaims } from '../lib/db.js';
+import { getFirst, getAll, villagesWithoutOwners, registryRows, listingQueues, myPendingClaims, contributorRequests } from '../lib/db.js';
 import { villageHref as organisationHost } from '../lib/village.js';
 import { isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { villageContentForm } from '../lib/village-content.js';
@@ -106,7 +106,8 @@ export async function handleManage(request, env) {
   return htmlPage(sections.get(section) + ' - Manage', `
     <div class="settings-header">
       <div><h1>Manage</h1>
-        <span class="muted">Signed in as <strong>${escapeHtml(profile.display_name || 'a Village Hub member')}</strong></span>
+        <span class="muted">Signed in as <strong>${escapeHtml(profile.display_name || 'a Village Hub member')}</strong>
+          ${profile.badge_status === 'visible' && profile.display_name ? '<span class="contributor-badge">GitHub contributor</span>' : ''}</span>
       </div>
       <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form>
     </div>
@@ -138,7 +139,17 @@ async function siteSettings(env) {
     <li>${budget.writes.toLocaleString('en-GB')} / 500,000 writes</li>
     <li>${budget.reads.toLocaleString('en-GB')} / 5,000,000 reads</li></ul></section>` : '';
 
-  return renderAdminCard(admin) + registry(admin.villages) + usage;
+  const badges = await contributorRequests(env);
+  return renderAdminCard(admin) + `<details class="settings-row"><summary>GitHub contributor badges (${badges.filter(b => b.status === 'pending').length} pending)</summary>
+    <p>Check a public contribution to <a href="https://github.com/Village-hub/villagehub">Village Hub</a> and confirm the member controls the GitHub account before approving. A username alone is not proof. Another Site Owner must review your own request.</p>
+    ${badges.map(b => `<form method="post" action="/api/manage/site/contributor" class="card">
+      <input type="hidden" name="user_id" value="${b.user_id}">
+      <input type="hidden" name="github_username" value="${escapeHtml(b.github_username)}">
+      <h3>${escapeHtml(b.display_name || 'Member')} (#${b.user_id})</h3>
+      <p><a href="https://github.com/${encodeURIComponent(b.github_username)}">@${escapeHtml(b.github_username)}</a></p>
+      ${b.status === 'pending' ? '<button name="action" value="approve">Approve badge</button> <button name="action" value="decline">Decline request</button>' :
+        '<button name="action" value="revoke">Revoke badge</button>'}</form>`).join('') || '<p>No requests or badges.</p>'}
+    </details>` + registry(admin.villages) + usage;
 }
 
 async function villageSettings(env, email, url, owned, siteOwner) {
@@ -280,6 +291,23 @@ async function businessSettings(env, email, url) {
     ${myListings.length ? renderMyListingsCard(myListings, env) : '<p>You do not own any business or group pages yet.</p>'}`;
 }
 
+function contributorForm(profile) {
+  const status = profile.badge_status;
+  const visible = status === 'visible';
+  return `<form class="card" id="contributor" method="post" action="/api/manage/account/contributor">
+    <h2>GitHub contributor badge</h2>
+    ${!status ? `<p>Contributed to Village Hub on GitHub? Submit your username for a Site Owner to check. Your username stays private. You choose whether to show the badge after approval.</p>
+      <label for="github-username">GitHub username</label>
+      <input id="github-username" name="github_username" required maxlength="39" pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*" autocapitalize="none" spellcheck="false" aria-describedby="github-help">
+      <p id="github-help">Enter up to 39 letters or numbers, with single hyphens between words. Leave out the @ and profile URL.</p>
+      <button name="action" value="request">Request badge</button>` :
+      `<p>@${escapeHtml(profile.github_username)}</p>${status === 'pending' ?
+        '<p>Awaiting Site Owner review.</p><button name="action" value="withdraw">Withdraw request</button>' :
+        `<p>Approved. Your badge is ${visible ? 'visible' : 'hidden'}. When visible it appears beside your display name on existing and future public reviews. It grants no management access.</p>
+        <button name="action" value="${visible ? 'hide' : 'show'}">${visible ? 'Hide badge' : 'Show badge'}</button>`}`}
+  </form>`;
+}
+
 function accountSettings(env, email, memberships, profile) {
   const villageLinks = memberships.length
     ? `<ul style="padding-left:1.2rem;margin:.5rem 0">
@@ -294,6 +322,7 @@ function accountSettings(env, email, memberships, profile) {
       <p id="name-help">New and edited reviews show this name. Setting a name also replaces your email on any reviews showing it. Reviews already signed with a name keep it until you edit them. If you clear this field, you’ll need to agree to show your email before publishing a review.</p>
       <button>Save display name</button>
     </form>
+    ${contributorForm(profile)}
     <div class="card"><h2>Village management roles</h2>${villageLinks}</div>
     ${renderOnboardingCard(profile.role_intent || '')}${renderDangerZone(email)}
   </div>`;

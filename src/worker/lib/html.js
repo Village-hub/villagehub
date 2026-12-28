@@ -110,6 +110,7 @@ summary { cursor:pointer; }
 .resident-row a { margin-right:auto; font-weight:650; }
 .resident-row a[id^="saved-"] { display:inline-flex; align-items:center; min-height:44px; max-width:100%; }
 .resident-row a:target { outline:3px solid currentColor; outline-offset:3px; }
+.contributor-badge { display:inline-block; padding:.2rem .6rem; border-radius:.5rem; background:#e5f1e6; color:#1f3d2b; font:600 1rem/1.5 system-ui; }
 .resident-row button { min-height:44px; margin:0; }
 main:has(.settings-layout) { max-width:62rem; }
 .settings-row { border-top:1px solid #e3ddcf; padding-block:.35rem; }
