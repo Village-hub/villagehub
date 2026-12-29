@@ -57,6 +57,61 @@ async function change(path, user = a) {
   assert.equal(res.status, 302, path);
   return res.headers.get('Location');
 }
+db.exec(`SAVEPOINT volunteering;
+  INSERT INTO listings(id,village_id,title,kind,status,owner_user_id) VALUES
+    (10,1,'Hill friends','group','published',1),(11,2,'Vale friends','group','published',1),
+    (12,1,'Pending club','group','pending',1);
+  UPDATE listings SET owner_user_id=1 WHERE id=1;
+  INSERT INTO listing_owners(listing_id,user_id) VALUES (1,1),(10,1),(11,1),(12,1);`);
+const help = '/v/hill/volunteer';
+const offer = { action:'publish',listing_id:'10',task:'Sort <books>',commitment:'Two hours',
+  date:new Date(Date.now()+86400000).toISOString().slice(0,10),contact:'https://example.org/volunteer' };
+const volunteer = (changes = {}, user = a, route = help) => request(route,user,new URLSearchParams({ ...offer,...changes }));
+const reference = () => db.prepare('SELECT reference FROM volunteer_requests').get()?.reference;
+assert.match(await get('/v/hill',''), /href="\/v\/hill\/volunteer">Ways to help/);
+assert.match(await get(help), /Ask for volunteers/);
+assert.doesNotMatch(await get(help,b), /Ask for volunteers/);
+assert.equal((await volunteer({},'')).status,403);
+await volunteer({},b);
+for (const invalid of [{listing_id:'1'},{listing_id:'11'},{listing_id:'12'},{date:'2020-01-01'},
+  {date:'2099-01-01'},{commitment:' '},{contact:'javascript:alert(1)'},{contact:'https://user:pass@example.org'}]) {
+  await volunteer(invalid);
+}
+assert.equal(reference(),undefined);
+assert.equal((await volunteer()).headers.get('Location'),help+'#group-10');
+const firstRequest = reference();
+assert.ok(firstRequest);
+const publicHelp = await get(help,'');
+assert.match(publicHelp,/Sort &lt;books&gt;/);
+assert.match(publicHelp,/Two hours/);
+assert.match(publicHelp,/mailto:contact@villagehub.uk\?subject=/);
+assert.ok(publicHelp.includes(firstRequest));
+assert.match(publicHelp,/volunteer%23group-10/);
+assert.doesNotMatch(publicHelp,/Withdraw request|a@example.org/);
+assert.doesNotMatch(await get('/v/vale/volunteer',''),/Sort &lt;books/);
+await volunteer({task:'Repeat'});
+db.exec('DELETE FROM listing_owners WHERE listing_id=10');
+await volunteer({action:'withdraw',reference:firstRequest});
+assert.equal(reference(),firstRequest);
+db.exec('INSERT INTO listing_owners(listing_id,user_id) VALUES(10,1)');
+await volunteer({action:'withdraw',reference:firstRequest},a,'/v/vale/volunteer');
+assert.equal(reference(),firstRequest);
+db.exec("UPDATE listings SET archived_at=datetime('now') WHERE id=10");
+assert.doesNotMatch(await get(help,''),/Sort &lt;books/);
+db.exec("UPDATE listings SET archived_at=NULL WHERE id=10; UPDATE volunteer_requests SET help_date='2020-01-01'");
+assert.doesNotMatch(await get(help,''),/Sort &lt;books/);
+await volunteer();
+const replacement = reference();
+assert.ok(replacement);
+assert.notEqual(replacement,firstRequest);
+await volunteer({action:'withdraw',reference:firstRequest});
+assert.equal(reference(),replacement);
+await volunteer({action:'withdraw',reference:replacement},b);
+assert.equal(reference(),undefined);
+await volunteer();
+await volunteer({action:'withdraw',reference:reference()});
+assert.equal(reference(),undefined);
+db.exec('ROLLBACK TO volunteering; RELEASE volunteering');
 assert.match(await get('/', a), /Every village deserves/);
 assert.match(await get('/v/hill', ''), /Sign in to join/);
 assert.match(await get('/v/hill'), /Joining gives no management access/);

@@ -244,7 +244,7 @@ async function businessSettings(env, email, url) {
 // carries its current co-owners and whether the caller is the primary pointer.
   const rows = await getAll(
     env,
-    `SELECT v.slug AS village_slug, v.name AS village_name, l.id, l.title, l.status, l.archived_at, l.confirmed_at, l.owner_user_id, pu.email AS primary_email
+    `SELECT v.slug AS village_slug, v.name AS village_name, l.id, l.kind, l.title, l.status, l.archived_at, l.confirmed_at, l.owner_user_id, pu.email AS primary_email
        FROM listing_owners lo
        JOIN listings l ON l.id = lo.listing_id
        JOIN villages v ON v.id = l.village_id
@@ -500,7 +500,8 @@ function renderMyListingsCard(listings, env) {
         <div class="manage-nav">
           <a class="page-action" href="${home}/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}">${l.archived_at ? 'Restore listing' : 'Manage page'}</a>
           ${l.status === 'published' && !l.archived_at ? `<a href="${home}/events/manage?listing_id=${l.id}#add-event">Add event</a>
-          <a href="${home}/post?listing_id=${l.id}">Post an update</a>` : ''}
+          <a href="${home}/post?listing_id=${l.id}">Post an update</a>
+          ${l.kind === 'group' ? `<a href="${home}/volunteer?listing_id=${l.id}">Ask for volunteers</a>` : ''}` : ''}
           ${l.status === 'published' && !l.archived_at ? `<a href="${home}/listings/${l.id}">View public page</a>` : ''}
         </div>
         ${l.status === 'published' && !l.archived_at ? `<nav class="manage-nav" aria-label="Manage ${escapeHtml(l.title)}">
