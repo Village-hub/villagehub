@@ -241,9 +241,11 @@ check('unreadable submission gives a friendly 400', malformed.status === 400 && 
 
   // Tideswell is moderation_level='auto' → submissions publish instantly (Phase 5 promise kept).
   // The moderated-queue path (pending → approve/reject) is covered by smoke-listings.mjs.
-  const home = await vfetch('/');
-  const homeHtml = await home.text();
-  check("submission to an 'auto' village appears immediately", homeHtml.includes('Smoke test listing'));
+  // The new listing may sort beyond page one. Check the exact public card, not the search input.
+  const title = form.get('title');
+  const results = await vfetch('/?q=' + encodeURIComponent(title));
+  const resultHtml = await results.text();
+  check("submission to an 'auto' village appears immediately", results.status === 200 && resultHtml.includes('>' + title + '</a></h4>'));
 }
 
 // --- 7. identity wiring: sign in on a village subdomain without a role grant -----------

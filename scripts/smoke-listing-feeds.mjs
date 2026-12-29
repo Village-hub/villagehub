@@ -451,6 +451,7 @@ const firstPage = await visit('/?q=Test+page&kind=business');
 assert.match(firstPage, /Showing 1-24 of 25/);
 assert.match(firstPage, /directoryPage=2&amp;q=Test\+page&amp;kind=business#directory/);
 assert.doesNotMatch(firstPage, /Test page 124/);
+assert.match(await visit('/?q=Test+page+124'), /class="listing-new">New<\/span>[\s\S]*?>Test page 124<\/a><\/h4>/);
 const pageTwoQuery = '?q=Test+page&kind=business&directoryPage=2';
 const pageTwo = await visit('/' + pageTwoQuery);
 const listingPath = pageTwo.match(/<h4><a href="\/v\/hill([^"]+)">Test page 124<\/a>/)[1].replaceAll('&amp;', '&');
