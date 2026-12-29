@@ -7,6 +7,7 @@ import { discoveryWindow, formatUkDateTime, utcToUkNaive } from '../lib/dates.js
 import { villageDomain, villageHref } from '../lib/village.js';
 import { digestAvailable } from '../lib/digest.js';
 import { isVillageSlug } from '../lib/validate.js';
+import { searchAction, searchBuilder, searchList, searchResults } from './saved-searches.js';
 
 const manage = '/manage?residents=1#residents';
 const savedPath = '/manage?saved=1';
@@ -17,6 +18,7 @@ const form = (path, label, from = 'page', context = '') =>
 
 export async function residentAction(env, email, parts, fields, url) {
   const [action, target, key] = parts;
+  if (action === 'search') return searchAction(env, email, parts.slice(1), fields);
   const dashboard = fields.get('from') === 'dashboard';
   const fail = () => redirect('/manage?err=This+selection+is+unavailable.');
   if (parts.length === 2 && ['mute', 'unmute'].includes(action) && /^[1-9]\d*$/.test(target) && Number.isSafeInteger(+target)) {
@@ -104,6 +106,9 @@ async function updatesPanel(env, email, url) {
 }
 
 export async function savedPage(env, email, url) {
+  if (url.searchParams.get('create') === '1') return searchBuilder(env, url.searchParams);
+  const resultId = url.searchParams.get('results');
+  if (/^[1-9]\d*$/.test(resultId) && Number.isSafeInteger(+resultId)) return searchResults(env, email, +resultId, url);
   const saved = await savedItems(env, email);
   const events = saved.filter(s => s.type === 'event');
   const listings = saved.filter(s => s.type === 'listing');
@@ -117,6 +122,7 @@ export async function savedPage(env, email, url) {
       ${savedRows(listings, url, env, 'saved') || '<p>Choose “Add to favourites” on a business or group page.</p>'}</section>
     <section class="card"><h2 id="saved-events" tabindex="-1">Saved events (${events.length})</h2>
       ${savedRows(events, url, env, 'saved') || '<p>Choose “Save event” on an event page.</p>'}</section>
+    ${await searchList(env, email)}
     <nav class="manage-nav"><a href="/manage?weekend=1">My weekend</a><a href="${manage}">Manage my villages</a></nav>`;
 }
 

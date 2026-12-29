@@ -102,7 +102,7 @@ export async function removeCover(env, id, slug, { uid, email }, previous, actio
 export function residentErasure(userId) {
   return [
     { sql: 'UPDATE listings SET suggested_by=NULL, suggested_kind=NULL, suggestion_key=NULL WHERE suggested_by=?', params: [userId] },
-    ...['contributor_badges', 'contribution_github', 'listing_reviews', 'digest_choices', 'village_residents', 'favourite_listings', 'saved_events'].map(table =>
+    ...['contributor_badges', 'contribution_github', 'listing_reviews', 'digest_choices', 'village_residents', 'favourite_listings', 'saved_events', 'saved_searches'].map(table =>
       ({ sql: `DELETE FROM ${table} WHERE user_id = ?`, params: [userId] })),
   ];
 }
@@ -485,14 +485,18 @@ const directorySource = `FROM listings l
   LEFT JOIN categories c ON c.id=l.category_id AND c.village_id=l.village_id
   WHERE l.village_id=? AND l.status='published' AND l.archived_at IS NULL`;
 
-export function directoryQueries(villageId, { query, kind, category, clock, page, size, facilities = [] }, unicodeIds) {
+export function directoryQueries(villageId, { query, kind, category, clock, page, size, facilities = [] }, unicodeIds, matchesOnly = false) {
   const where = [];
   const params = [villageId];
   if (kind) {
     where.push('l.kind=?');
     params.push(kind);
   }
-  if (category) {
+  if (category && matchesOnly) {
+    // A saved category must never broaden to all listings when its last match disappears.
+    where.push("coalesce(c.name,'Other')=?");
+    params.push(category);
+  } else if (category) {
     where.push(`(coalesce(c.name,'Other')=? OR NOT EXISTS (
       SELECT 1 ${directorySource} AND coalesce(c.name,'Other')=?))`);
     params.push(category, villageId, category);
@@ -523,12 +527,14 @@ export function directoryQueries(villageId, { query, kind, category, clock, page
       OR ((hours->>'second') <= ? AND ? < (hours->>'finish'))`;
     params.push(clock.local, clock.local, clock.local, clock.local);
   }
-  const order = 'sort_order, name, featured DESC, title, id';
-  return [
-    { sql: `WITH candidates AS MATERIALIZED (
+  const candidates = `WITH candidates AS MATERIALIZED (
         SELECT l.id,l.title,l.featured,c.sort_order,c.name${slot}
         ${directorySource} ${where.map(test => ' AND ' + test).join('')}
-      ), matches AS MATERIALIZED (SELECT id,title,featured,sort_order,name FROM candidates ${active}),
+      ), matches AS MATERIALIZED (SELECT id,title,featured,sort_order,name FROM candidates ${active})`;
+  if (matchesOnly) return { sql: candidates + ' SELECT id,title FROM matches ORDER BY title,id', params };
+  const order = 'sort_order, name, featured DESC, title, id';
+  return [
+    { sql: `${candidates},
       totals AS (SELECT count(*) AS total FROM matches),
       page AS (SELECT * FROM matches ORDER BY ${order} LIMIT ?
         OFFSET min(?, (SELECT max(0,(total-1)/?) * ? FROM totals)))
@@ -546,6 +552,44 @@ export function directoryQueries(villageId, { query, kind, category, clock, page
     { sql: `SELECT id,title FROM listings WHERE village_id=? AND status='published'
         AND archived_at IS NULL AND pinned=1 ORDER BY pin_order,id`, params: [villageId] },
   ];
+}
+
+export function searchVillages(env, ids = null) {
+  return getAll(env, `SELECT id,slug,name,county,place FROM villages WHERE status='active'
+    ${ids ? 'AND id IN (SELECT value FROM json_each(?))' : ''} ORDER BY name,id`, ids ? [JSON.stringify(ids)] : []);
+}
+
+export async function searchMatches(env, villages, filters) {
+  const queries = await Promise.all(villages.map(async v => {
+    const ids = await unicodeMatches(env, v.id, filters.query);
+    const { sql, params } = directoryQueries(v.id, filters, ids, true);
+    return getDb(env).prepare(sql).bind(...params);
+  }));
+  if (!queries.length) return [];
+  const results = await getDb(env).batch(queries);
+  return results.flatMap(({ results }, i) => results.map(row => ({ ...row, village: villages[i] })));
+}
+
+export function savedSearches(env, email) {
+  return getAll(env, `SELECT id,filters FROM saved_searches WHERE user_id=(SELECT id FROM users WHERE email=?) ORDER BY id DESC`, [email]);
+}
+
+export function savedSearch(env, email, id) {
+  return getFirst(env, `SELECT filters,previous_seen FROM saved_searches WHERE user_id=(SELECT id FROM users WHERE email=?) AND id=?`, [email,id]);
+}
+
+export function saveSearch(env, email, filters, seen) {
+  return getFirst(env, `INSERT INTO saved_searches(user_id,filters,seen)
+    SELECT id,?,? FROM users WHERE email=? AND (SELECT count(*) FROM saved_searches WHERE user_id=users.id)<10
+    ON CONFLICT(user_id,filters) DO NOTHING RETURNING id`, [filters,seen,email]);
+}
+
+export function reviewSearch(env, email, id, seen) {
+  return run(env, `UPDATE saved_searches SET previous_seen=seen,seen=? WHERE user_id=(SELECT id FROM users WHERE email=?) AND id=?`, [seen,email,id]);
+}
+
+export function deleteSearch(env, email, id) {
+  return run(env, `DELETE FROM saved_searches WHERE user_id=(SELECT id FROM users WHERE email=?) AND id=?`, [email,id]);
 }
 
 // SQLite lower() only folds ASCII. Preserve literal Unicode substring matching
