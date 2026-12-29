@@ -184,6 +184,7 @@ const malformed = await vfetch('/submit', { method: 'POST', headers: { 'content-
 check('unreadable submission gives a friendly 400', malformed.status === 400 && (await malformed.text()).includes('Invalid form'));
 
 // --- 4. events calendar + month navigation ----------------------------------
+let seededCalendar = '';
 {
   const res = await vfetch('/events');
   const html = await res.text();
@@ -193,11 +194,12 @@ check('unreadable submission gives a friendly 400', malformed.status === 400 && 
   let foundEvent = false;
   for (const delta of [0, 1, 2]) {
     const d = new Date();
-    d.setMonth(d.getMonth() + delta);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    d.setUTCMonth(d.getUTCMonth() + delta, 1);
+    const key = d.toISOString().slice(0, 7);
     const m = await vfetch(`/events?month=${key}`);
     const mh = await m.text();
-    if (mh.includes('Litter pick') || mh.includes('Coffee morning')) {
+    if (mh.includes('Village litter pick') || mh.includes('Coffee morning')) {
+      seededCalendar = mh;
       const inline = await (await vfetch('/?month=' + key)).text();
       check('village calendar links event dates to the agenda', /href="#day-\d+"/.test(inline) && /href="\/derbyshire\/tideswell\/events\/\d+"/.test(inline));
       foundEvent = true;
@@ -212,10 +214,8 @@ check('unreadable submission gives a friendly 400', malformed.status === 400 && 
 
 // --- 5. event detail + ICS download -----------------------------------------
 {
-  // find an event id from the calendar page links
-  const cal = await vfetch('/events');
-  const calHtml = await cal.text();
-  const idMatch = calHtml.match(/\/events\/(\d+)/);
+  // Near month end all seeded events can fall in the following month.
+  const idMatch = seededCalendar.match(/\/events\/(\d+)/);
   check('calendar links to at least one event detail', Boolean(idMatch));
   if (idMatch) {
     const id = idMatch[1];
