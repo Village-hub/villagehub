@@ -10,6 +10,7 @@
  * modules: village-events.js, village-content.js, and village-shared.js.
  */
 import { parseUtc } from '../lib/dates.js';
+import { directorySelection } from '../lib/directory-selection.js';
 import { facilities } from '../lib/listing-features.js';
 import { directoryDetails, scheduleClock, publicProfile } from '../lib/profile.js';
 import { ratingLink } from '../lib/ratings.js';
@@ -137,17 +138,6 @@ function villageProblem(village, url, slug, env) {
   }
 }
 
-function directorySelection(url) {
-  const kind = ['business', 'group'].find(k => k === url.searchParams.get('kind'));
-  const onlyOpen = kind !== 'group' && url.searchParams.get('open') === '1';
-  const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
-  const requested = new Set(url.searchParams.getAll('facility'));
-  const selected = facilities.filter(([key]) => requested.has(key));
-  const rawPage = url.searchParams.get('directoryPage');
-  const requestedPage = /^[1-9]\d{0,5}$/.test(rawPage) ? Number(rawPage) : 1;
-  return { kind, onlyOpen, query, selected, requestedPage };
-}
-
 // Rebuild a local directory query. Never carry arbitrary parameters or a return URL.
 function directoryQuery({ kind, onlyOpen, query, selected, requestedPage }, category) {
   const params = new URLSearchParams();
@@ -161,7 +151,7 @@ function directoryQuery({ kind, onlyOpen, query, selected, requestedPage }, cate
 }
 
 async function renderVillagePage(knownVillage, env, url, email, slug) {
-  const filtersFromUrl = directorySelection(url);
+  const filtersFromUrl = directorySelection(url.searchParams);
   const { kind, onlyOpen, query, selected, requestedPage } = filtersFromUrl;
   const now = Date.now();
   const dates = calendarSelection(url.searchParams.get('month'), now);
@@ -303,7 +293,8 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     </form>` : ''}
     ${categories.length ? `<div class="directory-results"><strong>${resultCount} ${resultCount === 1 ? 'result' : 'results'}</strong>
       ${filters.map(([key, value, label]) => `<a href="${withoutFilter(key, value)}">${key === 'open' ? 'Show all opening times' : 'Remove: ' + escapeHtml(label)}</a>`).join('')}
-      ${filters.length > 1 ? '<a href="/#directory">Clear filters</a>' : ''}</div>` : ''}
+      ${filters.length > 1 ? '<a href="/#directory">Clear filters</a>' : ''}
+      ${email && filters.length ? `<a href="/manage?saved=1&amp;create=1&amp;village=${village.id}&amp;${listingQuery.slice(1)}">Save this search</a>` : ''}</div>` : ''}
     ${pages > 1 ? `<p>Showing ${offset+1}-${Math.min(resultCount, offset+size)} of ${resultCount}</p>` : ''}
     ${[...byCategory.entries()].map(([catName, items]) => `
       <h3 class="directory-heading">${escapeHtml(catName)} <span>${items.length}</span></h3>
@@ -358,7 +349,7 @@ function shortSummary(text) {
 }
 
 async function renderListingPage(env, village, id, email, url) {
-  const directory = '/' + directoryQuery(directorySelection(url), url.searchParams.get('category')) + '#directory';
+  const directory = '/' + directoryQuery(directorySelection(url.searchParams), url.searchParams.get('category')) + '#directory';
   const page = reviewPageNumber(url);
   const { listing, posts, rows, viewer } = await listingPageData(env, village.id, id, email, page);
   if (!listing) return missingPage('Listing');

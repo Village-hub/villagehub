@@ -62,6 +62,7 @@ Prioritise changes that help residents make plans and find useful updates. Start
 
 - [ ] **Optional local recognition.** Ask contributors and village groups whether a short thank-you on a published listing would help people connect. Trial only with agreement from both sides. Preview the exact display name, allow either side to remove it and keep contact details private. Make clear that suggesting a page gives no ownership or endorsement.
 - [ ] **Saved searches.** Reopen a directory search such as dog-friendly places with parking across chosen villages. Show new matches since the last visit and let residents delete searches.
+  - UAT check for 0035. Filter by dog friendly and on-site parking, save across two villages and add a matching listing. Reopen from Saved items. Check that refreshing keeps the new match highlighted and reopening clears it. Verify another account cannot view the results. Delete the search.
 - [ ] **Village challenges.** Pilot an optional monthly task chosen by a Village Owner, such as filling gaps in the clubs directory. Count distinct published additions, show aggregate progress and thank contributors privately. Avoid public rankings, visit streaks and rewards for high ratings.
 - [ ] **Ways to help.** Let approved groups post time-limited volunteering requests with a date, commitment and public contact route. Expire them automatically and support reporting.
 
