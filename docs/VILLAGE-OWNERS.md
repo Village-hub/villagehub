@@ -21,7 +21,7 @@ Approve only accurate suggestions. Test how a new listing appears with two facil
 
 Open **Listing checklist** when editing a listing. Follow a link to the matching field. Add only public details. Groups can use the events calendar. Businesses without fixed opening hours can select **No fixed hours**. Check regular hours, split shifts and exceptions. Closing estimates use UK time when the page loads.
 
-**Recently added listings** shows up to three published listings created in the past 30 days. Pinned and archived listings are excluded. Clear directory filters and return to the first page to see it.
+Published listings show a green **New** badge on their directory card for 30 days from creation. Editing or pinning a listing does not restart the 30 days.
 
 Residents can open **Suggest a correction** under About without signing in. The email goes to Village Hub for review. It does not change the listing or grant ownership. Webmail users can copy the reference shown.
 
@@ -33,7 +33,7 @@ In **My businesses and groups**, open your page to check its public details. Onl
 
 Select **Cover photo and logo** to preview and describe a logo separately from your cover. Use a PNG, JPEG or WebP up to 5 MB. Allow space around the edges. Transparent areas appear white. Confirm permission and publish. Visiting the public listing shows the result. Report inappropriate images to the village owner.
 
-For a temporary closure, open **Temporary closures and special hours** under regular hours. Enter the first and last dates and leave both times blank. Normal hours resume after the last date. Recently updated listings show up to three changed public pages from the past 30 days, skipping pins and pages already shown as new.
+For a temporary closure, open **Temporary closures and special hours** under regular hours. Enter the first and last dates and leave both times blank. Normal hours resume after the last date.
 
 When posting, choose the organiser and **Preview post**. Check the name and village. Edit the text if necessary, then publish. The preview does not save a draft. Browsers may warn about unsaved changes. Do not rely on a warning when closing a mobile app.
 

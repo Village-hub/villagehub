@@ -111,6 +111,7 @@ article.public-listing {
 .public-listing h1 { font-size: clamp(2rem, 6vw, 3.25rem); line-height: 1.1; }
 .public-listing .schedule { border-block: 1px solid #e7dfcd; padding: 1rem 0; }
 .category { display: block; color: var(--honey-dark); font-size: 1rem; font-weight: 700; letter-spacing: .02em; margin-bottom: .5rem; }
+.listing-new { display: inline-block; margin-inline-start: .25rem; padding: 0 .55rem; border-radius: 1rem; background: #e5f1e6; color: #1f5334; }
 .schedule { margin-block: .8rem; }
 .schedule summary { color: var(--green-700); cursor: pointer; font-weight: 600; }
 .muted, .village-footer { color: #625f54; font-size: 1rem; }

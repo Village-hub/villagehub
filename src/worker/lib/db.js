@@ -467,6 +467,7 @@ export function directoryQueries(villageId, { query, kind, category, clock, page
       page AS (SELECT * FROM matches ORDER BY ${order} LIMIT ?
         OFFSET min(?, (SELECT max(0,(total-1)/?) * ? FROM totals)))
       SELECT p.id,p.title,p.featured,p.name AS category_name,l.kind,l.owner_user_id,l.profile_json,l.logo_key,
+        l.created_at > datetime('now','-30 days') AND l.created_at <= datetime('now') AS is_new,
         CASE WHEN l.confirmed_at >= datetime('now','-180 days') THEN l.confirmed_at END AS checked,
         substr(l.description,1,111) AS description, totals.total,
         (SELECT count(*) FROM listing_reviews WHERE listing_id=p.id AND hidden=0) AS review_count,
@@ -997,10 +998,10 @@ const eventSummary = 'SELECT e.id, e.title, e.starts_at, e.location' + eventSour
 // with this symbol become a reference to the shared row. All input stays bound.
 const homeId = Symbol('outer village');
 const sectionFields = [
-  'id title featured category_name kind owner_user_id profile_json logo_key checked description total review_count average',
+  'id title featured category_name kind owner_user_id profile_json logo_key is_new checked description total review_count average',
   'category', 'id title', 'day count', 'id title starts_at location organiser',
   'slug title', 'id body featured created_at listing_id starts_at location publisher',
-  'total', 'id title', 'id title', 'id title starts_at location organiser',
+  'total', 'id title starts_at location organiser',
 ];
 
 function homeSnapshot(queries) {
@@ -1040,13 +1041,6 @@ export async function villageHomeData(env, village, email, directory, calendar, 
       params: [villageId] },
     publicPostsQuery(villageId, feed.size + 1, null, feed),
     residentStatusQuery(villageId, email),
-    { sql: `SELECT id, title FROM listings
-      WHERE village_id = ? AND status = 'published' AND archived_at IS NULL
-        AND pinned = 0 AND created_at >= datetime('now', '-30 days')
-      ORDER BY created_at DESC, id DESC LIMIT 3`, params: [villageId] },
-    { sql: `SELECT id,title FROM listings WHERE village_id=? AND status='published' AND archived_at IS NULL
-        AND pinned=0 AND updated_at>created_at AND updated_at>=datetime('now','-30 days')
-      ORDER BY updated_at DESC,id DESC LIMIT 6`, params: [villageId] },
   ];
   if (month === current) queries.push({
     sql: eventSummary + " AND e.starts_at >= datetime('now') ORDER BY e.starts_at,e.id LIMIT 4",
@@ -1063,9 +1057,9 @@ export async function villageHomeData(env, village, email, directory, calendar, 
   } else {
     rows = (await batch(env, queries)).map(result => result.results);
   }
-  const [listings, categories, pins, counts, events, groups, posts, [resident], recent, changed, upcoming = []] = rows;
-  return { village, listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident, recent,
-    updated: changed.filter(l => !recent.some(r => r.id === l.id)).slice(0,3), later: upcoming.filter(e => e.starts_at >= until) };
+  const [listings, categories, pins, counts, events, groups, posts, [resident], upcoming = []] = rows;
+  return { village, listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident,
+    later: upcoming.filter(e => e.starts_at >= until) };
 }
 
 export function publicEvent(env, villageId, id) {
