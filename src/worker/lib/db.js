@@ -102,13 +102,38 @@ export async function removeCover(env, id, slug, { uid, email }, previous, actio
 export function residentErasure(userId) {
   return [
     { sql: 'UPDATE listings SET suggested_by=NULL, suggested_kind=NULL, suggestion_key=NULL WHERE suggested_by=?', params: [userId] },
-    ...['contribution_github', 'listing_reviews', 'digest_choices', 'village_residents', 'favourite_listings', 'saved_events'].map(table =>
+    ...['contributor_badges', 'contribution_github', 'listing_reviews', 'digest_choices', 'village_residents', 'favourite_listings', 'saved_events'].map(table =>
       ({ sql: `DELETE FROM ${table} WHERE user_id = ?`, params: [userId] })),
   ];
 }
 
 export function accountProfile(env, email) {
-  return getFirst(env, 'SELECT role_intent, display_name FROM users WHERE email=?', [email]);
+  return getFirst(env, `SELECT role_intent, display_name, b.github_username, b.status AS badge_status
+    FROM users u LEFT JOIN contributor_badges b ON b.user_id=u.id WHERE u.email=?`, [email]);
+}
+
+export function contributorRequests(env) {
+  return getAll(env, `SELECT b.user_id, b.github_username, b.status, u.display_name
+    FROM contributor_badges b JOIN users u ON u.id=b.user_id
+    ORDER BY b.status='pending' DESC, b.github_username`);
+}
+
+export function changeContributorBadge(env, email, action, username) {
+  if (action === 'request') return run(env, `INSERT INTO contributor_badges(user_id,github_username)
+    SELECT id,? FROM users WHERE email=? ON CONFLICT(user_id) DO NOTHING`, [username, email]);
+  if (action === 'withdraw') return run(env, `DELETE FROM contributor_badges
+    WHERE user_id=(SELECT id FROM users WHERE email=?) AND status='pending'`, [email]);
+  return run(env, `UPDATE contributor_badges SET status=? WHERE user_id=(SELECT id FROM users WHERE email=?)
+    AND status IN ('hidden','visible')`, [action === 'show' ? 'visible' : 'hidden', email]);
+}
+
+export function decideContributorBadge(env, actor, id, username, action) {
+  const condition = `user_id=? AND github_username=? AND user_id<>(SELECT id FROM users WHERE email=?)
+    AND EXISTS (SELECT 1 FROM users WHERE email=? AND is_site_owner=1)`;
+  const sql = action === 'approve'
+    ? `UPDATE OR IGNORE contributor_badges SET status='hidden' WHERE ${condition} AND status='pending'`
+    : `DELETE FROM contributor_badges WHERE ${condition} AND status ${action === 'decline' ? '=' : '<>'} 'pending'`;
+  return run(env, sql, [id, username, actor, actor]);
 }
 
 export function setDisplayName(env, email, name) {
@@ -442,6 +467,7 @@ export function directoryQueries(villageId, { query, kind, category, clock, page
       page AS (SELECT * FROM matches ORDER BY ${order} LIMIT ?
         OFFSET min(?, (SELECT max(0,(total-1)/?) * ? FROM totals)))
       SELECT p.id,p.title,p.featured,p.name AS category_name,l.kind,l.owner_user_id,l.profile_json,l.logo_key,
+        l.created_at > datetime('now','-30 days') AND l.created_at <= datetime('now') AS is_new,
         CASE WHEN l.confirmed_at >= datetime('now','-180 days') THEN l.confirmed_at END AS checked,
         substr(l.description,1,111) AS description, totals.total,
         (SELECT count(*) FROM listing_reviews WHERE listing_id=p.id AND hidden=0) AS review_count,
@@ -972,10 +998,10 @@ const eventSummary = 'SELECT e.id, e.title, e.starts_at, e.location' + eventSour
 // with this symbol become a reference to the shared row. All input stays bound.
 const homeId = Symbol('outer village');
 const sectionFields = [
-  'id title featured category_name kind owner_user_id profile_json logo_key checked description total review_count average',
+  'id title featured category_name kind owner_user_id profile_json logo_key is_new checked description total review_count average',
   'category', 'id title', 'day count', 'id title starts_at location organiser',
   'slug title', 'id body featured created_at listing_id starts_at location publisher',
-  'total', 'id title', 'id title', 'id title starts_at location organiser',
+  'total', 'id title starts_at location organiser',
 ];
 
 function homeSnapshot(queries) {
@@ -1015,13 +1041,6 @@ export async function villageHomeData(env, village, email, directory, calendar, 
       params: [villageId] },
     publicPostsQuery(villageId, feed.size + 1, null, feed),
     residentStatusQuery(villageId, email),
-    { sql: `SELECT id, title FROM listings
-      WHERE village_id = ? AND status = 'published' AND archived_at IS NULL
-        AND pinned = 0 AND created_at >= datetime('now', '-30 days')
-      ORDER BY created_at DESC, id DESC LIMIT 3`, params: [villageId] },
-    { sql: `SELECT id,title FROM listings WHERE village_id=? AND status='published' AND archived_at IS NULL
-        AND pinned=0 AND updated_at>created_at AND updated_at>=datetime('now','-30 days')
-      ORDER BY updated_at DESC,id DESC LIMIT 6`, params: [villageId] },
   ];
   if (month === current) queries.push({
     sql: eventSummary + " AND e.starts_at >= datetime('now') ORDER BY e.starts_at,e.id LIMIT 4",
@@ -1038,9 +1057,9 @@ export async function villageHomeData(env, village, email, directory, calendar, 
   } else {
     rows = (await batch(env, queries)).map(result => result.results);
   }
-  const [listings, categories, pins, counts, events, groups, posts, [resident], recent, changed, upcoming = []] = rows;
-  return { village, listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident, recent,
-    updated: changed.filter(l => !recent.some(r => r.id === l.id)).slice(0,3), later: upcoming.filter(e => e.starts_at >= until) };
+  const [listings, categories, pins, counts, events, groups, posts, [resident], upcoming = []] = rows;
+  return { village, listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident,
+    later: upcoming.filter(e => e.starts_at >= until) };
 }
 
 export function publicEvent(env, villageId, id) {
@@ -1178,7 +1197,8 @@ const reviewMember = `SELECT r.user_id FROM village_residents r JOIN users u ON 
   WHERE u.email = ? AND r.village_id = ?`;
 
 const publicByline = `CASE WHEN r.use_email=1 THEN (SELECT email FROM users WHERE id=r.user_id)
-  ELSE r.display_name END AS display_name`;
+  ELSE r.display_name END AS display_name,
+  r.use_email=0 AND EXISTS (SELECT 1 FROM contributor_badges b WHERE b.user_id=r.user_id AND b.status='visible') AS contributor`;
 
 function reviewPageQuery(listingId, offset) {
   return { sql: `WITH totals AS (
@@ -1268,8 +1288,8 @@ const contributingListings = `FROM listings l JOIN villages v ON v.id=l.village_
   WHERE l.suggested_by=(SELECT id FROM users WHERE email=?) AND v.status='active'
   AND l.archived_at IS NULL AND l.status IN ('pending','published')`;
 
-export async function contributionStats(env, email, before) {
-  const [counts, pending] = await Promise.all([
+export async function contributionStats(env, email, before, publishedBefore) {
+  const [counts, pending, published] = await Promise.all([
     getFirst(env, `WITH reviews AS (
       SELECT count(*) AS written, coalesce(sum(r.edit_count),0) AS edits
       FROM listing_reviews r JOIN listings l ON l.id=r.listing_id JOIN villages v ON v.id=l.village_id
@@ -1278,14 +1298,18 @@ export async function contributionStats(env, email, before) {
     ), suggestions AS (
       SELECT count(CASE WHEN l.suggested_kind='business' THEN 1 END) AS businesses,
         count(CASE WHEN l.suggested_kind='group' THEN 1 END) AS groups,
+        count(CASE WHEN l.status='published' AND l.suggested_kind='business' THEN 1 END) AS published_businesses,
+        count(CASE WHEN l.status='published' AND l.suggested_kind='group' THEN 1 END) AS published_groups,
         count(CASE WHEN l.status='pending' THEN 1 END) AS pending ${contributingListings}
     ) SELECT reviews.*, suggestions.*, g.login, g.merged, g.issues, g.reviewed, g.synced_at
       FROM reviews CROSS JOIN suggestions LEFT JOIN contribution_github g
       ON g.user_id=(SELECT id FROM users WHERE email=?)`, [email,email,email]),
     getAll(env, `SELECT l.id,l.title,v.name ${contributingListings} AND l.status='pending'
       AND l.id<? ORDER BY l.id DESC LIMIT 11`, [email,before]),
+    getAll(env, `SELECT l.id,l.title,v.name,v.slug,v.county,v.place ${contributingListings} AND l.status='published'
+      AND l.id<? ORDER BY l.id DESC LIMIT 11`, [email,publishedBefore]),
   ]);
-  return { counts, pending };
+  return { counts, pending, published };
 }
 
 export function beginGithubLink(env, email, flow, verifier) {

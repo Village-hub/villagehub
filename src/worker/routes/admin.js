@@ -14,7 +14,7 @@
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
 import { registryAction } from './registry.js';
 import { listingAction } from './listings.js';
-import { decideListing, residentErasure, setDisplayName } from '../lib/db.js';
+import { decideListing, residentErasure, setDisplayName, changeContributorBadge, decideContributorBadge } from '../lib/db.js';
 import { residentAction } from './residents.js';
 import { notifyListingDecision, notifyClosedClaims } from '../lib/review-mail.js';
 import { parseVillageContent } from '../lib/village-content.js';
@@ -58,6 +58,30 @@ export async function handleAdminAction(request, env) {
   }
 
   const segs = url.pathname.replace(/^\/api\/manage\//, '').split('/').filter(Boolean);
+  if (segs.join('/') === 'account/contributor') {
+    const action = form.get('action');
+    const username = String(form.get('github_username') || '').trim();
+    if (!['request', 'withdraw', 'show', 'hide'].includes(action)) return fail('Unknown badge action.');
+    if (action === 'request' && (username.length > 39 || !/^[a-z0-9]+(-[a-z0-9]+)*$/i.test(username))) {
+      return fail('Enter your GitHub username without @ or a profile URL. Use letters, numbers and single hyphens between words.');
+    }
+    const result = await changeContributorBadge(env, email, action, username);
+    if (!result.meta.changes) return fail('Check your current badge status before trying again.');
+    return back('ok', action === 'request' ? 'GitHub username submitted for review.' : 'Badge settings updated.');
+  }
+  if (segs.join('/') === 'site/contributor') {
+    if (!(await isSiteOwner(env, email))) return fail('Site Owner approval required for that action.');
+    section = 'site';
+    const action = form.get('action');
+    const id = form.get('user_id');
+    const username = form.get('github_username');
+    const actions = { approve: GA.contributorApproved, decline: GA.contributorDeclined, revoke: GA.contributorRevoked };
+    if (!Object.hasOwn(actions, action) || !/^[1-9]\d*$/.test(id) || typeof username !== 'string') return fail('Invalid badge decision.');
+    const result = await decideContributorBadge(env, email, id, username, action);
+    if (!result.meta.changes) return fail('Check the request, reviewer and any existing badge for that username.');
+    await recordGovernanceEvent(env, email, actions[action], { targetType: 'user', targetId: id });
+    return back('ok', 'Badge decision recorded.');
+  }
   if (segs.join('/') === 'account/display-name') {
     const value = form.get('display_name');
     if (typeof value !== 'string' || value.trim().length > 40 || /[@\x00-\x1f]/.test(value)) {
@@ -67,7 +91,7 @@ export async function handleAdminAction(request, env) {
     return redirect('/manage?account=1&ok=Display+name+saved.');
   }
   section = settingsSection(segs, form);
-  if (segs[0] === 'residents') return residentAction(env, email, segs.slice(1), form);
+  if (segs[0] === 'residents') return residentAction(env, email, segs.slice(1), form, url);
 
   // POST /api/manage/home-village - join a village and make it home, or clear the home choice.
   // Uses resident membership, so it grants no role and never touches village_members.

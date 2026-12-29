@@ -2,7 +2,7 @@ import { contributionStats, beginGithubLink, claimGithubLink, saveGithubStats, u
 import { sha256Hex, bytesToB64Url } from '../lib/auth.js';
 import { escapeHtml as esc } from '../lib/html.js';
 import { formatUkDateTime } from '../lib/dates.js';
-import { villageDomain } from '../lib/village.js';
+import { villageDomain, villageHref } from '../lib/village.js';
 
 const page = '/manage?contributions=1';
 const callback = '/manage?github_callback=1';
@@ -35,10 +35,32 @@ function githubPanel(env, url, c) {
     <form method="post" action="${page}"><button name="action" value="link">${c.login ? 'Refresh from GitHub' : 'Link GitHub'}</button></form>`;
 }
 
+function localMilestones(counts, env) {
+  const goals = [
+    [counts.written, 'Local reviewer', 'Share a first-hand review of a place you know.'],
+    [counts.published_businesses, 'Business finder', 'Suggest a local business missing from the directory.'],
+    [counts.published_groups, 'Group finder', 'Suggest a club or community group that others could join.'],
+  ];
+  const earned = goals.filter(([count]) => count > 0).length;
+  return `<section class="card">
+    <h2>Local milestones</h2>
+    <p><strong>${earned} of ${goals.length} earned</strong> · Only you can see these milestones.</p>
+    <progress aria-label="Local milestones earned" value="${earned}" max="${goals.length}"></progress>
+    <ul>${goals.map(([count, name, hint]) => `<li><strong>${name}</strong> - ${count ? 'Earned' : hint}</li>`).join('')}</ul>
+    <p>Each milestone counts once while at least one matching review or suggestion is public. Pending suggestions and edits do not earn extra credit.</p>
+    ${earned === goals.length ? '<p>Thank you for helping neighbours find places and groups.</p>' : `<a class="back-link" href="https://${esc(villageDomain(env))}/#villages">Explore the directory</a>`}
+  </section>`;
+}
+
 export async function contributionPanel(env, email, url) {
-  const cursor = Number(url.searchParams.get('before'));
-  const { counts: c, pending } = await contributionStats(env, email,
-    Number.isSafeInteger(cursor) && cursor > 0 ? cursor : Number.MAX_SAFE_INTEGER);
+  function cursorFor(key) {
+    const n = Number(url.searchParams.get(key));
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
+  }
+  const cursor = cursorFor('before');
+  const publishedBefore = cursorFor('publishedBefore');
+  const { counts: c, pending, published } = await contributionStats(env, email,
+    cursor ?? Number.MAX_SAFE_INTEGER, publishedBefore ?? Number.MAX_SAFE_INTEGER);
   const categories = [
     ['Reviews written', c.written], ['Review updates', c.edits],
     ['Businesses suggested', c.businesses], ['Clubs and community groups suggested', c.groups],
@@ -49,12 +71,21 @@ export async function contributionPanel(env, email, url) {
   return `<h2>My contributions</h2>
     <p>Only you can see this breakdown.</p>
     ${Object.hasOwn(messages, result) ? `<p role="status">${messages[result]}</p>` : ''}
+    ${published.length || publishedBefore ? `<section class="card" id="published-suggestions" tabindex="-1">
+      <h2>Your published suggestions</h2>
+      ${published.length ? `<p>You helped add these pages to the village directory. Only you can see this list.</p>
+        <ul>${published.slice(0,10).map(p => `<li><a class="back-link" href="${esc(villageHref(p, url, env))}/listings/${p.id}">${esc(p.title)} · ${esc(p.name)}</a></li>`).join('')}</ul>` :
+        '<p>No older published suggestions.</p>'}
+      ${published.length > 10 ? `<a class="back-link" href="${page}&amp;publishedBefore=${published[9].id}#published-suggestions">Older published suggestions</a>` : ''}
+      ${publishedBefore ? `<a class="back-link" href="${page}#published-suggestions">Latest published suggestions</a>` : ''}
+    </section>` : ''}
     <section class="card"><h2>${total} ${total === 1 ? 'contribution' : 'contributions'} in total</h2>
       <dl class="contribution-counts">${categories.map(([label, count]) =>
         `<div><dt>${label}</dt><dd>${count}</dd></div>`).join('')}</dl>
       <p>Pending and published suggestions count once, even if someone else manages the page. Rejected, removed or hidden items and suspended villages do not count.</p>
       <p>We count published reviews and changes you make to them. Suggestion and edit tracking began in v0.15.</p>
     </section>
+    ${localMilestones(c, env)}
     <section class="card"><h2>Awaiting approval (${c.pending})</h2>
       ${pending.length ? `<ul>${pending.slice(0,10).map(p => `<li>${esc(p.title)} · ${esc(p.name)} - Pending</li>`).join('')}</ul>` : '<p>No pending suggestions here.</p>'}
       ${pending.length > 10 ? `<a href="${page}&amp;before=${pending[9].id}">Older suggestions</a>` : ''}

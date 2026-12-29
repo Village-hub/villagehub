@@ -12,6 +12,60 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 - [ ] **Next** — test a familiar village feed, directory, listing pages, events and saved items with older and less confident users (UX06–12).
 - [ ] **Then** — simplify publishing and moderation, apply the review criteria below and trial optional features (UX13–18).
 
+## v0.19.0 - Accessibility and usability
+
+The maintainer signed off [UAT revision 3ff25be](https://github.com/Village-hub/villagehub/actions/runs/52494621608) on 29 December 2026 for v0.19.0 on schema 0032 and approved production promotion. The [UX backlog](UX-BACKLOG.md) covers wider beta testing. The items below record the implementation scope.
+
+- [x] **Reading and navigation (UX01-02)** Keep the focused skip link readable, enlarge listing claim targets and increase category count text (#213-214).
+- [x] **Forms and errors (UX03, UX05)** Connect listing suggestion errors to inline corrections and retain safe entries (#215).
+- [x] **Sign-in and return (UX04)** Let residents correct an invalid address while preserving the original task (#216).
+- [x] **Feed, directory and saved items (UX06-08, UX11)** Restore filters and page numbers, target the original update and jump to a saved item (#217-219).
+- [x] **GitHub contributor badge (#220)** Require a GitHub username in Manage > My account to request a badge. A different person with Site Owner access checks account control and a public Village Hub contribution. Approved badges stay hidden until the member chooses to show the label beside their display name on reviews. Let members hide the badge and Site Owners revoke it. Keep usernames private. The badge grants no permissions.
+
+### Private milestones and useful next steps
+
+Judge success by what neighbours can do, such as finding a new club or getting a local business listed. Give published work priority over counts. Keep recognition private by default and make any public credit optional and reversible. Avoid leaderboards, streaks, pressure to return and targets for time spent on the site.
+
+- [x] **Local milestones ([#221](https://github.com/Village-hub/villagehub/pull/221)).** In My contributions, recognise a published review, a published business suggestion and a published group suggestion. Show progress in words and with a labelled progress bar. Count each category once while qualifying content is public. Keep private totals separate from the optional GitHub badge.
+- [x] **Help someone get started.** Offer a link to local groups in My villages when a resident has joined an active village and has no saved items. Remember dismissal in this browser for a year.
+- [x] **Show the result (#223).** Link published suggestions to their live pages before showing counts. Exclude unavailable pages.
+
+### UAT sign-off
+
+Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synthetic accounts only. The milestone and discovery plan is in #222.
+
+- [ ] Use keyboard navigation, forced colours, 200% zoom and a narrow phone screen to search, filter and correct a form. Repeat the core tasks without JavaScript.
+- [ ] Check focus visibility, non-colour current section cues, spacing, touch targets and persistent field labels. Check that error summaries link to corrections and keep safe entries. Review the inbox and replacement link instructions without sending email from UAT.
+- [ ] Correct an invalid sign-in address and a rejected listing URL. Try an expired sign-in link, request another and resume the original task. Check that an external return address is rejected.
+- [ ] Open an update on page two of the posts feed and a listing with multiple filters. Return using Back and the breadcrumb. Clear an empty search and check that Share omits filters.
+- [ ] Check that the village feed follows announcements and pins without recent listing boxes. Check the green New badge on directory cards before 30 days and its absence after 30 days, including after edits.
+- [ ] Join a village with a fresh account. In My villages follow Explore groups, then return and choose Hide tip on this browser. Reload to check it stays hidden. Save an item and use View saved items to find it again.
+- [ ] Ask older and less confident residents to read an update, return to filtered results and retrieve a saved listing without prompting. Record where they needed help in the beta notes.
+- [ ] Request a badge in My account. Check withdrawal, independent approval, hidden default, opt-in on named reviews, hiding and revocation. Confirm that the username stays private, self-approval fails and management access stays unchanged.
+- [ ] Check milestones with two accounts. Try pending, published, edited, hidden and archived contributions. Confirm privacy, keyboard access and progress text with JavaScript disabled.
+- [x] Smoke and deployment passed for 3ff25be with migration 0032 applied. Sign-off includes the 30-day New badge and simplified village page (#225). Individual participant checks remain open where evidence is outstanding.
+
+## v0.20.0 - Local discovery and participation
+
+Prioritise changes that help residents make plans and find useful updates. Start with on-site features within the £0/month budget. Keep email delivery off until the separate operator checks pass.
+
+### Plan the week
+
+- [ ] **Changes to saved plans.** Show time and venue changes, cancellations and restorations for saved events on the resident homepage. Show the old and new details where available. Let residents dismiss an update. Never expose withdrawn content.
+- [ ] **My weekend.** Combine events from joined villages in one Europe/London agenda. Filter by village and day, flag clashes between saved events and offer calendar export. Share individual public event links without exposing the private itinerary.
+- [ ] **Follow favourites.** Show new posts, closures and upcoming events from favourite businesses and groups. Let residents mute a source without removing it from favourites.
+
+### Discover and contribute
+
+- [ ] **Optional local recognition.** Ask contributors and village groups whether a short thank-you on a published listing would help people connect. Trial only with agreement from both sides. Preview the exact display name, allow either side to remove it and keep contact details private. Make clear that suggesting a page gives no ownership or endorsement.
+- [ ] **Saved searches.** Reopen a directory search such as dog-friendly places with parking across chosen villages. Show new matches since the last visit and let residents delete searches.
+- [ ] **Village challenges.** Pilot an optional monthly task chosen by a Village Owner, such as filling gaps in the clubs directory. Count distinct published additions, show aggregate progress and thank contributors privately. Avoid public rankings, visit streaks and rewards for high ratings.
+- [ ] **Ways to help.** Let approved groups post time-limited volunteering requests with a date, commitment and public contact route. Expire them automatically and support reporting.
+
+### Beta checks
+
+- [ ] Ask residents to spot a changed plan, find a new activity and complete a useful task. Record whether they succeeded unaided and what brought them back. Check empty villages, duplicate submissions, moderation, privacy and account deletion before wider rollout.
+
 ## v0.18.0 - Community management
 
 The maintainer signed off [UAT revision 856a5ba](https://github.com/Village-hub/villagehub/actions/runs/52129676889) on 27 December 2026 for v0.18.0 on schema 0031. The [release record](https://github.com/Village-hub/villagehub/releases/tag/v0.18.0) identifies the production commit. Use synthetic data on UAT. Keep mail disabled there. Unchecked items remain useful for hands-on beta testing.

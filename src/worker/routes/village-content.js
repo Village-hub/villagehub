@@ -34,6 +34,10 @@ export function feedSelection(url) {
   return { size, filter, page, offset: (page - 1) * size };
 }
 
+export function postFeedQuery({ filter, page }) {
+  return '?feed=' + filter + (page > 1 ? '&page=' + page : '');
+}
+
 export function villageFeed(village, url, canPost, { size, filter, page }, rows) {
   function link(kind, number) {
     const params = new URLSearchParams();
@@ -55,7 +59,7 @@ export function villageFeed(village, url, canPost, { size, filter, page }, rows)
     <nav class="feed-links" aria-label="Filter village feed">
       ${['all', 'posts', 'events'].map(kind => `<a href="${link(kind, 1)}"${kind === filter ? ' aria-current="true"' : ''}>${kind[0].toUpperCase() + kind.slice(1)}</a>`).join('')}
     </nav>
-    ${activityCards(rows.slice(0, size), village, true) || `<p class="card">No updates here yet. <a href="/events">See upcoming events</a>.
+    ${activityCards(rows.slice(0, size), village, postFeedQuery({ filter, page })) || `<p class="card">No updates here yet. <a href="/events">See upcoming events</a>.
       ${filter !== 'all' || page > 1 ? `<a href="${link('all', 1)}">Show all updates</a>` : '<a href="#directory">Explore local businesses and groups</a>'}</p>`}
     ${page > 1 || rows.length > size ? `<nav class="feed-links" aria-label="Village feed pages">
       ${page > 1 ? `<a href="${link(filter, page - 1)}">Newer updates</a>` : ''}
@@ -168,6 +172,9 @@ function renderSubmitForm(village, url, categories, formData, error, matches = [
     kind: url.searchParams.get('kind') || 'business',
   });
   const value = key => escapeHtml(String(formData?.get(key) || '').slice(0, 2000));
+  const invalid = key => error && field === key ? ' aria-invalid="true" aria-describedby="suggestion-error"' : '';
+  const correction = key => error && field === key
+    ? `<p class="banner err" id="suggestion-error">${escapeHtml(error)}</p>` : '';
   const body = `
     <h1>Suggest a listing for ${escapeHtml(village.name)}</h1>
     <p>Check for an existing page first. Only enter public details. If you do not represent the organisation, leave the page unclaimed.</p>
@@ -177,15 +184,19 @@ function renderSubmitForm(village, url, categories, formData, error, matches = [
         ${matches.map(l => `<p><a href="/listings/${l.id}">${escapeHtml(l.title)}</a>
           ${l.available ? ` · <a href="/manage?claim=${l.id}">Claim this listing</a>` : ' · Already claimed'}</p>`).join('')}</div>` : ''}
       <form class="suggestion" method="post" action="/submit">
-        <label for="kind">Type</label><select id="kind" name="kind"><option value="business">Business</option><option value="group"${formData?.get('kind') === 'group' ? ' selected' : ''}>Club or group</option></select>
-        ${categoryField(categories, formData.get('category_id'))}
+        <label for="kind">Type</label><select id="kind" name="kind"${invalid('kind')}><option value="business">Business</option><option value="group"${formData?.get('kind') === 'group' ? ' selected' : ''}>Club or group</option></select>
+        ${correction('kind')}
+        ${categoryField(categories, formData.get('category_id'), field === 'category' ? 'suggestion-error' : '')}
+        ${correction('category')}
         <label for="title">Title *</label>
-        <input id="title" name="title" type="text" required maxlength="200" autocomplete="off" value="${value('title')}" placeholder="e.g. Village Walkers Group">
+        <input id="title" name="title" type="text" required maxlength="200" autocomplete="off" value="${value('title')}" placeholder="e.g. Village Walkers Group"${invalid('title')}>
+        ${correction('title')}
         <label for="description">Description</label>
         <textarea id="description" name="description" rows="4" maxlength="2000" style="width:100%;padding:.6rem .75rem;border:1px solid #c9c2b0;border-radius:8px;font-size:1rem;font-family:inherit">${value('description')}</textarea>
         <label for="url">Website or social link</label>
-        <input id="url" name="url" type="url" maxlength="500" autocomplete="off" value="${value('url')}" placeholder="https://…">
-        <div id="profile-details" tabindex="-1">${profileFields(null, formData)}</div>
+        <input id="url" name="url" type="url" maxlength="500" autocomplete="off" value="${value('url')}" placeholder="https://…"${invalid('url')}>
+        ${correction('url')}
+        <div id="profile-details" tabindex="-1">${correction('profile-details')}${profileFields(null, formData)}</div>
         <p>Signed-in suggestions are linked to your account. If you are adding a place for someone else, leave it open for them to claim. Signed-out suggestions are always unclaimed.</p>
         <label><input type="checkbox" name="unclaimed" value="yes"${formData?.get('unclaimed') === 'yes' ? ' checked' : ''}> Leave this listing unclaimed</label>
         ${matches.length ? '<label><input type="checkbox" name="distinct" value="yes" required> This is a different organisation</label>' : ''}
