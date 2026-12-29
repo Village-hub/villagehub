@@ -244,15 +244,36 @@ export function isSaved(env, email, type, id) {
     AND ${key} = ?`, [email, id]);
 }
 
+const eventPlan = 'json_array(s.starts_at,s.ends_at,s.location,s.cancelled,s.calendar_sequence)';
+const visibleSavedEvent = `(s.listing_id IS NULL OR EXISTS (SELECT 1 FROM listings l WHERE l.id = s.listing_id
+      AND l.village_id = v.id AND l.archived_at IS NULL AND l.status = 'published'))`;
+
+export function savedPlanChanges(env, email) {
+  return getAll(env, `SELECT s.id,s.title,v.name,v.slug,v.county,v.place,b.seen_plan,${eventPlan} AS current_plan
+    FROM saved_events b JOIN users u ON u.id=b.user_id JOIN events s ON s.id=b.event_id
+    JOIN villages v ON v.id=s.village_id
+    WHERE u.email=? AND v.status='active' AND ${visibleSavedEvent}
+      AND b.seen_plan <> ${eventPlan}
+      AND max(s.starts_at,json_extract(b.seen_plan,'$[0]')) >= datetime('now')
+    ORDER BY s.starts_at,s.id LIMIT 5`, [email]);
+}
+
+export function acknowledgePlan(env, email, id, plan) {
+  // A stale form must not dismiss a newer change.
+  return run(env, `UPDATE saved_events SET seen_plan=?
+    WHERE event_id=? AND user_id=(SELECT id FROM users WHERE email=?)
+      AND EXISTS (SELECT 1 FROM events s JOIN villages v ON v.id=s.village_id
+        WHERE s.id=saved_events.event_id AND v.status='active' AND ${visibleSavedEvent} AND ${eventPlan}=?)`,
+    [plan, id, email, plan]);
+}
+
 export function changeSave(env, email, type, id, save) {
   const [table, key, source] = saves[type];
   if (!save) return run(env, `DELETE FROM ${table}
     WHERE user_id = (SELECT id FROM users WHERE email = ?) AND ${key} = ?`, [email, id]);
-  const visible = type === 'listing' ? "s.archived_at IS NULL AND s.status = 'published'" :
-    `(s.listing_id IS NULL OR EXISTS (SELECT 1 FROM listings l WHERE l.id = s.listing_id
-      AND l.village_id = v.id AND l.archived_at IS NULL AND l.status = 'published'))`;
-  return run(env, `INSERT INTO ${table} (user_id, ${key})
-    SELECT u.id, s.id FROM users u CROSS JOIN ${source} s JOIN villages v ON v.id = s.village_id
+  const visible = type === 'listing' ? "s.archived_at IS NULL AND s.status = 'published'" : visibleSavedEvent;
+  return run(env, `INSERT INTO ${table} (user_id, ${key}${type === 'event' ? ',seen_plan' : ''})
+    SELECT u.id, s.id${type === 'event' ? ',' + eventPlan : ''} FROM users u CROSS JOIN ${source} s JOIN villages v ON v.id = s.village_id
     WHERE u.email = ? AND s.id = ? AND v.status = 'active' AND ${visible}
     ON CONFLICT DO NOTHING`, [email, id]);
 }
@@ -272,7 +293,7 @@ export function savedItems(env, email) {
 }
 
 export function residentUpdates(env, email, events) {
-  const source = events ? 'events' : 'posts';
+  const source = events ? visibleEvents : 'posts';
   const fields = events ? 'a.title, a.starts_at' : 'substr(a.body,1,180) AS title, a.created_at';
   const order = events ? "AND a.starts_at >= datetime('now') ORDER BY a.starts_at" : 'ORDER BY a.created_at DESC';
   return getAll(env, `SELECT a.id, v.name, v.slug, v.county, v.place, ${fields}

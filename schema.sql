@@ -72,3 +72,4 @@
 
 -- 0031 events.cancelled and calendar_sequence track individual cancellations and restorations.
 -- 0032 contributor_badges (user_id, github_username, status) stores private requests and badge visibility.
+-- 0033 saved_events.seen_plan records the time, venue and cancellation state last saved or acknowledged.
