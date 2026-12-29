@@ -90,7 +90,7 @@ export async function savedPage(env, email, url) {
       ${savedRows(listings, url, env, 'saved') || '<p>Choose “Add to favourites” on a business or group page.</p>'}</section>
     <section class="card"><h2 id="saved-events" tabindex="-1">Saved events (${events.length})</h2>
       ${savedRows(events, url, env, 'saved') || '<p>Choose “Save event” on an event page.</p>'}</section>
-    <p><a href="${manage}">Manage my villages</a></p>`;
+    <nav class="manage-nav"><a href="/manage?weekend=1">My weekend</a><a href="${manage}">Manage my villages</a></nav>`;
 }
 
 export function digestAction(v, villages) {
@@ -157,7 +157,7 @@ export async function residentHome(env, email, url) {
   return `<section class="resident-home"><div class="wrap">
     <h1>My villages</h1>
     <nav aria-label="Joined villages">${villages.map(v => `<a class="btn btn-green" href="${base(v)}">${esc(v.name)}${v.is_home ? ' · Home' : ''}</a>`).join('')}
-      <a href="${savedPath}">Saved items</a> <a href="${manage}">Manage my villages</a> <a href="#villages">All villages ↓</a></nav>
+      <a href="/manage?weekend=1">My weekend</a> <a href="${savedPath}">Saved items</a> <a href="${manage}">Manage my villages</a> <a href="#villages">All villages ↓</a></nav>
     <div id="saved-plans" tabindex="-1">
       ${changes.length ? `<section><h2>Changes to saved events</h2>
         <p>Dismissing an update keeps the event in your saved items.</p>

@@ -54,6 +54,7 @@ Prioritise changes that help residents make plans and find useful updates. Start
 - [ ] **Changes to saved plans.** Show time and venue changes, cancellations and restorations for saved events on the resident homepage. Show the old and new details where available. Let residents dismiss an update. Never expose withdrawn content.
   - UAT check for 0033. With two synthetic accounts, save an event and change its time and venue. Compare the previous and new details. Dismiss the update, check the save remains and try a cancellation and restoration. Confirm the other account cannot see or dismiss the notice. Suspend the village or archive the organiser and check the notice disappears.
 - [ ] **My weekend.** Combine events from joined villages in one Europe/London agenda. Filter by village and day, flag clashes between saved events and offer calendar export. Share individual public event links without exposing the private itinerary.
+  - UAT check. Join two villages, save overlapping events and filter to one village. Check that the clash remains visible. Share a single event and open its link signed out. Download the weekend calendar and confirm it includes saved events across both villages and excludes cancelled events.
 - [ ] **Follow favourites.** Show new posts, closures and upcoming events from favourite businesses and groups. Let residents mute a source without removing it from favourites.
 
 ### Discover and contribute
