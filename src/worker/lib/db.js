@@ -292,6 +292,16 @@ export function savedItems(env, email) {
     ORDER BY starts_at, title`, [email, email]);
 }
 
+export function weekendEvents(env, email, from, until) {
+  return getAll(env, `SELECT s.id,s.title,s.starts_at,s.ends_at,s.location,s.cancelled,s.calendar_sequence,
+      v.slug,v.county,v.place,v.name,b.event_id IS NOT NULL AS saved
+    FROM users u JOIN village_residents r ON r.user_id=u.id
+    JOIN villages v ON v.id=r.village_id JOIN events s ON s.village_id=v.id
+    LEFT JOIN saved_events b ON b.user_id=u.id AND b.event_id=s.id
+    WHERE u.email=? AND v.status='active' AND s.starts_at>=? AND s.starts_at<? AND ${visibleSavedEvent}
+    ORDER BY s.starts_at,s.id`, [email, from, until]);
+}
+
 export function residentUpdates(env, email, events) {
   const source = events ? visibleEvents : 'posts';
   const fields = events ? 'a.title, a.starts_at' : 'substr(a.body,1,180) AS title, a.created_at';

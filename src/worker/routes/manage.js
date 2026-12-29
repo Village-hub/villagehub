@@ -19,6 +19,7 @@ import { registry } from './registry.js';
 import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
 import { digestAction, residentPanel, savedPage } from './residents.js';
+import { weekendPage } from './weekend.js';
 import { contributions, contributionPanel } from './contributions.js';
 import { villageHref } from '../lib/village.js';
 import { joinedVillages, onboardingVillages, findOrganisations, coverBudget, accountProfile, directoryVillages, homeVillage } from '../lib/db.js';
@@ -43,6 +44,7 @@ export async function handleManage(request, env) {
     return contributions(request, env, email, url, cookies[SESSION_COOKIE], htmlPage);
   }
   if (url.searchParams.get('saved') === '1') return htmlPage('Saved items', await savedPage(env, email, url));
+  if (url.searchParams.get('weekend') === '1') return weekendPage(env, email, url);
   if (url.searchParams.has('digest') && digestAvailable(env)) {
     const joined = await joinedVillages(env, email);
     const target = joined.find(v => v.slug === url.searchParams.get('digest') && v.status === 'active');
