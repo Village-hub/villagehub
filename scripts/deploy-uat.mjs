@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { verifyDeployment } from './verify-deployment.mjs';
 import { pathToFileURL } from 'node:url';
 
 const account = '7e9712b093e47cc6feeb47798b0084d3';
@@ -64,16 +64,8 @@ async function deploy(env) {
   wrangler('d1', 'migrations', 'apply', 'DB', '--remote');
   wrangler('deploy', '--message', 'UAT ' + head);
   const version = JSON.parse(readFileSync('package.json')).version;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await probe(version);
-      console.log('Verified UAT', version, head);
-      return;
-    } catch (error) {
-      if (attempt === 6) throw error;
-      await sleep(5000);
-    }
-  }
+  await verifyDeployment(() => probe(version));
+  console.log('Verified UAT', version, head);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await deploy(process.env);

@@ -11,7 +11,7 @@ export async function checkBeta(version, request = fetch) {
   async function check(label, url, verify) {
     try {
       const res = await request(url, {
-        redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(10000),
+        redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(10000),
       });
       if (res.status === 200 && await verify(res)) return;
     } catch {
