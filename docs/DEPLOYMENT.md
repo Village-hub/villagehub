@@ -117,6 +117,12 @@ Notes:
 - **Local dev must leave `BREVO_API_KEY`, `RESEND_API_KEY` and `DISPLAY_MAGIC_LINKS` unset** in `.dev.vars`: the smoke suites read single-use tokens out of the `[mail:dev]` console blocks in `dev-server.log`, and some assert on the emailed-mode responses (e.g. the 302 → `/manage?sent=1` redirect).
 - Provider priority in `mail.js` is Brevo → Resend → console, switched purely on env-var presence; nothing outside that file knows which provider is active. Display mode lives in `routes/auth.js` and bypasses `sendMail` entirely.
 
+## Post-deployment verification
+
+UAT and production run read-only checks immediately after upload. If a check fails, the workflow waits 5, 10, 15, 20, 30 and 40 seconds between attempts, stopping at the first successful round. This allows two minutes of waiting plus request time. Only the checks repeat. The seventh failure fails the job and leaves the uploaded Worker in place.
+
+For a production failure, check the deployed revision and run `node scripts/check-beta.mjs <version>` again before deciding on rollback. A failed workflow alone does not tell you which version is live.
+
 ## Automated UAT delivery
 
 The CI workflow tests the merged commit on every push to `uat`. Only a successful push run can reach the deployment job. Manual test runs and pull requests never receive deployment credentials. The job is disabled until configured.
