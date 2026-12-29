@@ -64,6 +64,7 @@
 --   favourite_listings (user_id, listing_id), saved_events (user_id, event_id) — private saves (0020)
 --   favourite_listings.muted - private update preference (0034)
 --   saved_searches (user_id, filters, seen, previous_seen) - private directory searches (0035)
+--   villages.challenge_json - optional monthly directory goal (0036)
 --   listings.pinned INTEGER DEFAULT 0 — local village placement above the feed (0018)
 --   rate_limits      bucket, window_key, count — fixed-window rate-limit counters (0007); PK (bucket, window_key)
 --   governance_events id, actor_email, action, target_type, target_id, village_slug, detail, created_at —

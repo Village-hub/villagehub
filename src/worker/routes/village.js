@@ -11,6 +11,7 @@
  */
 import { parseUtc } from '../lib/dates.js';
 import { directorySelection } from '../lib/directory-selection.js';
+import { challengeLine } from './challenges.js';
 import { facilities } from '../lib/listing-features.js';
 import { directoryDetails, scheduleClock, publicProfile } from '../lib/profile.js';
 import { ratingLink } from '../lib/ratings.js';
@@ -268,6 +269,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     ${calendar}
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
+    ${await challengeLine(env, village, email, now)}
     ${categories.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
       <details class="facilities"${selected.length ? ' open' : ''}>
         <summary>Access and facilities${selected.length ? ' (' + selected.length + ')' : ''}</summary>

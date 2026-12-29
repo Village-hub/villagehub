@@ -12,6 +12,7 @@ import { getFirst, getAll, villagesWithoutOwners, registryRows, listingQueues, m
 import { villageHref as organisationHost } from '../lib/village.js';
 import { isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { villageContentForm } from '../lib/village-content.js';
+import { challengeForm } from './challenges.js';
 import { invitation } from '../lib/invitations.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { loginQuery, loginDestination, signInForm } from './auth.js';
@@ -64,7 +65,7 @@ export async function handleManage(request, env) {
   const memberships = await getAll(
     env,
     `SELECT v.slug, v.name, v.county, v.place, v.moderation_level, v.facebook_url, v.instagram_url, v.content_json,
-            vm.role
+            v.challenge_json, vm.role
        FROM village_members vm
        JOIN users u ON u.id = vm.user_id
        JOIN villages v ON v.id = vm.village_id
@@ -674,6 +675,7 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
       ${postList}
       ${groups.length ? `<h3>Existing standalone group pages</h3>${groupList}` : ''}
       ${grantForm}
+      ${v.role === 'owner' ? challengeForm(v) : ''}
       ${villageContentForm(v)}
       <h3>Moderation level</h3>
       <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/settings">
