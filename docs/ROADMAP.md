@@ -47,7 +47,7 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 
 ## v0.20.0 - Local discovery and participation
 
-Prioritise changes that help residents make plans and find useful updates. Start with on-site features within the £0/month budget. Keep email delivery off until the separate operator checks pass.
+UAT candidate on schema 0037. The boxes below record hands-on checks. Use [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) and synthetic accounts only. Keep UAT email disabled. Record the tested commit and sign-off decision here after review.
 
 ### Plan the week
 
@@ -60,7 +60,6 @@ Prioritise changes that help residents make plans and find useful updates. Start
 
 ### Discover and contribute
 
-- [ ] **Optional local recognition.** Ask contributors and village groups whether a short thank-you on a published listing would help people connect. Trial only with agreement from both sides. Preview the exact display name, allow either side to remove it and keep contact details private. Make clear that suggesting a page gives no ownership or endorsement.
 - [ ] **Saved searches.** Reopen a directory search such as dog-friendly places with parking across chosen villages. Show new matches since the last visit and let residents delete searches.
   - UAT check for 0035. Filter by dog friendly and on-site parking, save across two villages and add a matching listing. Reopen from Saved items. Check that refreshing keeps the new match highlighted and reopening clears it. Verify another account cannot view the results. Delete the search.
 - [ ] **Village challenges.** Pilot an optional monthly task chosen by a Village Owner, such as filling gaps in the clubs directory. Count distinct published additions, show aggregate progress and thank contributors privately. Avoid public rankings, visit streaks and rewards for high ratings.
@@ -68,7 +67,16 @@ Prioritise changes that help residents make plans and find useful updates. Start
 - [ ] **Ways to help.** Let approved groups post time-limited volunteering requests with a date, commitment and public contact route. Expire them automatically and support reporting.
   - UAT check for 0037. As a published group owner, post a request for today from Ways to help. Check the date, commitment and public link signed out. Preview the report email without sending it. Check a business owner cannot post and a Village Owner can withdraw a request. Confirm requests disappear after their date in London.
 
+- [ ] **GitHub badges.** As a Site Owner, request a badge in My account and approve it in Site admin. Check the panel stays open, the approval is recorded and the badge stays hidden until you select Show badge. Verify a resident cannot approve a request and the username stays private.
+
+### Release verification
+
+- [ ] Match the UAT workflow SHA to the branch tip, check smoke and deployment, verify 0.20.0 on the health endpoint and exercise a database-backed village page. Follow the [release checks](DEPLOYMENT.md#v0200-release-checks).
+- [ ] Record the maintainer's sign-off against that revision. Production approval is separate.
+
 ### Beta checks
+
+- [ ] **Optional local recognition.** Ask contributors and village groups whether a short thank-you on a published listing would help people connect. Trial only with agreement from both sides. Preview the exact display name, allow either side to remove it and keep contact details private. Make clear that suggesting a page gives no ownership or endorsement.
 
 - [ ] Ask residents to spot a changed plan, find a new activity and complete a useful task. Record whether they succeeded unaided and what brought them back. Check empty villages, duplicate submissions, moderation, privacy and account deletion before wider rollout.
 

@@ -152,4 +152,8 @@ The maintainer signed off [UAT revision 3ff25be](https://github.com/Village-hub/
 
 Give published suggestions priority over private milestones. Count only visible contributions for milestones and avoid rankings or visit streaks. Migration 0032 separates a private GitHub username request from contribution statistics. Another Site Owner checks account control and a public contribution. Members choose whether to show an approved badge on named reviews. The badge grants no permissions.
 
-For 0.20, Site Owners may approve their own GitHub badge. The same audit record, unique username check and separate visibility choice apply. Self-decline and self-revocation remain unavailable.
+## 0.20 local discovery and participation
+
+Keep saved event changes, favourite updates and saved search comparisons on site and private to the account. Use London dates for weekend plans, monthly goals and volunteer requests. Show aggregate challenge progress above the feed and thank the submitter privately. Public recognition remains a separate opt-in research question. Published groups can request help up to 90 days ahead. Reporting opens a draft email with the request reference. No scheduled delivery or additional paid services are required.
+
+Site Owners may approve their own GitHub badge. The same audit record, unique username check and separate visibility choice apply. Self-decline and self-revocation remain unavailable.

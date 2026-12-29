@@ -3,6 +3,12 @@
 How code travels from idea to production, and the exact commands for each deploy.
 Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
+## v0.20.0 release checks
+
+The candidate awaits sign-off. Confirm the UAT workflow ran for the latest merge into uat, passed smoke checks, verified the UAT target and applied the migration ledger through 0037_volunteering.sql. Confirm the verified revision in the deployment log, [health version](https://uat.villagehub.uk/api/health) 0.20.0 and [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) including [Ways to help](https://uat.villagehub.uk/derbyshire/tideswell/volunteer). Use synthetic accounts for the [sign-off checklist](ROADMAP.md#v0200---local-discovery-and-participation). Keep UAT email disabled.
+
+After sign-off and separate production approval, check the production account and D1 binding, back up the database and confirm the existing ledger through 0032. Apply 0033 to 0037 in order before the Worker. If already applied, verify the ledger and do not replay migrations. Keep weekly delivery off pending operator checks. Verify the exact production revision and run `node scripts/check-beta.mjs 0.20.0`. If rollback is needed, restore the v0.19.0 Worker and matching assets, keep the additive schema and verify erasure of saved searches for any accounts deleted during rollback.
+
 ## v0.19.0 release checks
 
 The maintainer signed off [UAT revision 3ff25be](https://github.com/Village-hub/villagehub/actions/runs/52494621608) on 29 December 2026 for v0.19.0 on schema 0032 and approved production promotion. The sign-off PR changes documentation only. Verify the runtime matches 3ff25be. Verify the UAT account, D1 database and migration ledger through `0032_contributor_badges.sql`. Check the workflow revision, passing smoke suite and successful UAT deployment. Confirm `/api/health` reports 0.19.0 and open [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) and My contributions to exercise D1. Use synthetic accounts for the [sign-off checklist](ROADMAP.md#v0190---accessibility-and-usability). Keep UAT email disabled.

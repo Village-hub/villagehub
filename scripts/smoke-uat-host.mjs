@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { forward } from '../src/uat-host.mjs';
 import worker from '../src/worker/index.js';
 import { uatOrigin, uatHost } from '../src/worker/lib/uat.js';
@@ -13,7 +14,13 @@ for (const origin of [null, 'https://villagehub.uk', 'https://example.org']) {
 }
 assert.equal((await forward(new Request('https://villagehub.uk/'), blocked)).status, 403);
 const health = await forward(request('/api/health'), isolated);
-assert.equal((await health.json()).ok, true);
+const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+assert.equal(lock.version, version);
+assert.equal(lock.packages[''].version, version);
+const status = await health.json();
+assert.equal(status.ok, true);
+assert.equal(status.version, version);
 assert.equal(health.headers.get('X-Robots-Tag'), 'noindex, nofollow');
 const response = await forward(request('/api/auth/logout?test=1', {
   method: 'POST', headers: {
