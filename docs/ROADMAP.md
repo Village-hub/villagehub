@@ -41,7 +41,7 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 - [ ] Check that the village feed follows announcements and pins without recent listing boxes. Check the green New badge on directory cards before 30 days and its absence after 30 days, including after edits.
 - [ ] Join a village with a fresh account. In My villages follow Explore groups, then return and choose Hide tip on this browser. Reload to check it stays hidden. Save an item and use View saved items to find it again.
 - [ ] Ask older and less confident residents to read an update, return to filtered results and retrieve a saved listing without prompting. Record where they needed help in the beta notes.
-- [ ] Request a badge in My account. Check withdrawal, independent approval, hidden default, opt-in on named reviews, hiding and revocation. Confirm that the username stays private, self-approval fails and management access stays unchanged.
+- [ ] Request a badge in My account. Check withdrawal, Site Owner approval, hidden default, opt-in on named reviews, hiding and revocation. Confirm that the username stays private, only Site Owners can approve their own badge and management access stays unchanged.
 - [ ] Check milestones with two accounts. Try pending, published, edited, hidden and archived contributions. Confirm privacy, keyboard access and progress text with JavaScript disabled.
 - [x] Smoke and deployment passed for 3ff25be with migration 0032 applied. Sign-off includes the 30-day New badge and simplified village page (#225). Individual participant checks remain open where evidence is outstanding.
 

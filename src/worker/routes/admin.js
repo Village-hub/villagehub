@@ -72,16 +72,17 @@ export async function handleAdminAction(request, env) {
   }
   if (segs.join('/') === 'site/contributor') {
     if (!(await isSiteOwner(env, email))) return fail('Site Owner approval required for that action.');
-    section = 'site';
+    const feedback = (key, message) => redirect('/manage?section=site&badges=1&' + key + '=' + encodeURIComponent(message) + '#badge-review');
     const action = form.get('action');
     const id = form.get('user_id');
     const username = form.get('github_username');
     const actions = { approve: GA.contributorApproved, decline: GA.contributorDeclined, revoke: GA.contributorRevoked };
-    if (!Object.hasOwn(actions, action) || !/^[1-9]\d*$/.test(id) || typeof username !== 'string') return fail('Invalid badge decision.');
+    if (!Object.hasOwn(actions, action) || !/^[1-9]\d*$/.test(id) || typeof username !== 'string') return feedback('err', 'Invalid badge decision.');
     const result = await decideContributorBadge(env, email, id, username, action);
-    if (!result.meta.changes) return fail('Check the request, reviewer and any existing badge for that username.');
+    if (!result.meta.changes) return feedback('err', 'Check whether the request has changed or that username already has an approved badge.');
     await recordGovernanceEvent(env, email, actions[action], { targetType: 'user', targetId: id });
-    return back('ok', 'Badge decision recorded.');
+    return feedback('ok', action === 'approve' ? 'Badge approved. It stays hidden until the member chooses Show badge in My account.' :
+      action === 'decline' ? 'Badge request declined.' : 'Badge revoked.');
   }
   if (segs.join('/') === 'account/display-name') {
     const value = form.get('display_name');
