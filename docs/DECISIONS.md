@@ -146,6 +146,8 @@ Facebook remains a research item. An embedded [Page Plugin](https://developers.f
 
 ## 0.19 accessibility and usability
 
+The maintainer signed off [UAT revision 3ff25be](https://github.com/Village-hub/villagehub/actions/runs/52494621608) on 29 December 2026 for v0.19.0 on schema 0032 and approved production promotion. Keep the village feed close to announcements and pins. Show New on directory cards for 30 days from creation (#225).
+
 28 December 2026. Restore the local task after sign-in and carry only supported filters and page numbers through directory and feed links. Keep Share links clean. Remember dismissal of the optional My villages task in a browser preference cookie.
 
 Give published suggestions priority over private milestones. Count only visible contributions for milestones and avoid rankings or visit streaks. Migration 0032 separates a private GitHub username request from contribution statistics. Another Site Owner checks account control and a public contribution. Members choose whether to show an approved badge on named reviews. The badge grants no permissions.

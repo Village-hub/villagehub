@@ -14,7 +14,7 @@ Use one focused PR per task. Link the PR and record test evidence when ticking a
 
 ## v0.19.0 - Accessibility and usability
 
-The candidate awaits UAT sign-off on schema 0032. The [UX backlog](UX-BACKLOG.md) covers wider beta testing. The items below record the implementation scope.
+The maintainer signed off [UAT revision 3ff25be](https://github.com/Village-hub/villagehub/actions/runs/52494621608) on 29 December 2026 for v0.19.0 on schema 0032 and approved production promotion. The [UX backlog](UX-BACKLOG.md) covers wider beta testing. The items below record the implementation scope.
 
 - [x] **Reading and navigation (UX01-02)** Keep the focused skip link readable, enlarge listing claim targets and increase category count text (#213-214).
 - [x] **Forms and errors (UX03, UX05)** Connect listing suggestion errors to inline corrections and retain safe entries (#215).
@@ -43,7 +43,7 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 - [ ] Ask older and less confident residents to read an update, return to filtered results and retrieve a saved listing without prompting. Record where they needed help in the beta notes.
 - [ ] Request a badge in My account. Check withdrawal, independent approval, hidden default, opt-in on named reviews, hiding and revocation. Confirm that the username stays private, self-approval fails and management access stays unchanged.
 - [ ] Check milestones with two accounts. Try pending, published, edited, hidden and archived contributions. Confirm privacy, keyboard access and progress text with JavaScript disabled.
-- [ ] Record the exact UAT revision, successful smoke and deployment runs, migration 0032 and the maintainer's decision. Production needs separate approval.
+- [x] Smoke and deployment passed for 3ff25be with migration 0032 applied. Sign-off includes the 30-day New badge and simplified village page (#225). Individual participant checks remain open where evidence is outstanding.
 
 ## v0.20.0 - Local discovery and participation
 

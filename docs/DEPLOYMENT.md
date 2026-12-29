@@ -5,7 +5,7 @@ Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision 
 
 ## v0.19.0 release checks
 
-The candidate awaits UAT sign-off. Verify the UAT account, D1 database and migration ledger through `0032_contributor_badges.sql`. Check the workflow revision, passing smoke suite and successful UAT deployment. Confirm `/api/health` reports 0.19.0 and open [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) and My contributions to exercise D1. Use synthetic accounts for the [sign-off checklist](ROADMAP.md#v0190---accessibility-and-usability). Keep UAT email disabled.
+The maintainer signed off [UAT revision 3ff25be](https://github.com/Village-hub/villagehub/actions/runs/52494621608) on 29 December 2026 for v0.19.0 on schema 0032 and approved production promotion. The sign-off PR changes documentation only. Verify the runtime matches 3ff25be. Verify the UAT account, D1 database and migration ledger through `0032_contributor_badges.sql`. Check the workflow revision, passing smoke suite and successful UAT deployment. Confirm `/api/health` reports 0.19.0 and open [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) and My contributions to exercise D1. Use synthetic accounts for the [sign-off checklist](ROADMAP.md#v0190---accessibility-and-usability). Keep UAT email disabled.
 
 Only after sign-off and separate production approval, verify the production target, take a backup and confirm schema 0031 before applying 0032. Keep weekly digests disabled pending the [operator checks](#v0180-release-checks). After deployment run `node scripts/check-beta.mjs 0.19.0`. For rollback restore the v0.18.0 Worker and matching assets, retain the additive table and check badge records for any accounts erased during rollback.
 
