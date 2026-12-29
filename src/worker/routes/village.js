@@ -171,7 +171,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
   const size = 24;
   const directory = { clock, kind, facilities: selected.map(([key]) => key), category: url.searchParams.get('category'), query: query.toLowerCase(),
     size, page: requestedPage };
-  const { village, listings, categories, pins, recent, updated, counts, events, later, groups, posts, resident } =
+  const { village, listings, categories, pins, counts, events, later, groups, posts, resident } =
     await villageHomeData(env, knownVillage, email, directory, dates, selection, slug);
   if (!knownVillage) {
     const unavailable = villageProblem(village, url, slug, env);
@@ -273,16 +273,6 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       <nav class="village-pins" aria-label="Pinned listings">${pins.map(l =>
         `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
     </section>` : ''}
-    ${!filters.length && page === 1 && recent.length ? `<section class="card">
-      <h2>Recently added listings</h2>
-      <nav class="village-pins" aria-label="Recently added listings">${recent.map(l =>
-        `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
-    </section>` : ''}
-    ${!filters.length && page === 1 && updated.length ? `<section class="card">
-      <h2>Recently updated listings</h2>
-      <nav class="village-pins" aria-label="Recently updated listings">${updated.map(l =>
-        `<a href="/listings/${l.id}">${escapeHtml(l.title)}</a>`).join('')}</nav>
-    </section>` : ''}
     ${feed}
     </div>
     ${calendar}
@@ -321,7 +311,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
         ${items.map(l => `
         <article>
           ${directoryLogo(l, village.slug)}
-          <span class="category">${l.kind === 'group' ? 'Group' : 'Business'}${l.featured ? ' · Featured' : ''}</span>
+          <span class="category">${l.kind === 'group' ? 'Group' : 'Business'}${l.featured ? ' · Featured' : ''}${l.is_new ? ' <span class="listing-new">New</span>' : ''}</span>
           <h4><a href="/listings/${l.id}${listingQuery}">${escapeHtml(l.title)}</a></h4>
           ${l.checked ? '<strong class="category">Owner-confirmed details</strong>' : ''}
           ${ratingLink(l.average, l.review_count, l.id)}
