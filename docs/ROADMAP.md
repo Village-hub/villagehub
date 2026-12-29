@@ -66,6 +66,7 @@ Prioritise changes that help residents make plans and find useful updates. Start
 - [ ] **Village challenges.** Pilot an optional monthly task chosen by a Village Owner, such as filling gaps in the clubs directory. Count distinct published additions, show aggregate progress and thank contributors privately. Avoid public rankings, visit streaks and rewards for high ratings.
   - UAT check for 0036. In Village admin, set a goal of two clubs. Suggest a group as a resident and confirm it counts only after publication. Check the thank-you appears only for the submitter. Archive the group and check the total drops. Turn off the challenge and confirm the directory returns to normal.
 - [ ] **Ways to help.** Let approved groups post time-limited volunteering requests with a date, commitment and public contact route. Expire them automatically and support reporting.
+  - UAT check for 0037. As a published group owner, post a request for today from Ways to help. Check the date, commitment and public link signed out. Preview the report email without sending it. Check a business owner cannot post and a Village Owner can withdraw a request. Confirm requests disappear after their date in London.
 
 ### Beta checks
 

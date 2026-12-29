@@ -12,6 +12,7 @@
 import { parseUtc } from '../lib/dates.js';
 import { directorySelection } from '../lib/directory-selection.js';
 import { challengeLine } from './challenges.js';
+import { volunteerPage } from './volunteering.js';
 import { facilities } from '../lib/listing-features.js';
 import { directoryDetails, scheduleClock, publicProfile } from '../lib/profile.js';
 import { ratingLink } from '../lib/ratings.js';
@@ -76,7 +77,7 @@ export async function handleVillageHost(request, env) {
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
     return reviewAction(request, env, village, +review[1], email);
   }
-  const formRoute = ['/submit', '/post', '/events/manage', '/api/listings/create', '/api/posts/create'].includes(path);
+  const formRoute = ['/submit', '/post', '/volunteer', '/events/manage', '/api/listings/create', '/api/posts/create'].includes(path);
   if (!['GET', 'HEAD'].includes(request.method) && !(formRoute && request.method === 'POST')) {
     return new Response('Method not allowed', {
       status: 405, headers: { Allow: formRoute ? 'GET, HEAD, POST' : 'GET, HEAD' },
@@ -84,6 +85,7 @@ export async function handleVillageHost(request, env) {
   }
   if (path === '/' || path === '') return renderVillagePage(village, env, url, email);
   if (path === '/reviews') return moderationPage(env, village, email, url);
+  if (path === '/volunteer') return volunteerPage(request, env, village, email, url);
   const post = path.match(/^\/posts\/([1-9]\d*)$/);
   if (post && Number.isSafeInteger(+post[1])) {
     const item = await publicPostById(env, village.id, +post[1]);
@@ -237,6 +239,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     <nav class="wrap village-tools" aria-label="Explore the village">
       ${feed ? '<a href="#village-feed">Village news</a>' : ''}
       <a href="#calendar">Events</a>
+      <a href="/volunteer">Ways to help</a>
       <a href="/?kind=business#directory"${kind === 'business' ? ' aria-current="true"' : ''}>Businesses</a>
       <a href="/?kind=group#directory"${kind === 'group' ? ' aria-current="true"' : ''}>Clubs &amp; groups</a>
     </nav>

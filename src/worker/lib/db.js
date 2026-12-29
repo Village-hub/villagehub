@@ -650,6 +650,35 @@ export function ownedOrganisers(env, villageId, email) {
       AND l.archived_at IS NULL ORDER BY l.title COLLATE NOCASE`, [email, villageId]);
 }
 
+const publishedGroup = `FROM listings l JOIN villages v ON v.id=l.village_id
+  WHERE v.id=? AND v.status='active' AND l.kind='group' AND l.status='published' AND l.archived_at IS NULL`;
+const groupOwner = `EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON u.id=o.user_id
+  WHERE o.listing_id=l.id AND u.email=?)`;
+
+export function volunteerGroups(env, villageId, email) {
+  return getAll(env, `SELECT l.id,l.title ${publishedGroup} AND ${groupOwner} ORDER BY l.title`, [villageId,email]);
+}
+
+export function volunteerRequests(env, villageId, today) {
+  return getAll(env, `SELECT r.*,g.title FROM volunteer_requests r
+    JOIN (SELECT l.id,l.title ${publishedGroup}) g ON g.id=r.listing_id
+    WHERE r.help_date>=? ORDER BY r.help_date,g.title`, [villageId,today]);
+}
+
+export function publishVolunteerRequest(env, villageId, email, listingId, data, today) {
+  return run(env, `INSERT INTO volunteer_requests(listing_id,reference,task,commitment,help_date,contact_url)
+    SELECT l.id,?,?,?,?,? ${publishedGroup} AND l.id=? AND ${groupOwner}
+    ON CONFLICT(listing_id) DO UPDATE SET reference=excluded.reference,task=excluded.task,
+      commitment=excluded.commitment,help_date=excluded.help_date,contact_url=excluded.contact_url
+    WHERE volunteer_requests.help_date<?`,
+    [crypto.randomUUID(),data.task,data.commitment,data.date,data.contact,villageId,listingId,email,today]);
+}
+
+export function withdrawVolunteerRequest(env, villageId, email, reference, moderator) {
+  return run(env, `DELETE FROM volunteer_requests WHERE reference=? AND listing_id IN
+    (SELECT l.id ${publishedGroup} AND (? OR ${groupOwner}))`, [reference,villageId,Number(moderator),email]);
+}
+
 export function publishPost(env, villageId, email, body, listingId) {
   return run(env, `INSERT INTO posts (village_id, author_email, body, listing_id)
     VALUES (?, ?, ?, ?)`, [villageId, email, body, listingId]);
