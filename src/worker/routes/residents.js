@@ -1,6 +1,9 @@
-import { digestChoice, changeResidence, changeSave, isSaved, joinedVillages, residentUpdates, savedItems, savedPlanChanges, acknowledgePlan } from '../lib/db.js';
+import {
+  digestChoice, changeResidence, changeSave, isSaved, joinedVillages, residentUpdates,
+  savedItems, savedPlanChanges, acknowledgePlan, favouriteUpdates, muteFavourite,
+} from '../lib/db.js';
 import { escapeHtml as esc, redirect } from '../lib/html.js';
-import { formatUkDateTime } from '../lib/dates.js';
+import { discoveryWindow, formatUkDateTime, utcToUkNaive } from '../lib/dates.js';
 import { villageDomain, villageHref } from '../lib/village.js';
 import { digestAvailable } from '../lib/digest.js';
 import { isVillageSlug } from '../lib/validate.js';
@@ -16,6 +19,10 @@ export async function residentAction(env, email, parts, fields, url) {
   const [action, target, key] = parts;
   const dashboard = fields.get('from') === 'dashboard';
   const fail = () => redirect('/manage?err=This+selection+is+unavailable.');
+  if (parts.length === 2 && ['mute', 'unmute'].includes(action) && /^[1-9]\d*$/.test(target) && Number.isSafeInteger(+target)) {
+    const result = await muteFavourite(env, email, +target, action === 'mute');
+    return result.meta.changes ? redirect(savedPath + '#saved-listing-' + target) : fail();
+  }
   if (parts.length === 2 && action === 'acknowledge' && /^[1-9]\d*$/.test(target) && Number.isSafeInteger(+target)) {
     const plan = fields.get('plan');
     if (typeof plan !== 'string') return fail();
@@ -74,7 +81,26 @@ function savedRows(items, url, env, from) {
   return items.map(s => `<div class="resident-row">
     <a id="saved-${s.type}-${s.id}" href="${esc(villageHref(s, url, env))}/${s.type}s/${s.id}">${esc(s.title)} · ${esc(s.name)}</a>
     ${s.starts_at ? esc(formatUkDateTime(s.starts_at)) : ''}
+    ${from === 'saved' && s.type === 'listing' ? form((s.muted ? 'unmute/' : 'mute/') + s.id,
+      s.muted ? 'Unmute updates' : 'Mute updates', from, 'from ' + s.title + ' in ' + s.name) : ''}
     ${form('remove/' + s.type + '/' + s.id, 'Remove', from, s.title + ' in ' + s.name + ' from saved items')}</div>`).join('');
+}
+
+async function updatesPanel(env, email, url) {
+  const [from, until] = discoveryWindow('upcoming');
+  const day = utc => utcToUkNaive(utc).slice(0, 10);
+  const date = value => value.split('-').reverse().join('/');
+  const updates = await favouriteUpdates(env, email, from, until, day(from), day(until));
+  return `<details><summary>Updates from favourites (${updates.length})</summary>
+    <p>See posts from the past 30 days and closures and events for the next 30 days. Each category shows up to five items.
+    Muting hides updates here and keeps your favourite.</p>
+    ${updates.length ? '<ul>' + updates.map(row => {
+      const closure = row.category === 'listings';
+      const label = closure ? (row.kind === 'group' ? 'No meeting' : 'Closed') : row.label;
+      const when = closure ? date(row.stamp) + (row.label === row.stamp ? '' : ' to ' + date(row.label)) : formatUkDateTime(row.stamp);
+      return `<li><strong>${esc(row.source)} · ${esc(row.name)}</strong> · ${esc(when)}
+        <a href="${esc(villageHref(row, url, env))}/${row.category}/${row.target}">${esc(label)}</a></li>`;
+    }).join('') + '</ul>' : '<p>No recent or upcoming updates.</p>'}</details>`;
 }
 
 export async function savedPage(env, email, url) {
@@ -87,6 +113,7 @@ export async function savedPage(env, email, url) {
       <a href="#favourites">Favourites (${listings.length})</a>
       <a href="#saved-events">Events (${events.length})</a></nav>` : ''}
     <section class="card"><h2 id="favourites" tabindex="-1">Favourite businesses and groups (${listings.length})</h2>
+      ${listings.length ? await updatesPanel(env, email, url) : ''}
       ${savedRows(listings, url, env, 'saved') || '<p>Choose “Add to favourites” on a business or group page.</p>'}</section>
     <section class="card"><h2 id="saved-events" tabindex="-1">Saved events (${events.length})</h2>
       ${savedRows(events, url, env, 'saved') || '<p>Choose “Save event” on an event page.</p>'}</section>

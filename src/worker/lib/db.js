@@ -278,12 +278,47 @@ export function changeSave(env, email, type, id, save) {
     ON CONFLICT DO NOTHING`, [email, id]);
 }
 
+export function muteFavourite(env, email, id, muted) {
+  return run(env, `UPDATE favourite_listings SET muted=?
+    WHERE user_id=(SELECT id FROM users WHERE email=?) AND listing_id=?
+      AND EXISTS (SELECT 1 FROM listings l JOIN villages v ON v.id=l.village_id
+        WHERE l.id=favourite_listings.listing_id AND v.status='active'
+          AND l.status='published' AND l.archived_at IS NULL)`, [Number(muted), email, id]);
+}
+
+export function favouriteUpdates(env, email, from, until, today, endDate) {
+  return getAll(env, `WITH sources AS (
+    SELECT l.id,l.village_id,l.title AS source,l.kind,l.profile_json,v.name,v.slug,v.county,v.place
+    FROM favourite_listings f JOIN users u ON u.id=f.user_id
+    JOIN listings l ON l.id=f.listing_id JOIN villages v ON v.id=l.village_id
+    WHERE u.email=? AND f.muted=0 AND v.status='active' AND l.status='published' AND l.archived_at IS NULL
+  ), updates AS (
+    SELECT s.id AS listing_id,'posts' AS category,p.id AS target,substr(p.body,1,180) AS label,p.created_at AS stamp
+    FROM sources s JOIN posts p ON p.listing_id=s.id AND p.village_id=s.village_id
+    WHERE p.created_at>=datetime(?,'-30 days') AND p.created_at<=?
+    UNION ALL
+    SELECT s.id,'events',e.id,e.title,e.starts_at
+    FROM sources s JOIN events e ON e.listing_id=s.id AND e.village_id=s.village_id
+    WHERE e.cancelled=0 AND e.starts_at>=? AND e.starts_at<?
+    UNION ALL
+    SELECT s.id,'listings',s.id,json_extract(x.value,'$.until'),json_extract(x.value,'$.from')
+    FROM sources s JOIN json_each(s.profile_json,'$.exceptions') x
+    WHERE coalesce(json_extract(x.value,'$.start'),'')='' AND json_extract(x.value,'$.until')>=?
+      AND json_extract(x.value,'$.from')<?
+  ), ranked AS (
+    SELECT *,row_number() OVER (PARTITION BY category ORDER BY
+      CASE WHEN category='posts' THEN stamp END DESC, stamp, target DESC) AS position FROM updates
+  )
+  SELECT r.*,s.source,s.kind,s.name,s.slug,s.county,s.place FROM ranked r JOIN sources s ON s.id=r.listing_id
+    WHERE position<=5 ORDER BY category DESC,position`, [email, from, from, from, until, today, endDate]);
+}
+
 export function savedItems(env, email) {
-  return getAll(env, `SELECT 'listing' AS type, f.listing_id AS id, l.title, v.name, v.slug, v.county, v.place, NULL AS starts_at
+  return getAll(env, `SELECT 'listing' AS type, f.listing_id AS id, l.title, v.name, v.slug, v.county, v.place, NULL AS starts_at, f.muted
     FROM favourite_listings f JOIN users u ON u.id = f.user_id
     JOIN listings l ON l.id = f.listing_id JOIN villages v ON v.id = l.village_id
     WHERE u.email = ? AND v.status = 'active' AND l.status = 'published' AND l.archived_at IS NULL
-    UNION ALL SELECT 'event', e.id, e.title, v.name, v.slug, v.county, v.place, e.starts_at
+    UNION ALL SELECT 'event', e.id, e.title, v.name, v.slug, v.county, v.place, e.starts_at, 0
     FROM saved_events s JOIN users u ON u.id = s.user_id
     JOIN ${visibleEvents} e ON e.id = s.event_id JOIN villages v ON v.id = e.village_id
     WHERE u.email = ? AND v.status = 'active' AND (e.listing_id IS NULL OR EXISTS
