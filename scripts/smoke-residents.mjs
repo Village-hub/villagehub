@@ -17,7 +17,12 @@ for (const file of readdirSync('migrations').filter(f => f.endsWith('.sql')).sor
     INSERT INTO posts (village_id,body,listing_id) VALUES (1,'Cafe news',1),(1,'Secret',2),(2,'Vale update',NULL);
   `);
   if (file.startsWith('0033')) db.exec('INSERT INTO saved_events(user_id,event_id) VALUES(2,1)');
+  if (file.startsWith('0034')) db.exec('INSERT INTO favourite_listings(user_id,listing_id) VALUES(2,1)');
   db.exec(readFileSync('migrations/' + file, 'utf8'));
+  if (file.startsWith('0034')) {
+    assert.equal(db.prepare('SELECT muted FROM favourite_listings WHERE user_id=2').get().muted, 0);
+    db.exec('DELETE FROM favourite_listings WHERE user_id=2');
+  }
   if (file.startsWith('0033')) {
     const plan = db.prepare('SELECT seen_plan FROM saved_events WHERE user_id=2').get();
     assert.equal(JSON.parse(plan.seen_plan)[0], '2099-01-02 10:00:00');
@@ -210,6 +215,32 @@ assert.equal(saved.headers.get('cache-control'), 'no-store');
 const savedHtml = await saved.text();
 assert.doesNotMatch(await get(myVillages), /Village tip/);
 assert.match(savedHtml, /Cafe · Hill/);
+db.exec(`SAVEPOINT updates;
+  INSERT INTO events(village_id,listing_id,title,starts_at,cancelled) VALUES
+    (1,1,'Cafe lunch',datetime('now','+1 day'),0),(1,1,'Cancelled lunch',datetime('now','+1 day'),1);
+  UPDATE listings SET profile_json=json_object('exceptions',json_array(
+    json_object('from',date('now'), 'until',date('now','+2 days'),'start',''))) WHERE id=1;`);
+const favourites = () => get('/manage?saved=1');
+const updates = await favourites();
+assert.match(updates, /posts\/1">Cafe news/);
+assert.match(updates, /events\/\d+">Cafe lunch/);
+assert.match(updates, /listings\/1">Closed/);
+assert.doesNotMatch(updates, /Cancelled lunch|Vale update|Secret/);
+await change('save/listing/1', b);
+assert.equal(await change('mute/1'), '/manage?saved=1#saved-listing-1');
+await change('save/listing/1');
+const muted = await favourites();
+assert.match(muted, /Unmute updates/);
+assert.match(muted, /Cafe · Hill/);
+assert.doesNotMatch(muted, /Cafe news|Cafe lunch|>Closed/);
+assert.match(await get('/manage?saved=1', b), /Cafe news/);
+await change('unmute/1');
+assert.match(await favourites(), /Cafe news/);
+db.exec("UPDATE listings SET archived_at=datetime('now') WHERE id=1");
+assert.doesNotMatch(await favourites(), /Cafe news|Cafe lunch|>Closed/);
+db.exec("UPDATE listings SET archived_at=NULL WHERE id=1; UPDATE villages SET status='suspended' WHERE id=1");
+assert.doesNotMatch(await favourites(), /Cafe news|Cafe lunch|>Closed/);
+db.exec('ROLLBACK TO updates; RELEASE updates');
 assert.match(savedHtml, /Saved events \(1\)/);
 assert.match(savedHtml, /Picnic · Vale/);
 assert.match(savedHtml, /href="#favourites">Favourites \(1\)/);

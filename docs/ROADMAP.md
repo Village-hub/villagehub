@@ -56,6 +56,7 @@ Prioritise changes that help residents make plans and find useful updates. Start
 - [ ] **My weekend.** Combine events from joined villages in one Europe/London agenda. Filter by village and day, flag clashes between saved events and offer calendar export. Share individual public event links without exposing the private itinerary.
   - UAT check. Join two villages, save overlapping events and filter to one village. Check that the clash remains visible. Share a single event and open its link signed out. Download the weekend calendar and confirm it includes saved events across both villages and excludes cancelled events.
 - [ ] **Follow favourites.** Show new posts, closures and upcoming events from favourite businesses and groups. Let residents mute a source without removing it from favourites.
+  - UAT check for 0034. Save the same listing with two accounts. In Saved items, expand Updates from favourites and check post, closure and event links. Mute one account's updates, check the favourite remains and verify the second account still sees updates. Unmute and check updates return.
 
 ### Discover and contribute
 
