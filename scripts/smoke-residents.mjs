@@ -15,7 +15,13 @@ for (const file of readdirSync('migrations').filter(f => f.endsWith('.sql')).sor
     INSERT INTO events (village_id,title,starts_at) VALUES (2,'Picnic','2099-01-02 10:00:00');
     INSERT INTO posts (village_id,body,listing_id) VALUES (1,'Cafe news',1),(1,'Secret',2),(2,'Vale update',NULL);
   `);
+  if (file.startsWith('0033')) db.exec('INSERT INTO saved_events(user_id,event_id) VALUES(2,1)');
   db.exec(readFileSync('migrations/' + file, 'utf8'));
+  if (file.startsWith('0033')) {
+    const plan = db.prepare('SELECT seen_plan FROM saved_events WHERE user_id=2').get();
+    assert.equal(JSON.parse(plan.seen_plan)[0], '2099-01-02 10:00:00');
+    db.exec('DELETE FROM saved_events WHERE user_id=2');
+  }
 }
 const env = { SESSION_SECRET: 'residents-test', DISPLAY_MAGIC_LINKS: '1', DB: {
   prepare(sql) {
@@ -126,6 +132,33 @@ await change('save/listing/1');
 await change('save/listing/2');
 assert.match(await get('/v/vale/events/1'), /does not add this to your calendar/);
 await change('save/event/1');
+db.exec('SAVEPOINT plan_changes');
+assert.doesNotMatch(await get('/'), /Changes to saved events/);
+db.exec(`UPDATE events SET starts_at='2099-01-02 11:00:00',location='Hall & Park' WHERE id=1`);
+await change('save/event/1');
+const moved = await get('/');
+assert.match(moved, /Changes to saved events[\s\S]*11:00[\s\S]*Hall &amp; Park[\s\S]*Previously: [^<]+10:00/);
+assert.doesNotMatch(await get('/', b), /Changes to saved events/);
+const dismiss = (html, user=a) => request('/api/manage/residents/acknowledge/1',user,new URLSearchParams({
+  plan: html.match(/name="plan" value="([^"]+)"/)[1].replaceAll('&quot;','"').replaceAll('&amp;','&'),
+}));
+await dismiss(moved,b);
+assert.match(await get('/'), /Changes to saved events/);
+db.exec('UPDATE events SET cancelled=1,calendar_sequence=1 WHERE id=1');
+await dismiss(moved);
+const cancelled = await get('/');
+assert.match(cancelled, /<strong>Cancelled<\/strong>/);
+assert.match(cancelled, /Cancelled: Picnic/);
+await dismiss(cancelled);
+assert.doesNotMatch(await get('/'), /Changes to saved events/);
+assert.match(await get('/manage?saved=1'), /Cancelled: Picnic/);
+db.exec('UPDATE events SET cancelled=0,calendar_sequence=2 WHERE id=1');
+assert.match(await get('/'), /<strong>Back on<\/strong>/);
+db.exec("UPDATE villages SET status='suspended' WHERE id=2");
+assert.doesNotMatch(await get('/'), /Changes to saved events|Hall &amp; Park/);
+db.exec("UPDATE villages SET status='active' WHERE id=2; UPDATE events SET listing_id=2 WHERE id=1");
+assert.doesNotMatch(await get('/'), /Changes to saved events|Hall &amp; Park/);
+db.exec('ROLLBACK TO plan_changes; RELEASE plan_changes');
 assert.match(await get('/v/vale/events/1'), /role="status">Saved privately/);
 assert.equal(db.prepare('SELECT count(*) n FROM favourite_listings').get().n, 1);
 assert.match(home, /href="\/manage\?saved=1">Saved items/);

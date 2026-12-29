@@ -1,4 +1,4 @@
-import { digestChoice, changeResidence, changeSave, isSaved, joinedVillages, residentUpdates, savedItems } from '../lib/db.js';
+import { digestChoice, changeResidence, changeSave, isSaved, joinedVillages, residentUpdates, savedItems, savedPlanChanges, acknowledgePlan } from '../lib/db.js';
 import { escapeHtml as esc, redirect } from '../lib/html.js';
 import { formatUkDateTime } from '../lib/dates.js';
 import { villageDomain, villageHref } from '../lib/village.js';
@@ -16,6 +16,12 @@ export async function residentAction(env, email, parts, fields, url) {
   const [action, target, key] = parts;
   const dashboard = fields.get('from') === 'dashboard';
   const fail = () => redirect('/manage?err=This+selection+is+unavailable.');
+  if (parts.length === 2 && action === 'acknowledge' && /^[1-9]\d*$/.test(target) && Number.isSafeInteger(+target)) {
+    const plan = fields.get('plan');
+    if (typeof plan !== 'string') return fail();
+    await acknowledgePlan(env, email, +target, plan);
+    return redirect('/#saved-plans');
+  }
   if (parts.length === 1 && action === 'hide-tip') {
     const response = redirect(manage);
     response.headers.append('Set-Cookie', 'vh_hide_tip=1; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax' +
@@ -121,11 +127,29 @@ export async function residentPanel(env, email, url, hideTip) {
     </div>`;
 }
 
+function planNotice(row, href) {
+  const previous = JSON.parse(row.seen_plan);
+  const current = JSON.parse(row.current_plan);
+  const details = ([start, end, venue]) => esc([formatUkDateTime(start),
+    end && 'until ' + formatUkDateTime(end), venue || 'Venue to be confirmed'].filter(Boolean).join(' · '));
+  const changed = previous.slice(0,3).some((value, i) => value !== current[i]);
+  const status = current[3] ? 'Cancelled' : previous[3] || previous[4] !== current[4] ? 'Back on' : 'Updated';
+  return `<li><strong>${status}</strong> · <a href="${href}/events/${row.id}">${esc(row.title)} · ${esc(row.name)}</a>
+    <div>${details(current)}</div>
+    ${changed ? `<div>Previously: ${details(previous)}</div>` : ''}
+    <form method="post" action="/api/manage/residents/acknowledge/${row.id}">
+      <input type="hidden" name="plan" value="${esc(row.current_plan)}">
+      <button class="btn btn-green" aria-label="Dismiss update for ${esc(row.title)}">Dismiss update</button>
+    </form></li>`;
+}
+
 export async function residentHome(env, email, url) {
   if (!email) return '';
   const villages = (await joinedVillages(env, email)).filter(v => v.status === 'active');
   if (!villages.length) return '';
-  const [posts, events] = await Promise.all([false, true].map(flag => residentUpdates(env, email, flag)));
+  const [posts, events, changes] = await Promise.all([
+    residentUpdates(env, email, false), residentUpdates(env, email, true), savedPlanChanges(env, email),
+  ]);
   const base = v => esc(villageHref(v, url, env));
   const items = (rows, path) => rows.map(r => `<li>
     <small>${esc(r.name)} · ${esc(formatUkDateTime(r.starts_at || r.created_at))}</small>
@@ -134,6 +158,11 @@ export async function residentHome(env, email, url) {
     <h1>My villages</h1>
     <nav aria-label="Joined villages">${villages.map(v => `<a class="btn btn-green" href="${base(v)}">${esc(v.name)}${v.is_home ? ' · Home' : ''}</a>`).join('')}
       <a href="${savedPath}">Saved items</a> <a href="${manage}">Manage my villages</a> <a href="#villages">All villages ↓</a></nav>
+    <div id="saved-plans" tabindex="-1">
+      ${changes.length ? `<section><h2>Changes to saved events</h2>
+        <p>Dismissing an update keeps the event in your saved items.</p>
+        <ul>${changes.map(row => planNotice(row, base(row))).join('')}</ul></section>` : ''}
+    </div>
     <div class="resident-updates">
       <section><h2>Latest updates</h2><ul>${items(posts, 'posts') || '<li>No updates yet.</li>'}</ul></section>
       <section><h2>Coming up</h2><ul>${items(events, 'events') || '<li>No upcoming events.</li>'}</ul></section>
