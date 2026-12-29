@@ -108,14 +108,14 @@ export function residentErasure(userId) {
 }
 
 export function accountProfile(env, email) {
-  return getFirst(env, `SELECT role_intent, display_name, b.github_username, b.status AS badge_status
+  return getFirst(env, `SELECT u.is_site_owner, role_intent, display_name, b.github_username, b.status AS badge_status
     FROM users u LEFT JOIN contributor_badges b ON b.user_id=u.id WHERE u.email=?`, [email]);
 }
 
-export function contributorRequests(env) {
-  return getAll(env, `SELECT b.user_id, b.github_username, b.status, u.display_name
+export function contributorRequests(env, email) {
+  return getAll(env, `SELECT b.user_id, b.github_username, b.status, u.display_name, u.email=? AS mine
     FROM contributor_badges b JOIN users u ON u.id=b.user_id
-    ORDER BY b.status='pending' DESC, b.github_username`);
+    ORDER BY b.status='pending' DESC, b.github_username`, [email]);
 }
 
 export function changeContributorBadge(env, email, action, username) {
@@ -128,12 +128,13 @@ export function changeContributorBadge(env, email, action, username) {
 }
 
 export function decideContributorBadge(env, actor, id, username, action) {
-  const condition = `user_id=? AND github_username=? AND user_id<>(SELECT id FROM users WHERE email=?)
-    AND EXISTS (SELECT 1 FROM users WHERE email=? AND is_site_owner=1)`;
+  const condition = `user_id=? AND github_username=?
+    AND EXISTS (SELECT 1 FROM users WHERE email=? AND is_site_owner=1
+      AND (?='approve' OR id<>contributor_badges.user_id))`;
   const sql = action === 'approve'
     ? `UPDATE OR IGNORE contributor_badges SET status='hidden' WHERE ${condition} AND status='pending'`
     : `DELETE FROM contributor_badges WHERE ${condition} AND status ${action === 'decline' ? '=' : '<>'} 'pending'`;
-  return run(env, sql, [id, username, actor, actor]);
+  return run(env, sql, [id, username, actor, action]);
 }
 
 export function setDisplayName(env, email, name) {
