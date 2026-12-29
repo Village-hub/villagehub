@@ -1131,7 +1131,7 @@ function homeSnapshot(queries) {
   });
   return { sql: `WITH hub AS MATERIALIZED (SELECT * FROM villages WHERE slug=?)
     SELECT hub.id, hub.slug, hub.name, hub.status, hub.content_json,
-      hub.facebook_url, hub.instagram_url,
+      hub.facebook_url, hub.instagram_url, hub.challenge_json,
       CASE WHEN hub.status='active' THEN json_array(${sections.join(',')}) END AS sections
       FROM hub`, params };
 }
@@ -1170,6 +1170,22 @@ export async function villageHomeData(env, village, email, directory, calendar, 
   const [listings, categories, pins, counts, events, groups, posts, [resident], upcoming = []] = rows;
   return { village, listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident,
     later: upcoming.filter(e => e.starts_at >= until) };
+}
+
+export function setChallenge(env, villageId, goal) {
+  return run(env, "UPDATE villages SET challenge_json=? WHERE id=? AND status='active'",
+    [goal ? JSON.stringify(goal) : null, villageId]);
+}
+
+export function challengeProgress(env, villageId, kind, from, until, email) {
+  // An existing public entry with the same name keeps a duplicate from advancing the goal.
+  return getFirst(env, `SELECT count(*) AS total, max(mine) AS contributed FROM (
+    SELECT max(l.suggested_by=(SELECT id FROM users WHERE email=?)) AS mine
+    FROM listings l JOIN villages v ON v.id=l.village_id
+    WHERE v.id=? AND v.status='active' AND l.kind=? AND l.status='published'
+      AND l.archived_at IS NULL AND l.created_at<? AND l.created_at<=datetime('now')
+    GROUP BY lower(trim(l.title)) HAVING min(l.created_at)>=?
+  )`, [email || null, villageId, kind, until, from]);
 }
 
 export function publicEvent(env, villageId, id) {
