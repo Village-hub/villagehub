@@ -141,6 +141,11 @@ article.public-listing {
 }
 
 #village-feed { scroll-margin-top: 6rem; min-width: 0; }
+.village-challenge { margin-bottom: 1.25rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
+.challenge-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .8rem; margin-block: .25rem; }
+.challenge-progress progress { width: min(13rem, 60%); height: 1rem; accent-color: var(--green-700); }
+.challenge-progress strong { white-space: nowrap; }
+.challenge-progress a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .news-heading, .byline { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 .news-heading { justify-content: space-between; margin-bottom: .75rem; }
 .news-heading h2 { margin: 0; }

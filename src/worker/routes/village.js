@@ -172,7 +172,8 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
   }
   const calendar = villageCalendar(dates, counts, events, later);
   const canPost = Boolean(resident.can_post);
-  const feed = villageFeed(village, url, canPost, selection, posts);
+  const challenge = await challengeLine(env, village, email, now);
+  const feed = villageFeed(village, url, canPost, selection, posts, challenge);
 
   const category = categories.find(c => c === directory.category);
   const resultCount = listings[0]?.total || 0;
@@ -272,7 +273,6 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     ${calendar}
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
-    ${await challengeLine(env, village, email, now)}
     ${categories.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
       <details class="facilities"${selected.length ? ' open' : ''}>
         <summary>Access and facilities${selected.length ? ' (' + selected.length + ')' : ''}</summary>

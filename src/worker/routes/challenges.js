@@ -44,7 +44,16 @@ export async function challengeLine(env, village, email, now) {
   const { total, contributed } = await challengeProgress(env, village.id, goal.kind, days[0], days.at(-1), email);
   const group = goal.kind === 'group';
   const next = total >= goal.target ? 'Goal reached!' :
-    `<a href="/submit?kind=${goal.kind}">Suggest a missing ${group ? 'club or group' : 'business'}</a>`;
-  return `<p><strong>${monthKeyLabel(goal.month)} challenge</strong> · ${group ? 'Clubs and groups' : 'Businesses'} added this month · ${total} of ${goal.target}. ${next}
-    ${contributed ? 'Thank you for helping with this challenge.' : ''}</p>`;
+    `<a href="/submit?kind=${goal.kind}">Suggest a ${group ? 'club or group' : 'business'}</a>`;
+  const subject = group ? 'Clubs and groups' : 'Businesses';
+  const count = total > goal.target ? `${total} added (goal ${goal.target})` : `${total} of ${goal.target}`;
+  return `<div class="village-challenge">
+    <div><strong>${monthKeyLabel(goal.month)} challenge</strong> · Add ${subject.toLowerCase()}</div>
+    <div class="challenge-progress">
+      <progress aria-label="${subject} added this month" value="${Math.min(total, goal.target)}" max="${goal.target}"></progress>
+      <strong>${count}</strong>
+      <span>${next}</span>
+    </div>
+    ${contributed ? '<div>Thank you for helping with this challenge.</div>' : ''}
+  </div>`;
 }
