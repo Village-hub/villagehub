@@ -299,25 +299,28 @@ export function favouriteUpdates(env, email, from, until, today, endDate) {
     FROM favourite_listings f JOIN users u ON u.id=f.user_id
     JOIN listings l ON l.id=f.listing_id JOIN villages v ON v.id=l.village_id
     WHERE u.email=? AND f.muted=0 AND v.status='active' AND l.status='published' AND l.archived_at IS NULL
-  ), updates AS (
+  ), recent AS (
     SELECT s.id AS listing_id,'posts' AS category,p.id AS target,substr(p.body,1,180) AS label,p.created_at AS stamp
     FROM sources s JOIN posts p ON p.listing_id=s.id AND p.village_id=s.village_id
     WHERE p.created_at>=datetime(?,'-30 days') AND p.created_at<=?
-    UNION ALL
+    ORDER BY p.created_at DESC,p.id DESC LIMIT 5
+  ), upcoming AS (
     SELECT s.id,'events',e.id,e.title,e.starts_at
     FROM sources s JOIN events e ON e.listing_id=s.id AND e.village_id=s.village_id
     WHERE e.cancelled=0 AND e.starts_at>=? AND e.starts_at<?
-    UNION ALL
+    ORDER BY e.starts_at,e.id DESC LIMIT 5
+  ), closures AS (
     SELECT s.id,'listings',s.id,json_extract(x.value,'$.until'),json_extract(x.value,'$.from')
     FROM sources s JOIN json_each(s.profile_json,'$.exceptions') x
     WHERE coalesce(json_extract(x.value,'$.start'),'')='' AND json_extract(x.value,'$.until')>=?
       AND json_extract(x.value,'$.from')<?
-  ), ranked AS (
-    SELECT *,row_number() OVER (PARTITION BY category ORDER BY
-      CASE WHEN category='posts' THEN stamp END DESC, stamp, target DESC) AS position FROM updates
+    ORDER BY json_extract(x.value,'$.from'),s.id DESC LIMIT 5
+  ), updates AS (
+    SELECT * FROM recent UNION ALL SELECT * FROM upcoming UNION ALL SELECT * FROM closures
   )
-  SELECT r.*,s.source,s.kind,s.name,s.slug,s.county,s.place FROM ranked r JOIN sources s ON s.id=r.listing_id
-    WHERE position<=5 ORDER BY category DESC,position`, [email, from, from, from, until, today, endDate]);
+  SELECT r.*,s.source,s.kind,s.name,s.slug,s.county,s.place FROM updates r JOIN sources s ON s.id=r.listing_id
+    ORDER BY r.category DESC, CASE WHEN r.category='posts' THEN r.stamp END DESC,
+      r.stamp,r.target DESC`, [email, from, from, from, until, today, endDate]);
 }
 
 export function savedItems(env, email) {
