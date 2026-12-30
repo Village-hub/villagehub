@@ -2,6 +2,16 @@
 
 ## 0.21 D1 calendar reads
 
+### Read the daily usage report
+
+Run `node scripts/d1-usage.mjs uat YYYY-MM-DD` or `node scripts/d1-usage.mjs production YYYY-MM-DD` from the repository root. Use the selected account's analytics read token in `CLOUDFLARE_API_TOKEN` in a private shell. For production also set the verified `PRODUCTION_ACCOUNT_ID` and `PRODUCTION_DATABASE_ID`. Keep credentials separate. The command requests [aggregate Cloudflare analytics](https://developers.cloudflare.com/d1/observability/metrics-analytics/) without executing D1 queries or writing data.
+
+Use a complete UTC day for comparisons. Today is marked partial and recent analytics may lag. The account totals cover all its databases. The Village Hub ratio divides the selected database's reads by requests to its application Worker, including requests that never touch D1. This is a traffic comparison, not a per-route measurement. Missing data fails the report.
+
+The report checks [free plan limits](https://developers.cloudflare.com/d1/platform/pricing/) for reads and writes separately. At 70% review hourly traffic and expensive queries. At 90% pause nonessential load tests and investigate before running more. At the limit check a database-backed page separately from Worker health. The report runs on demand and sends no alerts.
+
+### Baseline and local checks
+
 On 29 December 2026 UTC the alert came from UAT. Cloudflare D1 Analytics reported 4.53 million rows read on UAT against 0.20 million on production. UAT recorded 115,000 to 232,000 reads each hour. This was sustained traffic. The analytics do not identify the caller. UAT had about 47,000 Worker requests compared with 1,800 on production.
 
 The two largest [D1 query insights](https://developers.cloudflare.com/d1/observability/metrics-analytics/) groups were calendar day counts (2.55 million rows read) and organiser choices (0.97 million). Together they account for about 78% of UAT reads. These were also the top two on production. Query insights and database totals are separate aggregates. Treat attribution as approximate.
