@@ -63,6 +63,17 @@ db.exec(`SAVEPOINT volunteering;
     (12,1,'Pending club','group','pending',1);
   UPDATE listings SET owner_user_id=1 WHERE id=1;
   INSERT INTO listing_owners(listing_id,user_id) VALUES (1,1),(10,1),(11,1),(12,1);`);
+const centre = await get('/help', '');
+for (const topic of ['saved','volunteering']) {
+  assert.ok(centre.includes('href="#' + topic + '"'));
+  assert.ok(centre.includes('id="' + topic + '"'));
+}
+assert.match(centre, /href="\/manage\?weekend=1"/);
+assert.match(centre, /href="\/manage\?saved=1#searches"/);
+assert.match(centre, /href="\/manage\?saved=1#favourites"/);
+const privacy = await get('/privacy', '');
+assert.match(privacy, /Saved searches are private/);
+assert.match(privacy, /An expired record can remain/);
 const help = '/v/hill/volunteer';
 const offer = { action:'publish',listing_id:'10',task:'Sort <books>',commitment:'Two hours',
   date:new Date(Date.now()+86400000).toISOString().slice(0,10),contact:'https://example.org/volunteer' };
