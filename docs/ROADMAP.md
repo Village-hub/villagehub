@@ -49,6 +49,8 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 
 ### First priority - keep D1 reads within the free tier
 
+The [29 December investigation and local benchmark](PERFORMANCE.md#021-d1-calendar-reads) identified UAT and two calendar queries. The source of the traffic remains unconfirmed. Compare live usage after the changes reach UAT.
+
 The 29 December 2026 alert reported 78% of the account's daily read allowance, about 3.9 million of 5 million rows. The window ended at 00:00 UTC on 30 December. The alert does not identify a database or establish that Village Hub caused the spike. [Cloudflare counts rows scanned](https://developers.cloudflare.com/d1/platform/pricing/) even when a query returns few results.
 
 - [ ] **Identify the source.** Check [D1 metrics](https://developers.cloudflare.com/d1/observability/metrics-analytics/) for the affected account by database and UTC hour. Separate UAT, production and unrelated databases. Compare the alert day with a typical day and check current usage. If historical detail has expired, record the next representative window. Rank query patterns by total rows read and compare call counts with traffic, crawlers, probes, backups and deployments. Keep account identifiers and raw query values private.

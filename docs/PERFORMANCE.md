@@ -1,5 +1,23 @@
 # Workers performance and page speed backlog
 
+## 0.21 D1 calendar reads
+
+On 29 December 2026 UTC the alert came from UAT. Cloudflare D1 Analytics reported 4.53 million rows read on UAT against 0.20 million on production. UAT recorded 115,000 to 232,000 reads each hour. This was sustained traffic. The analytics do not identify the caller. UAT had about 47,000 Worker requests compared with 1,800 on production.
+
+The two largest [D1 query insights](https://developers.cloudflare.com/d1/observability/metrics-analytics/) groups were calendar day counts (2.55 million rows read) and organiser choices (0.97 million). Together they account for about 78% of UAT reads. These were also the top two on production. Query insights and database totals are separate aggregates. Treat attribution as approximate.
+
+Run `node scripts/measure-calendar-reads.mjs` with Node 24 and the locked Wrangler version. The disposable fixture has eight or 500 published listings, four organisers when events exist, and one month of hourly events. The table shows local D1 rows read per statement with eight listings.
+
+| Events | Day counts before | Day counts after | Organisers before | Organisers after |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 194 | 2 | 9 | 9 |
+| 12 | 216 | 24 | 24 | 16 |
+| 500 | 1,192 | 1,000 | 512 | 16 |
+
+One indexed month range replaces the generated day table. Bound London midnights preserve daylight saving changes. Organiser choices check for the first matching event using the existing listing index. With 500 listings and 500 events the organiser query dropped from 1,004 reads to 508. UAT also asks cooperative crawlers to stay out. This provides no access control.
+
+After deployment compare a full UTC day with the baseline by environment, normalising for traffic and checking both queries. Check the hourly profile, writes, latency and daily headroom. Local measurements are not a forecast of live savings.
+
 [Release checklist](ROADMAP.md) · [Baseline deployment 1429dc1](https://github.com/Village-hub/villagehub/actions/runs/50690554092) · 20 December 2026
 
 **The large-village test missed the CPU target.** [Cloudflare’s Workers limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) specify 10 ms of CPU time per HTTP request. Occasional overruns can succeed. Time waiting for database or network responses is excluded.

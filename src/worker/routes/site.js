@@ -156,7 +156,7 @@ ${urls.map((u) => `  <url><loc>${escapeHtml(u.loc)}</loc><priority>${u.priority}
 /* ---------- /robots.txt ---------- */
 
 export async function handleRobots(request, env) {
-  const body = `User-agent: *
+  const body = env.uatPreview ? 'User-agent: *\nDisallow: /\n' : `User-agent: *
 Allow: /
 
 Sitemap: ${siteOrigin(request)}/sitemap.xml
