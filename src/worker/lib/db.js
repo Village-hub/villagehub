@@ -102,20 +102,20 @@ export async function removeCover(env, id, slug, { uid, email }, previous, actio
 export function residentErasure(userId) {
   return [
     { sql: 'UPDATE listings SET suggested_by=NULL, suggested_kind=NULL, suggestion_key=NULL WHERE suggested_by=?', params: [userId] },
-    ...['contributor_badges', 'contribution_github', 'listing_reviews', 'digest_choices', 'village_residents', 'favourite_listings', 'saved_events'].map(table =>
+    ...['contributor_badges', 'contribution_github', 'listing_reviews', 'digest_choices', 'village_residents', 'favourite_listings', 'saved_events', 'saved_searches'].map(table =>
       ({ sql: `DELETE FROM ${table} WHERE user_id = ?`, params: [userId] })),
   ];
 }
 
 export function accountProfile(env, email) {
-  return getFirst(env, `SELECT role_intent, display_name, b.github_username, b.status AS badge_status
+  return getFirst(env, `SELECT u.is_site_owner, role_intent, display_name, b.github_username, b.status AS badge_status
     FROM users u LEFT JOIN contributor_badges b ON b.user_id=u.id WHERE u.email=?`, [email]);
 }
 
-export function contributorRequests(env) {
-  return getAll(env, `SELECT b.user_id, b.github_username, b.status, u.display_name
+export function contributorRequests(env, email) {
+  return getAll(env, `SELECT b.user_id, b.github_username, b.status, u.display_name, u.email=? AS mine
     FROM contributor_badges b JOIN users u ON u.id=b.user_id
-    ORDER BY b.status='pending' DESC, b.github_username`);
+    ORDER BY b.status='pending' DESC, b.github_username`, [email]);
 }
 
 export function changeContributorBadge(env, email, action, username) {
@@ -128,12 +128,13 @@ export function changeContributorBadge(env, email, action, username) {
 }
 
 export function decideContributorBadge(env, actor, id, username, action) {
-  const condition = `user_id=? AND github_username=? AND user_id<>(SELECT id FROM users WHERE email=?)
-    AND EXISTS (SELECT 1 FROM users WHERE email=? AND is_site_owner=1)`;
+  const condition = `user_id=? AND github_username=?
+    AND EXISTS (SELECT 1 FROM users WHERE email=? AND is_site_owner=1
+      AND (?='approve' OR id<>contributor_badges.user_id))`;
   const sql = action === 'approve'
     ? `UPDATE OR IGNORE contributor_badges SET status='hidden' WHERE ${condition} AND status='pending'`
     : `DELETE FROM contributor_badges WHERE ${condition} AND status ${action === 'decline' ? '=' : '<>'} 'pending'`;
-  return run(env, sql, [id, username, actor, actor]);
+  return run(env, sql, [id, username, actor, action]);
 }
 
 export function setDisplayName(env, email, name) {
@@ -244,25 +245,81 @@ export function isSaved(env, email, type, id) {
     AND ${key} = ?`, [email, id]);
 }
 
+const eventPlan = 'json_array(s.starts_at,s.ends_at,s.location,s.cancelled,s.calendar_sequence)';
+const visibleSavedEvent = `(s.listing_id IS NULL OR EXISTS (SELECT 1 FROM listings l WHERE l.id = s.listing_id
+      AND l.village_id = v.id AND l.archived_at IS NULL AND l.status = 'published'))`;
+
+export function savedPlanChanges(env, email) {
+  return getAll(env, `SELECT s.id,s.title,v.name,v.slug,v.county,v.place,b.seen_plan,${eventPlan} AS current_plan
+    FROM saved_events b JOIN users u ON u.id=b.user_id JOIN events s ON s.id=b.event_id
+    JOIN villages v ON v.id=s.village_id
+    WHERE u.email=? AND v.status='active' AND ${visibleSavedEvent}
+      AND b.seen_plan <> ${eventPlan}
+      AND max(s.starts_at,json_extract(b.seen_plan,'$[0]')) >= datetime('now')
+    ORDER BY s.starts_at,s.id LIMIT 5`, [email]);
+}
+
+export function acknowledgePlan(env, email, id, plan) {
+  // A stale form must not dismiss a newer change.
+  return run(env, `UPDATE saved_events SET seen_plan=?
+    WHERE event_id=? AND user_id=(SELECT id FROM users WHERE email=?)
+      AND EXISTS (SELECT 1 FROM events s JOIN villages v ON v.id=s.village_id
+        WHERE s.id=saved_events.event_id AND v.status='active' AND ${visibleSavedEvent} AND ${eventPlan}=?)`,
+    [plan, id, email, plan]);
+}
+
 export function changeSave(env, email, type, id, save) {
   const [table, key, source] = saves[type];
   if (!save) return run(env, `DELETE FROM ${table}
     WHERE user_id = (SELECT id FROM users WHERE email = ?) AND ${key} = ?`, [email, id]);
-  const visible = type === 'listing' ? "s.archived_at IS NULL AND s.status = 'published'" :
-    `(s.listing_id IS NULL OR EXISTS (SELECT 1 FROM listings l WHERE l.id = s.listing_id
-      AND l.village_id = v.id AND l.archived_at IS NULL AND l.status = 'published'))`;
-  return run(env, `INSERT INTO ${table} (user_id, ${key})
-    SELECT u.id, s.id FROM users u CROSS JOIN ${source} s JOIN villages v ON v.id = s.village_id
+  const visible = type === 'listing' ? "s.archived_at IS NULL AND s.status = 'published'" : visibleSavedEvent;
+  return run(env, `INSERT INTO ${table} (user_id, ${key}${type === 'event' ? ',seen_plan' : ''})
+    SELECT u.id, s.id${type === 'event' ? ',' + eventPlan : ''} FROM users u CROSS JOIN ${source} s JOIN villages v ON v.id = s.village_id
     WHERE u.email = ? AND s.id = ? AND v.status = 'active' AND ${visible}
     ON CONFLICT DO NOTHING`, [email, id]);
 }
 
+export function muteFavourite(env, email, id, muted) {
+  return run(env, `UPDATE favourite_listings SET muted=?
+    WHERE user_id=(SELECT id FROM users WHERE email=?) AND listing_id=?
+      AND EXISTS (SELECT 1 FROM listings l JOIN villages v ON v.id=l.village_id
+        WHERE l.id=favourite_listings.listing_id AND v.status='active'
+          AND l.status='published' AND l.archived_at IS NULL)`, [Number(muted), email, id]);
+}
+
+export function favouriteUpdates(env, email, from, until, today, endDate) {
+  return getAll(env, `WITH sources AS (
+    SELECT l.id,l.village_id,l.title AS source,l.kind,l.profile_json,v.name,v.slug,v.county,v.place
+    FROM favourite_listings f JOIN users u ON u.id=f.user_id
+    JOIN listings l ON l.id=f.listing_id JOIN villages v ON v.id=l.village_id
+    WHERE u.email=? AND f.muted=0 AND v.status='active' AND l.status='published' AND l.archived_at IS NULL
+  ), updates AS (
+    SELECT s.id AS listing_id,'posts' AS category,p.id AS target,substr(p.body,1,180) AS label,p.created_at AS stamp
+    FROM sources s JOIN posts p ON p.listing_id=s.id AND p.village_id=s.village_id
+    WHERE p.created_at>=datetime(?,'-30 days') AND p.created_at<=?
+    UNION ALL
+    SELECT s.id,'events',e.id,e.title,e.starts_at
+    FROM sources s JOIN events e ON e.listing_id=s.id AND e.village_id=s.village_id
+    WHERE e.cancelled=0 AND e.starts_at>=? AND e.starts_at<?
+    UNION ALL
+    SELECT s.id,'listings',s.id,json_extract(x.value,'$.until'),json_extract(x.value,'$.from')
+    FROM sources s JOIN json_each(s.profile_json,'$.exceptions') x
+    WHERE coalesce(json_extract(x.value,'$.start'),'')='' AND json_extract(x.value,'$.until')>=?
+      AND json_extract(x.value,'$.from')<?
+  ), ranked AS (
+    SELECT *,row_number() OVER (PARTITION BY category ORDER BY
+      CASE WHEN category='posts' THEN stamp END DESC, stamp, target DESC) AS position FROM updates
+  )
+  SELECT r.*,s.source,s.kind,s.name,s.slug,s.county,s.place FROM ranked r JOIN sources s ON s.id=r.listing_id
+    WHERE position<=5 ORDER BY category DESC,position`, [email, from, from, from, until, today, endDate]);
+}
+
 export function savedItems(env, email) {
-  return getAll(env, `SELECT 'listing' AS type, f.listing_id AS id, l.title, v.name, v.slug, v.county, v.place, NULL AS starts_at
+  return getAll(env, `SELECT 'listing' AS type, f.listing_id AS id, l.title, v.name, v.slug, v.county, v.place, NULL AS starts_at, f.muted
     FROM favourite_listings f JOIN users u ON u.id = f.user_id
     JOIN listings l ON l.id = f.listing_id JOIN villages v ON v.id = l.village_id
     WHERE u.email = ? AND v.status = 'active' AND l.status = 'published' AND l.archived_at IS NULL
-    UNION ALL SELECT 'event', e.id, e.title, v.name, v.slug, v.county, v.place, e.starts_at
+    UNION ALL SELECT 'event', e.id, e.title, v.name, v.slug, v.county, v.place, e.starts_at, 0
     FROM saved_events s JOIN users u ON u.id = s.user_id
     JOIN ${visibleEvents} e ON e.id = s.event_id JOIN villages v ON v.id = e.village_id
     WHERE u.email = ? AND v.status = 'active' AND (e.listing_id IS NULL OR EXISTS
@@ -271,8 +328,18 @@ export function savedItems(env, email) {
     ORDER BY starts_at, title`, [email, email]);
 }
 
+export function weekendEvents(env, email, from, until) {
+  return getAll(env, `SELECT s.id,s.title,s.starts_at,s.ends_at,s.location,s.cancelled,s.calendar_sequence,
+      v.slug,v.county,v.place,v.name,b.event_id IS NOT NULL AS saved
+    FROM users u JOIN village_residents r ON r.user_id=u.id
+    JOIN villages v ON v.id=r.village_id JOIN events s ON s.village_id=v.id
+    LEFT JOIN saved_events b ON b.user_id=u.id AND b.event_id=s.id
+    WHERE u.email=? AND v.status='active' AND s.starts_at>=? AND s.starts_at<? AND ${visibleSavedEvent}
+    ORDER BY s.starts_at,s.id`, [email, from, until]);
+}
+
 export function residentUpdates(env, email, events) {
-  const source = events ? 'events' : 'posts';
+  const source = events ? visibleEvents : 'posts';
   const fields = events ? 'a.title, a.starts_at' : 'substr(a.body,1,180) AS title, a.created_at';
   const order = events ? "AND a.starts_at >= datetime('now') ORDER BY a.starts_at" : 'ORDER BY a.created_at DESC';
   return getAll(env, `SELECT a.id, v.name, v.slug, v.county, v.place, ${fields}
@@ -419,14 +486,18 @@ const directorySource = `FROM listings l
   LEFT JOIN categories c ON c.id=l.category_id AND c.village_id=l.village_id
   WHERE l.village_id=? AND l.status='published' AND l.archived_at IS NULL`;
 
-export function directoryQueries(villageId, { query, kind, category, clock, page, size, facilities = [] }, unicodeIds) {
+export function directoryQueries(villageId, { query, kind, category, clock, page, size, facilities = [] }, unicodeIds, matchesOnly = false) {
   const where = [];
   const params = [villageId];
   if (kind) {
     where.push('l.kind=?');
     params.push(kind);
   }
-  if (category) {
+  if (category && matchesOnly) {
+    // A saved category must never broaden to all listings when its last match disappears.
+    where.push("coalesce(c.name,'Other')=?");
+    params.push(category);
+  } else if (category) {
     where.push(`(coalesce(c.name,'Other')=? OR NOT EXISTS (
       SELECT 1 ${directorySource} AND coalesce(c.name,'Other')=?))`);
     params.push(category, villageId, category);
@@ -457,12 +528,14 @@ export function directoryQueries(villageId, { query, kind, category, clock, page
       OR ((hours->>'second') <= ? AND ? < (hours->>'finish'))`;
     params.push(clock.local, clock.local, clock.local, clock.local);
   }
-  const order = 'sort_order, name, featured DESC, title, id';
-  return [
-    { sql: `WITH candidates AS MATERIALIZED (
+  const candidates = `WITH candidates AS MATERIALIZED (
         SELECT l.id,l.title,l.featured,c.sort_order,c.name${slot}
         ${directorySource} ${where.map(test => ' AND ' + test).join('')}
-      ), matches AS MATERIALIZED (SELECT id,title,featured,sort_order,name FROM candidates ${active}),
+      ), matches AS MATERIALIZED (SELECT id,title,featured,sort_order,name FROM candidates ${active})`;
+  if (matchesOnly) return { sql: candidates + ' SELECT id,title FROM matches ORDER BY title,id', params };
+  const order = 'sort_order, name, featured DESC, title, id';
+  return [
+    { sql: `${candidates},
       totals AS (SELECT count(*) AS total FROM matches),
       page AS (SELECT * FROM matches ORDER BY ${order} LIMIT ?
         OFFSET min(?, (SELECT max(0,(total-1)/?) * ? FROM totals)))
@@ -480,6 +553,44 @@ export function directoryQueries(villageId, { query, kind, category, clock, page
     { sql: `SELECT id,title FROM listings WHERE village_id=? AND status='published'
         AND archived_at IS NULL AND pinned=1 ORDER BY pin_order,id`, params: [villageId] },
   ];
+}
+
+export function searchVillages(env, ids = null) {
+  return getAll(env, `SELECT id,slug,name,county,place FROM villages WHERE status='active'
+    ${ids ? 'AND id IN (SELECT value FROM json_each(?))' : ''} ORDER BY name,id`, ids ? [JSON.stringify(ids)] : []);
+}
+
+export async function searchMatches(env, villages, filters) {
+  const queries = await Promise.all(villages.map(async v => {
+    const ids = await unicodeMatches(env, v.id, filters.query);
+    const { sql, params } = directoryQueries(v.id, filters, ids, true);
+    return getDb(env).prepare(sql).bind(...params);
+  }));
+  if (!queries.length) return [];
+  const results = await getDb(env).batch(queries);
+  return results.flatMap(({ results }, i) => results.map(row => ({ ...row, village: villages[i] })));
+}
+
+export function savedSearches(env, email) {
+  return getAll(env, `SELECT id,filters FROM saved_searches WHERE user_id=(SELECT id FROM users WHERE email=?) ORDER BY id DESC`, [email]);
+}
+
+export function savedSearch(env, email, id) {
+  return getFirst(env, `SELECT filters,previous_seen FROM saved_searches WHERE user_id=(SELECT id FROM users WHERE email=?) AND id=?`, [email,id]);
+}
+
+export function saveSearch(env, email, filters, seen) {
+  return getFirst(env, `INSERT INTO saved_searches(user_id,filters,seen)
+    SELECT id,?,? FROM users WHERE email=? AND (SELECT count(*) FROM saved_searches WHERE user_id=users.id)<10
+    ON CONFLICT(user_id,filters) DO NOTHING RETURNING id`, [filters,seen,email]);
+}
+
+export function reviewSearch(env, email, id, seen) {
+  return run(env, `UPDATE saved_searches SET previous_seen=seen,seen=? WHERE user_id=(SELECT id FROM users WHERE email=?) AND id=?`, [seen,email,id]);
+}
+
+export function deleteSearch(env, email, id) {
+  return run(env, `DELETE FROM saved_searches WHERE user_id=(SELECT id FROM users WHERE email=?) AND id=?`, [email,id]);
 }
 
 // SQLite lower() only folds ASCII. Preserve literal Unicode substring matching
@@ -538,6 +649,35 @@ export function ownedOrganisers(env, villageId, email) {
     JOIN listing_owners o ON o.listing_id = l.id JOIN users u ON u.id = o.user_id
     WHERE u.email = ? AND l.village_id = ? AND l.status = 'published'
       AND l.archived_at IS NULL ORDER BY l.title COLLATE NOCASE`, [email, villageId]);
+}
+
+const publishedGroup = `FROM listings l JOIN villages v ON v.id=l.village_id
+  WHERE v.id=? AND v.status='active' AND l.kind='group' AND l.status='published' AND l.archived_at IS NULL`;
+const groupOwner = `EXISTS (SELECT 1 FROM listing_owners o JOIN users u ON u.id=o.user_id
+  WHERE o.listing_id=l.id AND u.email=?)`;
+
+export function volunteerGroups(env, villageId, email) {
+  return getAll(env, `SELECT l.id,l.title ${publishedGroup} AND ${groupOwner} ORDER BY l.title`, [villageId,email]);
+}
+
+export function volunteerRequests(env, villageId, today) {
+  return getAll(env, `SELECT r.*,g.title FROM volunteer_requests r
+    JOIN (SELECT l.id,l.title ${publishedGroup}) g ON g.id=r.listing_id
+    WHERE r.help_date>=? ORDER BY r.help_date,g.title`, [villageId,today]);
+}
+
+export function publishVolunteerRequest(env, villageId, email, listingId, data, today) {
+  return run(env, `INSERT INTO volunteer_requests(listing_id,reference,task,commitment,help_date,contact_url)
+    SELECT l.id,?,?,?,?,? ${publishedGroup} AND l.id=? AND ${groupOwner}
+    ON CONFLICT(listing_id) DO UPDATE SET reference=excluded.reference,task=excluded.task,
+      commitment=excluded.commitment,help_date=excluded.help_date,contact_url=excluded.contact_url
+    WHERE volunteer_requests.help_date<?`,
+    [crypto.randomUUID(),data.task,data.commitment,data.date,data.contact,villageId,listingId,email,today]);
+}
+
+export function withdrawVolunteerRequest(env, villageId, email, reference, moderator) {
+  return run(env, `DELETE FROM volunteer_requests WHERE reference=? AND listing_id IN
+    (SELECT l.id ${publishedGroup} AND (? OR ${groupOwner}))`, [reference,villageId,Number(moderator),email]);
 }
 
 export function publishPost(env, villageId, email, body, listingId) {
@@ -1021,7 +1161,7 @@ function homeSnapshot(queries) {
   });
   return { sql: `WITH hub AS MATERIALIZED (SELECT * FROM villages WHERE slug=?)
     SELECT hub.id, hub.slug, hub.name, hub.status, hub.content_json,
-      hub.facebook_url, hub.instagram_url,
+      hub.facebook_url, hub.instagram_url, hub.challenge_json,
       CASE WHEN hub.status='active' THEN json_array(${sections.join(',')}) END AS sections
       FROM hub`, params };
 }
@@ -1060,6 +1200,22 @@ export async function villageHomeData(env, village, email, directory, calendar, 
   const [listings, categories, pins, counts, events, groups, posts, [resident], upcoming = []] = rows;
   return { village, listings, categories: categories.map(c => c.category), pins, counts, events, groups, posts, resident,
     later: upcoming.filter(e => e.starts_at >= until) };
+}
+
+export function setChallenge(env, villageId, goal) {
+  return run(env, "UPDATE villages SET challenge_json=? WHERE id=? AND status='active'",
+    [goal ? JSON.stringify(goal) : null, villageId]);
+}
+
+export function challengeProgress(env, villageId, kind, from, until, email) {
+  // An existing public entry with the same name keeps a duplicate from advancing the goal.
+  return getFirst(env, `SELECT count(*) AS total, max(mine) AS contributed FROM (
+    SELECT max(l.suggested_by=(SELECT id FROM users WHERE email=?)) AS mine
+    FROM listings l JOIN villages v ON v.id=l.village_id
+    WHERE v.id=? AND v.status='active' AND l.kind=? AND l.status='published'
+      AND l.archived_at IS NULL AND l.created_at<? AND l.created_at<=datetime('now')
+    GROUP BY lower(trim(l.title)) HAVING min(l.created_at)>=?
+  )`, [email || null, villageId, kind, until, from]);
 }
 
 export function publicEvent(env, villageId, id) {

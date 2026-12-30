@@ -62,6 +62,10 @@
 --   0025 adds listing_reviews.use_email (opt-in only) and retires email bylines when a display name is set.
 --   cover_budget and listings.cover_key, cover_alt, cover_attempt — UAT pilot reservations and current cover (0021)
 --   favourite_listings (user_id, listing_id), saved_events (user_id, event_id) — private saves (0020)
+--   favourite_listings.muted - private update preference (0034)
+--   saved_searches (user_id, filters, seen, previous_seen) - private directory searches (0035)
+--   villages.challenge_json - optional monthly directory goal (0036)
+--   volunteer_requests - one dated public request per group (0037)
 --   listings.pinned INTEGER DEFAULT 0 — local village placement above the feed (0018)
 --   rate_limits      bucket, window_key, count — fixed-window rate-limit counters (0007); PK (bucket, window_key)
 --   governance_events id, actor_email, action, target_type, target_id, village_slug, detail, created_at —
@@ -72,3 +76,4 @@
 
 -- 0031 events.cancelled and calendar_sequence track individual cancellations and restorations.
 -- 0032 contributor_badges (user_id, github_username, status) stores private requests and badge visibility.
+-- 0033 saved_events.seen_plan records the time, venue and cancellation state last saved or acknowledged.

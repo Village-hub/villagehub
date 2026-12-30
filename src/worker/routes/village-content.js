@@ -38,7 +38,7 @@ export function postFeedQuery({ filter, page }) {
   return '?feed=' + filter + (page > 1 ? '&page=' + page : '');
 }
 
-export function villageFeed(village, url, canPost, { size, filter, page }, rows) {
+export function villageFeed(village, url, canPost, { size, filter, page }, rows, challenge = '') {
   function link(kind, number) {
     const params = new URLSearchParams();
     for (const key of ['q', 'kind', 'category', 'month', 'directoryPage']) {
@@ -53,6 +53,7 @@ export function villageFeed(village, url, canPost, { size, filter, page }, rows)
     return '/?' + escapeHtml(params.toString()) + '#village-feed';
   }
   return `<section id="village-feed" tabindex="-1">
+    ${challenge}
     <div class="news-heading"><h2>Village feed</h2>
       ${canPost ? '<a class="btn btn-green" href="/post">Write a post</a>' : ''}
     </div>

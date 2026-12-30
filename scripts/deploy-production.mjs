@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, mkdirSync, unlinkSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { verifyDeployment } from './verify-deployment.mjs';
 import { productionConfig } from './production.mjs';
 import { checkBeta } from './check-beta.mjs';
 import { migrationHistorySql } from '../src/worker/lib/db.js';
@@ -141,15 +141,11 @@ async function deploy(env) {
   if (await current() !== env.GITHUB_SHA) throw Error('Superseded release');
   run('deploy');
   const version = JSON.parse(readFileSync('package.json')).version;
-  for (let i = 0; i < 4; i++) {
+  await verifyDeployment(async () => {
     const failures = await checkBeta(version);
-    if (!failures.length) {
-      console.log('Verified production', version, env.GITHUB_SHA);
-      return;
-    }
-    if (i === 3) throw Error('Review production rollback: ' + failures.join(', '));
-    await sleep(5000);
-  }
+    if (failures.length) throw Error('Review production rollback: ' + failures.join(', '));
+  });
+  console.log('Verified production', version, env.GITHUB_SHA);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await deploy(process.env);

@@ -14,10 +14,11 @@
 import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
 import { registryAction } from './registry.js';
 import { listingAction } from './listings.js';
-import { decideListing, residentErasure, setDisplayName, changeContributorBadge, decideContributorBadge } from '../lib/db.js';
+import { decideListing, residentErasure, setDisplayName, changeContributorBadge, decideContributorBadge, setChallenge } from '../lib/db.js';
 import { residentAction } from './residents.js';
 import { notifyListingDecision, notifyClosedClaims } from '../lib/review-mail.js';
 import { parseVillageContent } from '../lib/village-content.js';
+import { parseChallenge } from './challenges.js';
 import { getFirst, getAll, run, batch, changeListingOwners, assignFirstOwner, eraseClaimData, registryVillage, saveVillageSettings, saveVillageContent, saveVillageLocation, saveVillageCounty, setHomeVillage, clearHomeVillage, homeVillage } from '../lib/db.js';
 import { parseDistricts, parseCoordinates } from '../lib/location.js';
 import { countyBySlug } from '../lib/counties.js';
@@ -71,16 +72,17 @@ export async function handleAdminAction(request, env) {
   }
   if (segs.join('/') === 'site/contributor') {
     if (!(await isSiteOwner(env, email))) return fail('Site Owner approval required for that action.');
-    section = 'site';
+    const feedback = (key, message) => redirect('/manage?section=site&badges=1&' + key + '=' + encodeURIComponent(message) + '#badge-review');
     const action = form.get('action');
     const id = form.get('user_id');
     const username = form.get('github_username');
     const actions = { approve: GA.contributorApproved, decline: GA.contributorDeclined, revoke: GA.contributorRevoked };
-    if (!Object.hasOwn(actions, action) || !/^[1-9]\d*$/.test(id) || typeof username !== 'string') return fail('Invalid badge decision.');
+    if (!Object.hasOwn(actions, action) || !/^[1-9]\d*$/.test(id) || typeof username !== 'string') return feedback('err', 'Invalid badge decision.');
     const result = await decideContributorBadge(env, email, id, username, action);
-    if (!result.meta.changes) return fail('Check the request, reviewer and any existing badge for that username.');
+    if (!result.meta.changes) return feedback('err', 'Check whether the request has changed or that username already has an approved badge.');
     await recordGovernanceEvent(env, email, actions[action], { targetType: 'user', targetId: id });
-    return back('ok', 'Badge decision recorded.');
+    return feedback('ok', action === 'approve' ? 'Badge approved. It stays hidden until the member chooses Show badge in My account.' :
+      action === 'decline' ? 'Badge request declined.' : 'Badge revoked.');
   }
   if (segs.join('/') === 'account/display-name') {
     const value = form.get('display_name');
@@ -405,12 +407,23 @@ export async function handleAdminAction(request, env) {
   }
 
   // POST /api/manage/villages/:slug/settings - Village Owner moderation-level setting.
-  if (segs[0] === 'villages' && segs.length === 3 && ['settings', 'content', 'location'].includes(segs[2])) {
+  if (segs[0] === 'villages' && segs.length === 3 && ['settings', 'content', 'location', 'challenge'].includes(segs[2])) {
     const slug = String(segs[1] || '').trim().toLowerCase();
     const village = await getFirst(env, `SELECT id, slug, county, place FROM villages WHERE slug = ?`, [slug]);
     if (!village) return fail(`No village with the slug "${slug}".`);
     if (!(await isVillageOwner(env, email, village.id)) && !(await isSiteOwner(env, email))) {
       return fail('Only an owner of that village (or a Site Owner) can change its settings.');
+    }
+    if (segs[2] === 'challenge') {
+      const { goal, error } = parseChallenge(form);
+      if (error) return fail(error);
+      const result = await setChallenge(env, village.id, goal);
+      if (!result.meta.changes) return fail('This village is unavailable.');
+      await recordGovernanceEvent(env, email, GA.registryChanged, {
+        targetType: 'village', targetId: String(village.id), villageSlug: slug,
+        detail: goal ? `challenge ${goal.month} ${goal.kind} ${goal.target}` : 'challenge off',
+      });
+      return back('ok', goal ? 'Monthly challenge saved.' : 'Monthly challenge turned off.');
     }
     if (segs[2] === 'location') {
       const { districts, error } = parseDistricts(form.get('postcode_districts'));

@@ -41,28 +41,42 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 - [ ] Check that the village feed follows announcements and pins without recent listing boxes. Check the green New badge on directory cards before 30 days and its absence after 30 days, including after edits.
 - [ ] Join a village with a fresh account. In My villages follow Explore groups, then return and choose Hide tip on this browser. Reload to check it stays hidden. Save an item and use View saved items to find it again.
 - [ ] Ask older and less confident residents to read an update, return to filtered results and retrieve a saved listing without prompting. Record where they needed help in the beta notes.
-- [ ] Request a badge in My account. Check withdrawal, independent approval, hidden default, opt-in on named reviews, hiding and revocation. Confirm that the username stays private, self-approval fails and management access stays unchanged.
+- [ ] Request a badge in My account. Check withdrawal, Site Owner approval, hidden default, opt-in on named reviews, hiding and revocation. Confirm that the username stays private, only Site Owners can approve their own badge and management access stays unchanged.
 - [ ] Check milestones with two accounts. Try pending, published, edited, hidden and archived contributions. Confirm privacy, keyboard access and progress text with JavaScript disabled.
 - [x] Smoke and deployment passed for 3ff25be with migration 0032 applied. Sign-off includes the 30-day New badge and simplified village page (#225). Individual participant checks remain open where evidence is outstanding.
 
 ## v0.20.0 - Local discovery and participation
 
-Prioritise changes that help residents make plans and find useful updates. Start with on-site features within the £0/month budget. Keep email delivery off until the separate operator checks pass.
+UAT candidate on schema 0037. The boxes below record hands-on checks. Use [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) and synthetic accounts only. Keep UAT email disabled. Record the tested commit and sign-off decision here after review.
 
 ### Plan the week
 
 - [ ] **Changes to saved plans.** Show time and venue changes, cancellations and restorations for saved events on the resident homepage. Show the old and new details where available. Let residents dismiss an update. Never expose withdrawn content.
+  - UAT check for 0033. With two synthetic accounts, save an event and change its time and venue. Compare the previous and new details. Dismiss the update, check the save remains and try a cancellation and restoration. Confirm the other account cannot see or dismiss the notice. Suspend the village or archive the organiser and check the notice disappears.
 - [ ] **My weekend.** Combine events from joined villages in one Europe/London agenda. Filter by village and day, flag clashes between saved events and offer calendar export. Share individual public event links without exposing the private itinerary.
+  - UAT check. Join two villages, save overlapping events and filter to one village. Check that the clash remains visible. Share a single event and open its link signed out. Download the weekend calendar and confirm it includes saved events across both villages and excludes cancelled events.
 - [ ] **Follow favourites.** Show new posts, closures and upcoming events from favourite businesses and groups. Let residents mute a source without removing it from favourites.
+  - UAT check for 0034. Save the same listing with two accounts. In Saved items, expand Updates from favourites and check post, closure and event links. Mute one account's updates, check the favourite remains and verify the second account still sees updates. Unmute and check updates return.
 
 ### Discover and contribute
 
-- [ ] **Optional local recognition.** Ask contributors and village groups whether a short thank-you on a published listing would help people connect. Trial only with agreement from both sides. Preview the exact display name, allow either side to remove it and keep contact details private. Make clear that suggesting a page gives no ownership or endorsement.
 - [ ] **Saved searches.** Reopen a directory search such as dog-friendly places with parking across chosen villages. Show new matches since the last visit and let residents delete searches.
+  - UAT check for 0035. Filter by dog friendly and on-site parking, save across two villages and add a matching listing. Reopen from Saved items. Check that refreshing keeps the new match highlighted and reopening clears it. Verify another account cannot view the results. Delete the search.
 - [ ] **Village challenges.** Pilot an optional monthly task chosen by a Village Owner, such as filling gaps in the clubs directory. Count distinct published additions, show aggregate progress and thank contributors privately. Avoid public rankings, visit streaks and rewards for high ratings.
+  - UAT check for 0036. In Village admin, set a goal of two clubs. Check the progress bar above the village feed on mobile and desktop. Suggest a group as a resident and confirm it counts only after publication. Check the thank-you appears only for the submitter. Archive the group and check the total drops. Turn off the challenge and confirm the indicator disappears.
 - [ ] **Ways to help.** Let approved groups post time-limited volunteering requests with a date, commitment and public contact route. Expire them automatically and support reporting.
+  - UAT check for 0037. As a published group owner, post a request for today from Ways to help. Check the date, commitment and public link signed out. Preview the report email without sending it. Check a business owner cannot post and a Village Owner can withdraw a request. Confirm requests disappear after their date in London.
+
+- [ ] **GitHub badges.** As a Site Owner, request a badge in My account and approve it in Site admin. Check the panel stays open, the approval is recorded and the badge stays hidden until you select Show badge. Verify a resident cannot approve a request and the username stays private.
+
+### Release verification
+
+- [ ] Match the UAT workflow SHA to the branch tip, check smoke and deployment, verify 0.20.0 on the health endpoint and exercise a database-backed village page. Follow the [release checks](DEPLOYMENT.md#v0200-release-checks).
+- [ ] Record the maintainer's sign-off against that revision. Production approval is separate.
 
 ### Beta checks
+
+- [ ] **Optional local recognition.** Ask contributors and village groups whether a short thank-you on a published listing would help people connect. Trial only with agreement from both sides. Preview the exact display name, allow either side to remove it and keep contact details private. Make clear that suggesting a page gives no ownership or endorsement.
 
 - [ ] Ask residents to spot a changed plan, find a new activity and complete a useful task. Record whether they succeeded unaided and what brought them back. Check empty villages, duplicate submissions, moderation, privacy and account deletion before wider rollout.
 

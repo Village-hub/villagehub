@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/worker/index.js';
 import { createSession } from '../src/worker/lib/auth.js';
+import { currentUkMonthKey } from '../src/worker/lib/dates.js';
 
 const db = new DatabaseSync(':memory:');
 for (const file of readdirSync('migrations').filter(f => f.endsWith('.sql')).sort()) {
@@ -103,7 +104,46 @@ const published = await stats(2);
 assert.match(published, /Awaiting approval \(1\)/);
 assert.match(published, /Business finder<\/strong> - Earned/);
 assert.doesNotMatch(published, /Group finder<\/strong> - Earned/);
+const challenge = '/api/manage/villages/hill/challenge';
+const goal = { month: currentUkMonthKey(), kind: 'group', target: '2' };
+const hill = '/v/hill';
+assert.match(await get('/manage?section=village', b), /Monthly directory challenge - off/);
+await send(challenge, goal, a);
+await send(challenge, { ...goal, target: '0' }, b);
+await send(challenge, { ...goal, month: '2020-01' }, b);
+await send(challenge.replace('hill','vale'), goal, b);
+assert.equal(db.prepare('SELECT count(*) n FROM villages WHERE challenge_json IS NOT NULL').get().n, 0);
+await send(challenge, goal, b);
+assert.match(await get('/manage?section=village', b), /Monthly directory challenge - active/);
+const emptyChallenge = await get(hill, '');
+assert.match(emptyChallenge, /id="village-feed"[^>]*>\s*<div class="village-challenge">/);
+assert.match(emptyChallenge, /<progress aria-label="Clubs and groups added this month" value="0" max="2">/);
+assert.equal(emptyChallenge.match(/class="village-challenge"/g).length, 1);
+assert.ok(emptyChallenge.indexOf('class="village-challenge"') < emptyChallenge.indexOf('<h2>Village feed</h2>'));
+assert.match(await get(hill), /\/v\/hill\/submit\?kind=group/);
 db.exec("UPDATE listings SET status='published' WHERE title='Walking club'");
+assert.match(await get(hill), /Thank you for helping with this challenge/);
+for (const user of [b, '']) {
+  const body = await get(hill,user);
+  assert.match(body, /value="1" max="2"><\/progress>\s*<strong>1 of 2/);
+  assert.doesNotMatch(body, /Thank you for helping with this challenge/);
+}
+db.exec(`SAVEPOINT goals;
+  INSERT INTO listings(village_id,title,kind,status) VALUES
+    (1,' WALKING CLUB ','group','published'),(2,'Another club','group','published');
+  INSERT INTO listings(village_id,title,kind,status,created_at) VALUES
+    (1,'Old club','group','published','2020-01-01 12:00:00');`);
+assert.match(await get(hill), /1 of 2/);
+db.exec("INSERT INTO listings(village_id,title,kind,status) VALUES(1,'Choir','group','published')");
+assert.match(await get(hill), /2 of 2<\/strong>\s*<span>Goal reached!/);
+db.exec("INSERT INTO listings(village_id,title,kind,status) VALUES(1,'Cyclists','group','published')");
+assert.match(await get(hill), /value="2" max="2"><\/progress>\s*<strong>3 added \(goal 2\)/);
+db.exec("DELETE FROM listings WHERE title='Cyclists'");
+db.exec("UPDATE listings SET archived_at=datetime('now') WHERE title='Choir'");
+assert.doesNotMatch(await get(hill), /Goal reached/);
+db.exec("UPDATE villages SET challenge_json=json_set(challenge_json,'$.month','2020-01') WHERE id=1");
+assert.doesNotMatch(await get(hill), /class="village-challenge"/);
+db.exec('ROLLBACK TO goals; RELEASE goals');
 assert.match(await stats(2), /Group finder<\/strong> - Earned/);
 db.exec("SAVEPOINT milestones; INSERT INTO listing_reviews(listing_id,user_id,display_name,rating,body) VALUES(1,1,'Pat',4,'Friendly')");
 const complete = await stats(3);
@@ -112,6 +152,9 @@ assert.match(complete, /Thank you for helping neighbours/);
 assert.doesNotMatch(await get('/v/hill/listings/1', ''), /Local milestones|Local reviewer/);
 db.exec('ROLLBACK TO milestones; RELEASE milestones');
 db.exec("UPDATE listings SET status='rejected' WHERE title='Walking club'");
+assert.match(await get(hill), /<strong>0 of 2<\/strong>/);
+await send(challenge, { ...goal, kind:'off' }, b);
+assert.doesNotMatch(await get(hill), /class="village-challenge"/);
 await stats(1);
 db.exec("UPDATE villages SET status='suspended' WHERE id=1");
 assert.match(await stats(0), /0 of 3 earned/);

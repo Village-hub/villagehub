@@ -3,6 +3,12 @@
 How code travels from idea to production, and the exact commands for each deploy.
 Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
+## v0.20.0 release checks
+
+The candidate awaits sign-off. Confirm the UAT workflow ran for the latest merge into uat, passed smoke checks, verified the UAT target and applied the migration ledger through 0037_volunteering.sql. Confirm the verified revision in the deployment log, [health version](https://uat.villagehub.uk/api/health) 0.20.0 and [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) including [Ways to help](https://uat.villagehub.uk/derbyshire/tideswell/volunteer). Use synthetic accounts for the [sign-off checklist](ROADMAP.md#v0200---local-discovery-and-participation). Keep UAT email disabled.
+
+After sign-off and separate production approval, check the production account and D1 binding, back up the database and confirm the existing ledger through 0032. Apply 0033 to 0037 in order before the Worker. If already applied, verify the ledger and do not replay migrations. Keep weekly delivery off pending operator checks. Verify the exact production revision and run `node scripts/check-beta.mjs 0.20.0`. If rollback is needed, restore the v0.19.0 Worker and matching assets, keep the additive schema and verify erasure of saved searches for any accounts deleted during rollback.
+
 ## v0.19.0 release checks
 
 The maintainer signed off [UAT revision 3ff25be](https://github.com/Village-hub/villagehub/actions/runs/52494621608) on 29 December 2026 for v0.19.0 on schema 0032 and approved production promotion. The sign-off PR changes documentation only. Verify the runtime matches 3ff25be. Verify the UAT account, D1 database and migration ledger through `0032_contributor_badges.sql`. Check the workflow revision, passing smoke suite and successful UAT deployment. Confirm `/api/health` reports 0.19.0 and open [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) and My contributions to exercise D1. Use synthetic accounts for the [sign-off checklist](ROADMAP.md#v0190---accessibility-and-usability). Keep UAT email disabled.
@@ -116,6 +122,12 @@ Notes:
 - The free plan has a daily sending quota (check the dashboard for the current limit) — ample at village scale, and magic links are low-volume by nature. PR-2 adds an app-level backstop on top of it: `RATE_LIMIT_LINK_PER_DAY_GLOBAL` (default 200/day site-wide) caps magic-link requests before they ever reach Brevo; override via a plain var in wrangler.jsonc if the plan's quota differs.
 - **Local dev must leave `BREVO_API_KEY`, `RESEND_API_KEY` and `DISPLAY_MAGIC_LINKS` unset** in `.dev.vars`: the smoke suites read single-use tokens out of the `[mail:dev]` console blocks in `dev-server.log`, and some assert on the emailed-mode responses (e.g. the 302 → `/manage?sent=1` redirect).
 - Provider priority in `mail.js` is Brevo → Resend → console, switched purely on env-var presence; nothing outside that file knows which provider is active. Display mode lives in `routes/auth.js` and bypasses `sendMail` entirely.
+
+## Post-deployment verification
+
+UAT and production run read-only checks immediately after upload. If a check fails, the workflow waits 5, 10, 15, 20, 30 and 40 seconds between attempts, stopping at the first successful round. This allows two minutes of waiting plus request time. Only the checks repeat. The seventh failure fails the job and leaves the uploaded Worker in place.
+
+For a production failure, check the deployed revision and run `node scripts/check-beta.mjs <version>` again before deciding on rollback. A failed workflow alone does not tell you which version is live.
 
 ## Automated UAT delivery
 

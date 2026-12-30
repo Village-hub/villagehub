@@ -1,9 +1,13 @@
-import { digestChoice, changeResidence, changeSave, isSaved, joinedVillages, residentUpdates, savedItems } from '../lib/db.js';
+import {
+  digestChoice, changeResidence, changeSave, isSaved, joinedVillages, residentUpdates,
+  savedItems, savedPlanChanges, acknowledgePlan, favouriteUpdates, muteFavourite,
+} from '../lib/db.js';
 import { escapeHtml as esc, redirect } from '../lib/html.js';
-import { formatUkDateTime } from '../lib/dates.js';
+import { discoveryWindow, formatUkDateTime, utcToUkNaive } from '../lib/dates.js';
 import { villageDomain, villageHref } from '../lib/village.js';
 import { digestAvailable } from '../lib/digest.js';
 import { isVillageSlug } from '../lib/validate.js';
+import { searchAction, searchBuilder, searchList, searchResults } from './saved-searches.js';
 
 const manage = '/manage?residents=1#residents';
 const savedPath = '/manage?saved=1';
@@ -14,8 +18,19 @@ const form = (path, label, from = 'page', context = '') =>
 
 export async function residentAction(env, email, parts, fields, url) {
   const [action, target, key] = parts;
+  if (action === 'search') return searchAction(env, email, parts.slice(1), fields);
   const dashboard = fields.get('from') === 'dashboard';
   const fail = () => redirect('/manage?err=This+selection+is+unavailable.');
+  if (parts.length === 2 && ['mute', 'unmute'].includes(action) && /^[1-9]\d*$/.test(target) && Number.isSafeInteger(+target)) {
+    const result = await muteFavourite(env, email, +target, action === 'mute');
+    return result.meta.changes ? redirect(savedPath + '#saved-listing-' + target) : fail();
+  }
+  if (parts.length === 2 && action === 'acknowledge' && /^[1-9]\d*$/.test(target) && Number.isSafeInteger(+target)) {
+    const plan = fields.get('plan');
+    if (typeof plan !== 'string') return fail();
+    await acknowledgePlan(env, email, +target, plan);
+    return redirect('/#saved-plans');
+  }
   if (parts.length === 1 && action === 'hide-tip') {
     const response = redirect(manage);
     response.headers.append('Set-Cookie', 'vh_hide_tip=1; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax' +
@@ -68,10 +83,32 @@ function savedRows(items, url, env, from) {
   return items.map(s => `<div class="resident-row">
     <a id="saved-${s.type}-${s.id}" href="${esc(villageHref(s, url, env))}/${s.type}s/${s.id}">${esc(s.title)} · ${esc(s.name)}</a>
     ${s.starts_at ? esc(formatUkDateTime(s.starts_at)) : ''}
+    ${from === 'saved' && s.type === 'listing' ? form((s.muted ? 'unmute/' : 'mute/') + s.id,
+      s.muted ? 'Unmute updates' : 'Mute updates', from, 'from ' + s.title + ' in ' + s.name) : ''}
     ${form('remove/' + s.type + '/' + s.id, 'Remove', from, s.title + ' in ' + s.name + ' from saved items')}</div>`).join('');
 }
 
+async function updatesPanel(env, email, url) {
+  const [from, until] = discoveryWindow('upcoming');
+  const day = utc => utcToUkNaive(utc).slice(0, 10);
+  const date = value => value.split('-').reverse().join('/');
+  const updates = await favouriteUpdates(env, email, from, until, day(from), day(until));
+  return `<details><summary>Updates from favourites (${updates.length})</summary>
+    <p>See posts from the past 30 days and closures and events for the next 30 days. Each category shows up to five items.
+    Muting hides updates here and keeps your favourite.</p>
+    ${updates.length ? '<ul>' + updates.map(row => {
+      const closure = row.category === 'listings';
+      const label = closure ? (row.kind === 'group' ? 'No meeting' : 'Closed') : row.label;
+      const when = closure ? date(row.stamp) + (row.label === row.stamp ? '' : ' to ' + date(row.label)) : formatUkDateTime(row.stamp);
+      return `<li><strong>${esc(row.source)} · ${esc(row.name)}</strong> · ${esc(when)}
+        <a href="${esc(villageHref(row, url, env))}/${row.category}/${row.target}">${esc(label)}</a></li>`;
+    }).join('') + '</ul>' : '<p>No recent or upcoming updates.</p>'}</details>`;
+}
+
 export async function savedPage(env, email, url) {
+  if (url.searchParams.get('create') === '1') return searchBuilder(env, url.searchParams);
+  const resultId = url.searchParams.get('results');
+  if (/^[1-9]\d*$/.test(resultId) && Number.isSafeInteger(+resultId)) return searchResults(env, email, +resultId, url);
   const saved = await savedItems(env, email);
   const events = saved.filter(s => s.type === 'event');
   const listings = saved.filter(s => s.type === 'listing');
@@ -81,10 +118,12 @@ export async function savedPage(env, email, url) {
       <a href="#favourites">Favourites (${listings.length})</a>
       <a href="#saved-events">Events (${events.length})</a></nav>` : ''}
     <section class="card"><h2 id="favourites" tabindex="-1">Favourite businesses and groups (${listings.length})</h2>
+      ${listings.length ? await updatesPanel(env, email, url) : ''}
       ${savedRows(listings, url, env, 'saved') || '<p>Choose “Add to favourites” on a business or group page.</p>'}</section>
     <section class="card"><h2 id="saved-events" tabindex="-1">Saved events (${events.length})</h2>
       ${savedRows(events, url, env, 'saved') || '<p>Choose “Save event” on an event page.</p>'}</section>
-    <p><a href="${manage}">Manage my villages</a></p>`;
+    ${await searchList(env, email)}
+    <nav class="manage-nav"><a href="/manage?weekend=1">My weekend</a><a href="${manage}">Manage my villages</a></nav>`;
 }
 
 export function digestAction(v, villages) {
@@ -121,11 +160,29 @@ export async function residentPanel(env, email, url, hideTip) {
     </div>`;
 }
 
+function planNotice(row, href) {
+  const previous = JSON.parse(row.seen_plan);
+  const current = JSON.parse(row.current_plan);
+  const details = ([start, end, venue]) => esc([formatUkDateTime(start),
+    end && 'until ' + formatUkDateTime(end), venue || 'Venue to be confirmed'].filter(Boolean).join(' · '));
+  const changed = previous.slice(0,3).some((value, i) => value !== current[i]);
+  const status = current[3] ? 'Cancelled' : previous[3] || previous[4] !== current[4] ? 'Back on' : 'Updated';
+  return `<li><strong>${status}</strong> · <a href="${href}/events/${row.id}">${esc(row.title)} · ${esc(row.name)}</a>
+    <div>${details(current)}</div>
+    ${changed ? `<div>Previously: ${details(previous)}</div>` : ''}
+    <form method="post" action="/api/manage/residents/acknowledge/${row.id}">
+      <input type="hidden" name="plan" value="${esc(row.current_plan)}">
+      <button class="btn btn-green" aria-label="Dismiss update for ${esc(row.title)}">Dismiss update</button>
+    </form></li>`;
+}
+
 export async function residentHome(env, email, url) {
   if (!email) return '';
   const villages = (await joinedVillages(env, email)).filter(v => v.status === 'active');
   if (!villages.length) return '';
-  const [posts, events] = await Promise.all([false, true].map(flag => residentUpdates(env, email, flag)));
+  const [posts, events, changes] = await Promise.all([
+    residentUpdates(env, email, false), residentUpdates(env, email, true), savedPlanChanges(env, email),
+  ]);
   const base = v => esc(villageHref(v, url, env));
   const items = (rows, path) => rows.map(r => `<li>
     <small>${esc(r.name)} · ${esc(formatUkDateTime(r.starts_at || r.created_at))}</small>
@@ -133,7 +190,12 @@ export async function residentHome(env, email, url) {
   return `<section class="resident-home"><div class="wrap">
     <h1>My villages</h1>
     <nav aria-label="Joined villages">${villages.map(v => `<a class="btn btn-green" href="${base(v)}">${esc(v.name)}${v.is_home ? ' · Home' : ''}</a>`).join('')}
-      <a href="${savedPath}">Saved items</a> <a href="${manage}">Manage my villages</a> <a href="#villages">All villages ↓</a></nav>
+      <a href="/manage?weekend=1">My weekend</a> <a href="${savedPath}">Saved items</a> <a href="${manage}">Manage my villages</a> <a href="#villages">All villages ↓</a></nav>
+    <div id="saved-plans" tabindex="-1">
+      ${changes.length ? `<section><h2>Changes to saved events</h2>
+        <p>Dismissing an update keeps the event in your saved items.</p>
+        <ul>${changes.map(row => planNotice(row, base(row))).join('')}</ul></section>` : ''}
+    </div>
     <div class="resident-updates">
       <section><h2>Latest updates</h2><ul>${items(posts, 'posts') || '<li>No updates yet.</li>'}</ul></section>
       <section><h2>Coming up</h2><ul>${items(events, 'events') || '<li>No upcoming events.</li>'}</ul></section>

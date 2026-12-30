@@ -12,6 +12,7 @@ import { getFirst, getAll, villagesWithoutOwners, registryRows, listingQueues, m
 import { villageHref as organisationHost } from '../lib/village.js';
 import { isSiteOwner, isListingOwner } from '../lib/roles.js';
 import { villageContentForm } from '../lib/village-content.js';
+import { challengeForm } from './challenges.js';
 import { invitation } from '../lib/invitations.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { loginQuery, loginDestination, signInForm } from './auth.js';
@@ -19,6 +20,7 @@ import { registry } from './registry.js';
 import { publicProfile } from '../lib/profile.js';
 import { listingPage } from './listings.js';
 import { digestAction, residentPanel, savedPage } from './residents.js';
+import { weekendPage } from './weekend.js';
 import { contributions, contributionPanel } from './contributions.js';
 import { villageHref } from '../lib/village.js';
 import { joinedVillages, onboardingVillages, findOrganisations, coverBudget, accountProfile, directoryVillages, homeVillage } from '../lib/db.js';
@@ -43,6 +45,7 @@ export async function handleManage(request, env) {
     return contributions(request, env, email, url, cookies[SESSION_COOKIE], htmlPage);
   }
   if (url.searchParams.get('saved') === '1') return htmlPage('Saved items', await savedPage(env, email, url));
+  if (url.searchParams.get('weekend') === '1') return weekendPage(env, email, url);
   if (url.searchParams.has('digest') && digestAvailable(env)) {
     const joined = await joinedVillages(env, email);
     const target = joined.find(v => v.slug === url.searchParams.get('digest') && v.status === 'active');
@@ -62,7 +65,7 @@ export async function handleManage(request, env) {
   const memberships = await getAll(
     env,
     `SELECT v.slug, v.name, v.county, v.place, v.moderation_level, v.facebook_url, v.instagram_url, v.content_json,
-            vm.role
+            v.challenge_json, vm.role
        FROM village_members vm
        JOIN users u ON u.id = vm.user_id
        JOIN villages v ON v.id = vm.village_id
@@ -87,6 +90,7 @@ export async function handleManage(request, env) {
   const okMsg = url.searchParams.get('ok');
   const errMsg = url.searchParams.get('err');
   const notice = okMsg ? { ok: true, msg: okMsg } : errMsg ? { ok: false, msg: errMsg } : null;
+  const badgeReview = section === 'site' && url.searchParams.get('badges') === '1';
 
   // v0.2.0: /manage?confirm-delete=1 renders the typed-email erasure interstitial instead of
   // the dashboard (a failed guard bounces back here with an err banner via failDelete()).
@@ -95,7 +99,7 @@ export async function handleManage(request, env) {
   let content;
   switch (section) {
     case 'contributions': content = await contributionPanel(env, email, url); break;
-    case 'site': content = await siteSettings(env); break;
+    case 'site': content = await siteSettings(env, email, badgeReview, notice); break;
     case 'village': content = await villageSettings(env, email, url, owned, siteOwner); break;
     case 'business': content = await businessSettings(env, email, url); break;
     case 'residents': content = await residentPanel(env, email, url, cookies.vh_hide_tip === '1'); break;
@@ -114,13 +118,13 @@ export async function handleManage(request, env) {
     <div class="settings-layout">
       <nav aria-label="Manage settings">${links}</nav>
       <div class="manage-sections">
-        ${notice ? `<div class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
+        ${notice && !badgeReview ? `<div class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
         ${content}
       </div>
     </div>`);
 }
 
-async function siteSettings(env) {
+async function siteSettings(env, email, badgeReview, notice) {
   const pending = await getAll(
     env,
     `SELECT id, requested_slug, requested_county, requested_name, contact_email, note, created_at
@@ -139,15 +143,18 @@ async function siteSettings(env) {
     <li>${budget.writes.toLocaleString('en-GB')} / 500,000 writes</li>
     <li>${budget.reads.toLocaleString('en-GB')} / 5,000,000 reads</li></ul></section>` : '';
 
-  const badges = await contributorRequests(env);
-  return renderAdminCard(admin) + `<details class="settings-row"><summary>GitHub contributor badges (${badges.filter(b => b.status === 'pending').length} pending)</summary>
-    <p>Check a public contribution to <a href="https://github.com/Village-hub/villagehub">Village Hub</a> and confirm the member controls the GitHub account before approving. A username alone is not proof. Another Site Owner must review your own request.</p>
+  const badges = await contributorRequests(env, email);
+  return renderAdminCard(admin) + `<details class="settings-row" id="badge-review"${badgeReview ? ' open' : ''}><summary>GitHub contributor badges (${badges.filter(b => b.status === 'pending').length} pending)</summary>
+    ${badgeReview && notice ? `<div role="${notice.ok ? 'status' : 'alert'}" class="banner ${notice.ok ? 'ok' : 'err'}">${escapeHtml(notice.msg)}</div>` : ''}
+    <p>Check a public contribution to <a href="https://github.com/Village-hub/villagehub">Village Hub</a> and confirm the member controls the GitHub account before approving. Site Owners can approve their own requests.</p>
     ${badges.map(b => `<form method="post" action="/api/manage/site/contributor" class="card">
       <input type="hidden" name="user_id" value="${b.user_id}">
       <input type="hidden" name="github_username" value="${escapeHtml(b.github_username)}">
       <h3>${escapeHtml(b.display_name || 'Member')} (#${b.user_id})</h3>
       <p><a href="https://github.com/${encodeURIComponent(b.github_username)}">@${escapeHtml(b.github_username)}</a></p>
-      ${b.status === 'pending' ? '<button name="action" value="approve">Approve badge</button> <button name="action" value="decline">Decline request</button>' :
+      ${b.mine ? `<p>Your badge · ${b.status === 'pending' ? 'Pending review' : 'Approved'} · <a href="/manage?section=account#contributor">Manage in My account</a></p>
+        ${b.status === 'pending' ? '<button name="action" value="approve">Approve my badge</button>' : ''}` :
+        b.status === 'pending' ? '<button name="action" value="approve">Approve badge</button> <button name="action" value="decline">Decline request</button>' :
         '<button name="action" value="revoke">Revoke badge</button>'}</form>`).join('') || '<p>No requests or badges.</p>'}
     </details>` + registry(admin.villages) + usage;
 }
@@ -241,7 +248,7 @@ async function businessSettings(env, email, url) {
 // carries its current co-owners and whether the caller is the primary pointer.
   const rows = await getAll(
     env,
-    `SELECT v.slug AS village_slug, v.name AS village_name, l.id, l.title, l.status, l.archived_at, l.confirmed_at, l.owner_user_id, pu.email AS primary_email
+    `SELECT v.slug AS village_slug, v.name AS village_name, l.id, l.kind, l.title, l.status, l.archived_at, l.confirmed_at, l.owner_user_id, pu.email AS primary_email
        FROM listing_owners lo
        JOIN listings l ON l.id = lo.listing_id
        JOIN villages v ON v.id = l.village_id
@@ -302,7 +309,7 @@ function contributorForm(profile) {
       <p id="github-help">Enter up to 39 letters or numbers, with single hyphens between words. Leave out the @ and profile URL.</p>
       <button name="action" value="request">Request badge</button>` :
       `<p>@${escapeHtml(profile.github_username)}</p>${status === 'pending' ?
-        '<p>Awaiting Site Owner review.</p><button name="action" value="withdraw">Withdraw request</button>' :
+        `<p>${profile.is_site_owner ? '<a href="/manage?section=site&amp;badges=1#badge-review">Review your request in Site admin</a>' : 'Awaiting Site Owner review.'}</p><button name="action" value="withdraw">Withdraw request</button>` :
         `<p>Approved. Your badge is ${visible ? 'visible' : 'hidden'}. When visible it appears beside your display name on existing and future public reviews. It grants no management access.</p>
         <button name="action" value="${visible ? 'hide' : 'show'}">${visible ? 'Hide badge' : 'Show badge'}</button>`}`}
   </form>`;
@@ -497,7 +504,8 @@ function renderMyListingsCard(listings, env) {
         <div class="manage-nav">
           <a class="page-action" href="${home}/manage?listings=${encodeURIComponent(l.village_slug)}&amp;edit=${l.id}">${l.archived_at ? 'Restore listing' : 'Manage page'}</a>
           ${l.status === 'published' && !l.archived_at ? `<a href="${home}/events/manage?listing_id=${l.id}#add-event">Add event</a>
-          <a href="${home}/post?listing_id=${l.id}">Post an update</a>` : ''}
+          <a href="${home}/post?listing_id=${l.id}">Post an update</a>
+          ${l.kind === 'group' ? `<a href="${home}/volunteer?listing_id=${l.id}">Ask for volunteers</a>` : ''}` : ''}
           ${l.status === 'published' && !l.archived_at ? `<a href="${home}/listings/${l.id}">View public page</a>` : ''}
         </div>
         ${l.status === 'published' && !l.archived_at ? `<nav class="manage-nav" aria-label="Manage ${escapeHtml(l.title)}">
@@ -672,6 +680,7 @@ function renderOwnerCard(v, pending, posts = [], groups = []) {
       ${postList}
       ${groups.length ? `<h3>Existing standalone group pages</h3>${groupList}` : ''}
       ${grantForm}
+      ${v.role === 'owner' ? challengeForm(v) : ''}
       ${villageContentForm(v)}
       <h3>Moderation level</h3>
       <form method="post" action="/api/manage/villages/${encodeURIComponent(v.slug)}/settings">
