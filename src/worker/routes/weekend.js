@@ -46,10 +46,17 @@ export async function weekendPage(env, email, url) {
   const village = villages.find(v => v.slug === url.searchParams.get('village'));
   const days = { saturday: 'Saturday', sunday: 'Sunday' };
   const day = url.searchParams.get('day');
-  const rows = events.filter(e => !village || village.slug === e.slug);
-  const groups = Object.entries(days).filter(([key]) => !Object.hasOwn(days, day) || key === day);
-  const sections = groups.map(([key]) => {
-    const matches = rows.filter(e => key === 'saturday' ? e.starts_at < sunday : e.starts_at >= sunday);
+  const selectedDay = Object.hasOwn(days, day) ? day : null;
+  const dayOf = event => event.starts_at < sunday ? 'saturday' : 'sunday';
+  const rows = events.filter(e => (!village || village.slug === e.slug) &&
+    (!selectedDay || selectedDay === dayOf(e)));
+  const scheduled = rows.filter(e => !e.cancelled).length;
+  const cancelled = rows.length - scheduled;
+  const summary = rows.length
+    ? `${scheduled} ${scheduled === 1 ? 'event' : 'events'} scheduled${cancelled ? ' · ' + cancelled + ' cancelled' : ''}`
+    : 'No events match this selection.';
+  const sections = Object.keys(days).map(key => {
+    const matches = rows.filter(e => dayOf(e) === key);
     if (!matches.length) return '';
     return `<section class="card weekend-day"><h2>${formatUkDate(matches[0].starts_at)}</h2>
       ${matches.map(e => {
@@ -74,7 +81,8 @@ export async function weekendPage(env, email, url) {
       <label for="day">Day</label><select id="day" name="day"><option value="">Both days</option>
         ${Object.entries(days).map(([key,label]) => `<option value="${key}"${day === key ? ' selected' : ''}>${label}</option>`).join('')}</select>
       <button>Show events</button></form>
-      ${sections || '<p>No events match this selection. <a href="/manage?weekend=1">Show the whole weekend</a></p>'}` :
+      <p>${summary}${village || selectedDay ? ' <a href="/manage?weekend=1">Show the whole weekend</a>' : ''}</p>
+      ${sections}` :
       villages.length ? '<p>No events listed this weekend. <a href="/manage?residents=1">Browse your villages</a> for other dates.</p>' :
       '<p>Join a village to see its weekend events. <a href="/manage?residents=1">Find a village</a></p>'}`);
 }
