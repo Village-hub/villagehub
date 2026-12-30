@@ -17,6 +17,8 @@ The directory keeps a temporary table for opening hours only when that filter is
 
 ### Read the daily usage report
 
+For a before and after comparison, append the earlier baseline date. For example, run `node scripts/d1-usage.mjs uat 2026-12-31 2026-12-29` after 31 December ends in UTC. Repeat separately with production credentials and the production environment. Both days must be complete. The report shows each day's headroom and subtracts the baseline from the later day. A negative `readsPerRequestPercent` means fewer reads per Worker request. It is null if either day has no requests or baseline reads are zero.
+
 Run `node scripts/d1-usage.mjs uat YYYY-MM-DD` or `node scripts/d1-usage.mjs production YYYY-MM-DD` from the repository root. Use the selected account's analytics read token in `CLOUDFLARE_API_TOKEN` in a private shell. For production also set the verified `PRODUCTION_ACCOUNT_ID` and `PRODUCTION_DATABASE_ID`. Keep credentials separate. The command requests [aggregate Cloudflare analytics](https://developers.cloudflare.com/d1/observability/metrics-analytics/) without executing D1 queries or writing data.
 
 Use a complete UTC day for comparisons. Today is marked partial and recent analytics may lag. The account totals cover all its databases. The Village Hub ratio divides the selected database's reads by requests to its application Worker, including requests that never touch D1. This is a traffic comparison, not a per-route measurement. Missing data fails the report.

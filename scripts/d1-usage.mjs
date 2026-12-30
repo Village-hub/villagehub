@@ -79,9 +79,34 @@ export async function usage(environment, date, env, request = fetch, now = new D
   };
 }
 
+export async function compareUsage(environment, date, baselineDate, env, request = fetch, now = new Date()) {
+  if (baselineDate >= date || date >= now.toISOString().slice(0, 10)) {
+    throw Error('Compare two complete UTC days with the baseline first in time.');
+  }
+  const baseline = await usage(environment, baselineDate, env, request, now);
+  const current = await usage(environment, date, env, request, now);
+  const before = baseline.villageHub;
+  const after = current.villageHub;
+  // Use raw totals so a small baseline rounded to 0.00 still gives a meaningful change.
+  const relative = before.requests && after.requests && before.reads
+    ? (after.reads / after.requests) / (before.reads / before.requests) : null;
+  return { baseline, current, change: {
+    accountReads: current.accountReads.used - baseline.accountReads.used,
+    accountWrites: current.accountWrites.used - baseline.accountWrites.used,
+    villageHub: {
+      reads: after.reads - before.reads, writes: after.writes - before.writes,
+      requests: after.requests - before.requests,
+      readsPerRequestPercent: relative === null ? null : Number(((relative - 1) * 100).toFixed(2)),
+    },
+  } };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const report = await usage(process.argv[2], process.argv[3], process.env);
+    const [, , environment, date, baselineDate] = process.argv;
+    const report = baselineDate
+      ? await compareUsage(environment, date, baselineDate, process.env)
+      : await usage(environment, date, process.env);
     console.log(JSON.stringify(report, null, 2));
   } catch (error) {
     console.error(error.message);
