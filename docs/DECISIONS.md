@@ -159,3 +159,9 @@ The maintainer signed off [UAT revision 4ea8af0](https://github.com/Village-hub/
 Keep saved event changes, favourite updates and saved search comparisons on site and private to the account. Use London dates for weekend plans, monthly goals and volunteer requests. Show aggregate challenge progress above the feed and thank the submitter privately. Public recognition remains a separate opt-in research question. Published groups can request help up to 90 days ahead. Reporting opens a draft email with the request reference. No scheduled delivery or additional paid services are required.
 
 Site Owners may approve their own GitHub badge. The same audit record, unique username check and separate visibility choice apply. Self-decline and self-revocation remain unavailable.
+
+## 0.21 beta follow-up
+
+Keep schema 0037 and the existing free infrastructure. Limit eligible favourite updates within each category. Keep the mixed feed ordering because early limits cost more reads on small fixtures. Compare full UTC days by environment using aggregate reads and Worker requests. Keep private pages out of shared caches.
+
+Show a numeric GitHub count only for a linked account. Badge approval remains independent. Display-link environments cannot start OAuth. Share only the public village link, including when the resident has filters applied.
