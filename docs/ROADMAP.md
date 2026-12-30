@@ -45,9 +45,14 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 - [ ] Check milestones with two accounts. Try pending, published, edited, hidden and archived contributions. Confirm privacy, keyboard access and progress text with JavaScript disabled.
 - [x] Smoke and deployment passed for 3ff25be with migration 0032 applied. Sign-off includes the 30-day New badge and simplified village page (#225). Individual participant checks remain open where evidence is outstanding.
 
+## v0.21.0 - Beta follow-up
+
+- [ ] **Help and privacy.** From Help, find My weekend, saved searches and favourite updates. Check the privacy notice explains what is saved and what happens after deleting a search. Find out how to withdraw or report a volunteer request.
+- [ ] **Resident testing.** Use the [beta tasks](BETA.md#v0200-beta-checks) to identify the next usability fixes. Keep public recognition subject to the consent checks below.
+
 ## v0.20.0 - Local discovery and participation
 
-UAT candidate on schema 0037. The boxes below record hands-on checks. Use [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) and synthetic accounts only. Keep UAT email disabled. Record the tested commit and sign-off decision here after review.
+The maintainer signed off [UAT revision 4ea8af0](https://github.com/Village-hub/villagehub/actions/runs/52592311306) on 30 December 2026 for v0.20.0 on schema 0037 and approved production promotion. [Production PR #238](https://github.com/Village-hub/villagehub/pull/238) merged the same tree into main at 15cc8a7. [Production verification](https://github.com/Village-hub/villagehub/actions/runs/52719543700) passed on schema 0037. Individual beta tasks remain open where no separate evidence was recorded. Use [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) and synthetic accounts only. Keep UAT email disabled.
 
 ### Plan the week
 
@@ -71,8 +76,8 @@ UAT candidate on schema 0037. The boxes below record hands-on checks. Use [Tides
 
 ### Release verification
 
-- [ ] Match the UAT workflow SHA to the branch tip, check smoke and deployment, verify 0.20.0 on the health endpoint and exercise a database-backed village page. Follow the [release checks](DEPLOYMENT.md#v0200-release-checks).
-- [ ] Record the maintainer's sign-off against that revision. Production approval is separate.
+- [x] The [UAT workflow](https://github.com/Village-hub/villagehub/actions/runs/52592311306) passed smoke and deployment for [#237](https://github.com/Village-hub/villagehub/pull/237). Health reported 0.20.0. Tideswell and Ways to help returned 200.
+- [x] Sign-off and production approval recorded for 4ea8af0 in [#238](https://github.com/Village-hub/villagehub/pull/238).
 
 ### Beta checks
 
