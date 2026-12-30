@@ -44,6 +44,38 @@ const origin = 'https://village-hub.askewholdings.workers.dev';
 const cookie = async (name, id) => 'vh_session=' + (await createSession(env, name + '@example.org', id)).value;
 const a = await cookie('a', 1);
 const b = await cookie('b', 2);
+// Simulate quota failures before a read and after a successful session check.
+const outages = [];
+const originalError = console.error;
+try {
+  console.error = (...values) => outages.push(...values);
+  for (const [path, write] of [['/', false], ['/manage?saved=1', false], ['/v/hill', false],
+    ['/api/manage/residents/save/listing/1', true]]) {
+    let failures = 0;
+    const unavailable = { ...env, DB: { prepare(sql) {
+      if (write && !sql.includes('INSERT INTO favourite_listings')) return env.DB.prepare(sql);
+      failures++;
+      throw Error(`D1_ERROR: Your account has exceeded D1's free tier daily row ${write ? 'write' : 'read'} limit. private@example.org`);
+    } } };
+    const response = await worker.fetch(new Request(origin + path, {
+      headers: { cookie: a, origin }, method: write ? 'POST' : 'GET', body: write ? new URLSearchParams({ from:'saved' }) : undefined,
+    }), unavailable);
+    assert.equal(response.status, 503, path);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(response.headers.get('Location'), null);
+    assert.equal(response.headers.get('Set-Cookie'), null);
+    const message = await response.text();
+    assert.match(message, write ? /could not confirm your changes/ : /could not load this page/);
+    assert.doesNotMatch(message, /private@example.org|D1_ERROR|Saved privately|<h1>Sign in/);
+    const health = await worker.fetch(new Request(origin + '/api/health'), unavailable);
+    assert.equal(health.status, 200);
+    assert.equal(failures, 1, 'No retries or database calls from health');
+  }
+} finally {
+  console.error = originalError;
+}
+assert.deepEqual(outages, Array(4).fill('database_error'));
+assert.equal(db.prepare('SELECT count(*) n FROM favourite_listings').get().n, 0);
 const request = (path, user, body) => worker.fetch(new Request(origin + path, {
   method: body ? 'POST' : 'GET', headers: { cookie: user, origin }, body,
 }), env);

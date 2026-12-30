@@ -4,6 +4,12 @@
  * changes this module (and the binding config), never business logic.
  */
 
+// Keep SQL mistakes and constraint failures on the ordinary error path.
+export function databaseUnavailable(error) {
+  return /^D1_ERROR:/i.test(error?.message) &&
+    /daily row (read|write) limit|database is overloaded|temporarily unavailable/i.test(error.message);
+}
+
 // Deployment preflight reads Wrangler's migration ledger through the D1 API.
 export const migrationHistorySql = 'SELECT name FROM d1_migrations ORDER BY id';
 
