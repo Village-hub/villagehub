@@ -45,9 +45,26 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 - [ ] Check milestones with two accounts. Try pending, published, edited, hidden and archived contributions. Confirm privacy, keyboard access and progress text with JavaScript disabled.
 - [x] Smoke and deployment passed for 3ff25be with migration 0032 applied. Sign-off includes the 30-day New badge and simplified village page (#225). Individual participant checks remain open where evidence is outstanding.
 
+## v0.21.0 - Beta follow-up
+
+### First priority - keep D1 reads within the free tier
+
+The 29 December 2026 alert reported 78% of the account's daily read allowance, about 3.9 million of 5 million rows. The window ended at 00:00 UTC on 30 December. The alert does not identify a database or establish that Village Hub caused the spike. [Cloudflare counts rows scanned](https://developers.cloudflare.com/d1/platform/pricing/) even when a query returns few results.
+
+- [ ] **Identify the source.** Check [D1 metrics](https://developers.cloudflare.com/d1/observability/metrics-analytics/) for the affected account by database and UTC hour. Separate UAT, production and unrelated databases. Compare the alert day with a typical day and check current usage. If historical detail has expired, record the next representative window. Rank query patterns by total rows read and compare call counts with traffic, crawlers, probes, backups and deployments. Keep account identifiers and raw query values private.
+- [ ] **Measure the busiest paths.** Extend [performance check P09](PERFORMANCE.md) with rows read per request and per day. Start with directory counts, village feeds and calendars, challenge totals, favourite updates and saved search comparisons. Include empty and busy villages. Use synthetic fixtures and SQLite query plans locally. Confirm actual D1 reads using aggregate metrics or sampled rows_read metadata without logging search terms or identities.
+- [ ] **Reduce confirmed waste.** For the largest contributors, test targeted indexes, tighter filters and removal of repeated lookups. Compare reads, writes and latency before and after on the same data. Preserve immediate moderation, expiry and access checks. Keep personalised results out of shared caches.
+- [ ] **Protect availability.** Add regression checks for the costly paths and review account usage at 70% and 90% of the daily allowance. Test a simulated D1 failure locally. Show a temporary availability message instead of empty results or a false save confirmation. Avoid automatic retry loops and keep the health probe independent of D1.
+- [ ] **Release evidence.** Record the baseline and post-change totals by environment, the busiest measured day and remaining headroom. Aim for typical daily reads below 70% of the free allowance at comparable traffic. Investigate any shortfall before considering paid capacity. Keep the £0/month target.
+
+### Resident experience
+
+- [ ] **Help and privacy.** From Help, find My weekend, saved searches and favourite updates. Check the privacy notice explains what is saved and what happens after deleting a search. Find out how to withdraw or report a volunteer request.
+- [ ] **Resident testing.** Use the [beta tasks](BETA.md#v0200-beta-checks) to identify the next usability fixes. Keep public recognition subject to the consent checks below.
+
 ## v0.20.0 - Local discovery and participation
 
-UAT candidate on schema 0037. The boxes below record hands-on checks. Use [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) and synthetic accounts only. Keep UAT email disabled. Record the tested commit and sign-off decision here after review.
+The maintainer signed off [UAT revision 4ea8af0](https://github.com/Village-hub/villagehub/actions/runs/52592311306) on 30 December 2026 for v0.20.0 on schema 0037 and approved production promotion. [Production PR #238](https://github.com/Village-hub/villagehub/pull/238) merged the same tree into main at 15cc8a7. [Production verification](https://github.com/Village-hub/villagehub/actions/runs/52719543700) passed on schema 0037. Individual beta tasks remain open where no separate evidence was recorded. Use [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) and synthetic accounts only. Keep UAT email disabled.
 
 ### Plan the week
 
@@ -71,8 +88,8 @@ UAT candidate on schema 0037. The boxes below record hands-on checks. Use [Tides
 
 ### Release verification
 
-- [ ] Match the UAT workflow SHA to the branch tip, check smoke and deployment, verify 0.20.0 on the health endpoint and exercise a database-backed village page. Follow the [release checks](DEPLOYMENT.md#v0200-release-checks).
-- [ ] Record the maintainer's sign-off against that revision. Production approval is separate.
+- [x] The [UAT workflow](https://github.com/Village-hub/villagehub/actions/runs/52592311306) passed smoke and deployment for [#237](https://github.com/Village-hub/villagehub/pull/237). Health reported 0.20.0. Tideswell and Ways to help returned 200.
+- [x] Sign-off and production approval recorded for 4ea8af0 in [#238](https://github.com/Village-hub/villagehub/pull/238).
 
 ### Beta checks
 

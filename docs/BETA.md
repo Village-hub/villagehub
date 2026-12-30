@@ -2,6 +2,12 @@
 
 Village Hub is already publicly readable. Invite a small group of friends to try the live site. Invitations identify who we ask for feedback. They do not restrict who can see listings or posts.
 
+## v0.20.0 beta checks
+
+Ask a resident to find an activity this weekend, save a search for a place with parking and explain who can see the results. Check whether they can mute a favourite and find a volunteering request using Help. Record where they needed assistance. Leave names, emails and sign-in links out of feedback.
+
+Use synthetic accounts and listings on UAT for publishing, moderation and account deletion. Preview a report email without sending it. Keep weekly delivery disabled.
+
 ## v0.18.0 beta checks
 
 Use the [signed-off checklist](ROADMAP.md#v0180---community-management). Ask participants to spot a temporary closure and find a restored meeting. Keep subscription tests on UAT. Production weekly emails remain disabled.
