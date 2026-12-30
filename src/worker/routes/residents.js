@@ -58,13 +58,22 @@ export async function residentAction(env, email, parts, fields, url) {
   return redirect(dashboard ? manage : '/' + target + 's/' + key + '#bookmark');
 }
 
-export function joinControl(village, email, { joined, total }) {
+export function joinControl(village, email, { joined, total }, villageUrl) {
   return `<div class="residency" id="residency">
     <span>${total} resident${total === 1 ? '' : 's'} joined</span>
     ${email && !joined ? '<span>Join to see updates on your home page. Only the count is public. Joining gives no management access.</span>' : ''}
-    ${!email ? '<a href="/manage?task=join">Sign in to join</a>' :
+    <div class="residency-actions">
+      ${!email ? '<a href="/manage?task=join">Sign in to join</a>' :
       joined ? `<strong>Joined</strong><a href="${manage}">Manage my villages</a>` :
         form('join/' + encodeURIComponent(village.slug), 'Join village')}
+      <details class="village-share">
+        <summary>Share this village</summary>
+        <div class="share-actions">
+          <a data-share="village" href="/">Village link</a>
+          <a href="https://wa.me/?text=${encodeURIComponent(villageUrl)}" rel="noopener noreferrer">Share on WhatsApp</a>
+        </div>
+      </details>
+    </div>
   </div>`;
 }
 
