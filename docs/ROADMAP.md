@@ -47,6 +47,18 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 
 ## v0.21.0 - Beta follow-up
 
+### First priority - keep D1 reads within the free tier
+
+The 29 December 2026 alert reported 78% of the account's daily read allowance, about 3.9 million of 5 million rows. The window ended at 00:00 UTC on 30 December. The alert does not identify a database or establish that Village Hub caused the spike. [Cloudflare counts rows scanned](https://developers.cloudflare.com/d1/platform/pricing/) even when a query returns few results.
+
+- [ ] **Identify the source.** Check [D1 metrics](https://developers.cloudflare.com/d1/observability/metrics-analytics/) for the affected account by database and UTC hour. Separate UAT, production and unrelated databases. Compare the alert day with a typical day and check current usage. If historical detail has expired, record the next representative window. Rank query patterns by total rows read and compare call counts with traffic, crawlers, probes, backups and deployments. Keep account identifiers and raw query values private.
+- [ ] **Measure the busiest paths.** Extend [performance check P09](PERFORMANCE.md) with rows read per request and per day. Start with directory counts, village feeds and calendars, challenge totals, favourite updates and saved search comparisons. Include empty and busy villages. Use synthetic fixtures and SQLite query plans locally. Confirm actual D1 reads using aggregate metrics or sampled rows_read metadata without logging search terms or identities.
+- [ ] **Reduce confirmed waste.** For the largest contributors, test targeted indexes, tighter filters and removal of repeated lookups. Compare reads, writes and latency before and after on the same data. Preserve immediate moderation, expiry and access checks. Keep personalised results out of shared caches.
+- [ ] **Protect availability.** Add regression checks for the costly paths and review account usage at 70% and 90% of the daily allowance. Test a simulated D1 failure locally. Show a temporary availability message instead of empty results or a false save confirmation. Avoid automatic retry loops and keep the health probe independent of D1.
+- [ ] **Release evidence.** Record the baseline and post-change totals by environment, the busiest measured day and remaining headroom. Aim for typical daily reads below 70% of the free allowance at comparable traffic. Investigate any shortfall before considering paid capacity. Keep the £0/month target.
+
+### Resident experience
+
 - [ ] **Help and privacy.** From Help, find My weekend, saved searches and favourite updates. Check the privacy notice explains what is saved and what happens after deleting a search. Find out how to withdraw or report a volunteer request.
 - [ ] **Resident testing.** Use the [beta tasks](BETA.md#v0200-beta-checks) to identify the next usability fixes. Keep public recognition subject to the consent checks below.
 
