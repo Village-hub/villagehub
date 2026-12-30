@@ -32,12 +32,7 @@ import { digestSubject, digestText, digestAvailable } from '../lib/digest.js';
 export async function handleManage(request, env) {
   const url = new URL(request.url);
   const cookies = parseCookies(request.headers.get('cookie') || '');
-  let email = null;
-  try {
-    email = await verifySession(env, cookies[SESSION_COOKIE]);
-  } catch (err) {
-    console.error('session_verification_failed:manage');
-  }
+  const email = await verifySession(env, cookies[SESSION_COOKIE]);
   if (!email) return renderLogin(url, env, cookies.vh_inbox);
   if (url.searchParams.get('home-village') === '1') return homeVillagePage(request, env, email, url);
   const showContributions = url.searchParams.get('contributions') === '1';
