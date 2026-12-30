@@ -64,8 +64,8 @@ export async function contributionPanel(env, email, url) {
   const categories = [
     ['Reviews written', c.written], ['Review updates', c.edits],
     ['Businesses suggested', c.businesses], ['Clubs and community groups suggested', c.groups],
-    ['GitHub contributions', c.login ? c.merged + c.issues + c.reviewed : 0],
   ];
+  if (c.login) categories.push(['GitHub contributions', c.merged + c.issues + c.reviewed]);
   const total = categories.reduce((sum, [, count]) => sum + count, 0);
   const result = url.searchParams.get('result');
   return `<h2>My contributions</h2>
@@ -81,7 +81,10 @@ export async function contributionPanel(env, email, url) {
     </section>` : ''}
     <section class="card"><h2>${total} ${total === 1 ? 'contribution' : 'contributions'} in total</h2>
       <dl class="contribution-counts">${categories.map(([label, count]) =>
-        `<div><dt>${label}</dt><dd>${count}</dd></div>`).join('')}</dl>
+        `<div><dt>${label}</dt><dd>${count}</dd></div>`).join('')}
+        ${c.login ? '' : `<div><dt>GitHub contributions</dt><dd><a href="#github-counts">${enabled(env) ? 'Not linked' : 'Unavailable'}</a></dd></div>`}
+      </dl>
+      ${c.login ? '' : '<p>This total excludes GitHub activity. A contributor badge does not link your account.</p>'}
       <p>Pending and published suggestions count once, even if someone else manages the page. Rejected, removed or hidden items and suspended villages do not count.</p>
       <p>We count published reviews and changes you make to them. Suggestion and edit tracking began in v0.15.</p>
     </section>
@@ -91,7 +94,7 @@ export async function contributionPanel(env, email, url) {
       ${pending.length > 10 ? `<a href="${page}&amp;before=${pending[9].id}">Older suggestions</a>` : ''}
       ${cursor ? `<a href="${page}">Latest suggestions</a>` : ''}
     </section>
-    <section class="card"><h2>GitHub</h2>${githubPanel(env, url, c)}</section>`;
+    <section class="card" id="github-counts" tabindex="-1"><h2>GitHub</h2>${githubPanel(env, url, c)}</section>`;
 }
 
 async function githubJson(url, options) {

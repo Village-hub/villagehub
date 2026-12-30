@@ -62,6 +62,8 @@ The 29 December 2026 alert reported 78% of the account's daily read allowance, a
 
 ### Resident experience
 
+- [ ] **GitHub contribution counts.** In My contributions, verify display-link UAT shows Unavailable for unlinked accounts. Before production sign-off verify both GitHub OAuth settings and the apex callback in the deployment guide. With an authorised account, compare merged PRs, issues opened and other people's PRs reviewed against Village-hub/villagehub. Refresh twice without double counting. Check a linked account with no activity shows zero. Unlink and confirm the private count disappears independently of badge approval.
+
 - [ ] **Help and privacy.** From Help, find My weekend, saved searches and favourite updates. Check the privacy notice explains what is saved and what happens after deleting a search. Find out how to withdraw or report a volunteer request.
 - [ ] **Resident testing.** Use the [beta tasks](BETA.md#v0200-beta-checks) to identify the next usability fixes. Keep public recognition subject to the consent checks below.
 
