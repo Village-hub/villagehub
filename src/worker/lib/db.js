@@ -1226,24 +1226,23 @@ export function upcoming(env, villageId, limit) {
   return getAll(env, eventQuery + " AND e.starts_at >= datetime('now') ORDER BY e.starts_at LIMIT ?", [villageId, limit]);
 }
 
-// The range join uses the village/start index, with actual London midnights
-// (including 23- and 25-hour days). Never transfer all event bodies for a grid.
+// Scan one indexed month. Bucket only matching events at the actual London
+// midnights, including 23- and 25-hour days. Empty months need no day rows.
 function dayCounts(villageId, organiser, boundaries) {
-  return { sql: `WITH days AS (
-      SELECT key + 1 AS day, value AS start, lead(value) OVER (ORDER BY key) AS finish
-      FROM json_each(?)
-    ) SELECT day, count(*) AS count FROM days JOIN events e
-      ON e.village_id=? AND e.starts_at >= days.start AND e.starts_at < days.finish
-      WHERE (? IS NULL OR e.listing_id=?) GROUP BY day`,
-    params: [JSON.stringify(boundaries), villageId, organiser, organiser] };
+  const cutoffs = boundaries.slice(1, -1);
+  const cases = cutoffs.map((_, i) => `WHEN e.starts_at < ? THEN ${i + 1}`).join(' ');
+  return { sql: `SELECT CASE ${cases} ELSE ${boundaries.length - 1} END AS day, count(*) AS count
+      FROM events e WHERE e.village_id=? AND e.starts_at>=? AND e.starts_at<?
+      ${organiser === null ? '' : 'AND e.listing_id=?'} GROUP BY day`,
+    params: [...cutoffs, villageId, boundaries[0], boundaries.at(-1), ...(organiser === null ? [] : [organiser])] };
 }
 
 export async function calendarPage(env, villageId, organiser, from, until, boundaries, offset, size) {
   const queries = [
     { sql: `SELECT l.id, l.title FROM listings l WHERE l.village_id=?
         AND l.status='published' AND l.archived_at IS NULL
-        AND (l.id=? OR l.id IN (SELECT listing_id FROM events WHERE village_id=?))
-        ORDER BY l.title COLLATE NOCASE, l.id`, params: [villageId, organiser, villageId] },
+        AND (l.id=? OR EXISTS (SELECT 1 FROM events e WHERE e.listing_id=l.id AND e.village_id=l.village_id))
+        ORDER BY l.title COLLATE NOCASE, l.id`, params: [villageId, organiser] },
     { sql: 'SELECT e.id,e.title,e.starts_at,e.ends_at,e.location' + eventSource +
         ` AND (? IS NULL OR l.id=?) AND e.starts_at>=? AND e.starts_at<?
           ORDER BY e.starts_at,e.id LIMIT ? OFFSET ?`,
