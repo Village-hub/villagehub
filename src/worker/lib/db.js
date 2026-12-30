@@ -534,10 +534,13 @@ export function directoryQueries(villageId, { query, kind, category, clock, page
       OR ((hours->>'second') <= ? AND ? < (hours->>'finish'))`;
     params.push(clock.local, clock.local, clock.local, clock.local);
   }
-  const candidates = `WITH candidates AS MATERIALIZED (
+  // Compute opening hours once per candidate only when requested. Saved
+  // searches have a single consumer and do not need a separate paging table.
+  const candidates = `WITH candidates AS ${clock ? 'MATERIALIZED' : 'NOT MATERIALIZED'} (
         SELECT l.id,l.title,l.featured,c.sort_order,c.name${slot}
         ${directorySource} ${where.map(test => ' AND ' + test).join('')}
-      ), matches AS MATERIALIZED (SELECT id,title,featured,sort_order,name FROM candidates ${active})`;
+      ), matches AS ${matchesOnly ? 'NOT MATERIALIZED' : 'MATERIALIZED'} (
+        SELECT id,title,featured,sort_order,name FROM candidates ${active})`;
   if (matchesOnly) return { sql: candidates + ' SELECT id,title FROM matches ORDER BY title,id', params };
   const order = 'sort_order, name, featured DESC, title, id';
   return [
@@ -621,7 +624,9 @@ function publicPostsQuery(villageId, limit, listingId = null, browse = null) {
   const filter = browse?.filter || 'all';
   // Group upcoming and recent items in threes so a long series cannot bury
   // updates. A sparse side leaves room for the other to fill the page.
-  const timeline = browse ? `ranked AS (
+  // Posts alone have no future partition. Skip window ranking in that view.
+  const timeline = filter === 'posts' ? 'SELECT * FROM visible ORDER BY featured DESC,' :
+    browse ? `, ranked AS (
     SELECT *, CASE WHEN starts_at >= datetime('now') THEN 1 ELSE 0 END AS future
     FROM visible
   ), timeline AS (
@@ -629,7 +634,7 @@ function publicPostsQuery(villageId, limit, listingId = null, browse = null) {
       CASE WHEN future THEN starts_at END ASC, coalesce(starts_at, created_at) DESC,
       id DESC, starts_at IS NULL DESC) - 1) / 3 AS block FROM ranked
   ) SELECT * FROM timeline ORDER BY featured DESC, block, future DESC,` :
-  `next_events AS (
+  `, next_events AS (
     SELECT * FROM visible WHERE starts_at >= datetime('now') ORDER BY starts_at, id LIMIT 5
   ), timeline AS (
     SELECT * FROM next_events UNION ALL
@@ -644,7 +649,7 @@ function publicPostsQuery(villageId, limit, listingId = null, browse = null) {
     LEFT JOIN listings l ON l.id = a.listing_id AND l.village_id = ?
     WHERE (a.listing_id IS NULL OR (l.status = 'published' AND l.archived_at IS NULL))
       AND (? IS NULL OR a.listing_id = ?)
-  ), ${timeline}
+  ) ${timeline}
     CASE WHEN starts_at >= datetime('now') THEN starts_at END ASC NULLS LAST,
     coalesce(starts_at, created_at) DESC, id DESC, starts_at IS NULL DESC LIMIT ? OFFSET ?`, params: [villageId, filter, villageId, filter, villageId, listingId, listingId,
     ...(browse ? [] : [listingId]), limit, browse?.offset || 0] };

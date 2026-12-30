@@ -1,22 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { getPlatformProxy } from 'wrangler';
+import { withLocalD1 } from './local-read-fixture.mjs';
 import { calendarPage } from '../src/worker/lib/db.js';
 import { londonMidnights } from '../src/worker/lib/dates.js';
 
-// A private local binding, independent of the checkout's D1, secrets and dev server.
-const dir = mkdtempSync(join(tmpdir(), 'vh-calendar-'));
-const configPath = join(dir, 'wrangler.json');
-writeFileSync(configPath, JSON.stringify({
-  name: 'calendar-check', compatibility_date: '2026-01-01',
-  d1_databases: [{ binding: 'DB', database_name: 'fixture', database_id: 'local-only' }],
-}));
-let proxy;
-try {
-  proxy = await getPlatformProxy({ configPath, persist: false });
-  const db = proxy.env.DB;
+await withLocalD1(async db => {
   const bounds = londonMidnights('2026-12');
   let reads;
   const env = { DB: {
@@ -49,7 +36,4 @@ CREATE INDEX idx_listings_village_status ON listings(village_id,status);`);
       assert.ok(organisers <= listings + 12, 'Organiser reads should not scale with event history');
     }
   }
-} finally {
-  await proxy?.dispose();
-  rmSync(dir, { recursive: true, force: true });
-}
+});

@@ -1,5 +1,18 @@
 # Workers performance and page speed backlog
 
+## 0.21 directory and feed reads
+
+Run `node scripts/measure-directory-reads.mjs` for an isolated D1 check with 0, 8 and 500 published listings. Each listing has one post, the same category and the dog-friendly facility. The table shows local rows read for individual statements, excluding unrelated page sections.
+
+| Statement | 8 before | 8 after | 500 before | 500 after |
+| --- | ---: | ---: | ---: | ---: |
+| First directory page, up to 24 results | 65 | 57 | 3,049 | 2,549 |
+| Saved search for dog-friendly listings | 40 | 16 | 2,500 | 1,000 |
+| Posts tab, up to 11 results | 50 | 24 | 3,002 | 1,500 |
+| Mixed feed with no events | 50 | 50 | 3,002 | 3,002 |
+
+The directory keeps a temporary table for opening hours only when that filter is active. Saved searches skip the separate paging table. The posts tab skips ranking by future and past activity. The mixed feed still needs that ordering. Category counts and pins are measured separately. Compare these local results with actual query insights after deployment.
+
 ## 0.21 D1 calendar reads
 
 ### Read the daily usage report
