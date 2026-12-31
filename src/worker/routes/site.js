@@ -46,7 +46,7 @@ export function handleHelp(request, env) {
       <p>Open <a href="/manage?weekend=1">My weekend</a> to see events in villages you have joined. Check for overlapping saved events. Downloading the calendar includes saved events across those villages, even when you filter the view. Cancelled events are left out.</p>
       <h3 id="saved-searches">Saved searches</h3>
       <p>Looking for somewhere dog friendly with parking? Choose both facilities in the village directory, search and select Save this search. Choose up to five villages. Reopen the search in <a href="/manage?saved=1#searches">Saved searches</a> to see new matches.</p>
-      <p>Choose Delete beside a search to remove its filters and match history. Your favourites and saved events stay in Saved items. <a href="/privacy#saved-data">What we save about your searches</a></p>
+      <p>Choose Delete beside a search, then Delete search to remove its filters and match history. Your favourites and saved events stay in Saved items. <a href="/privacy#saved-data">What we save about your searches</a></p>
       <h3 id="favourite-updates">Updates from favourites</h3>
       <p>Choose Add to favourites on a business or group page. In <a href="/manage?saved=1#favourites">Saved items</a>, expand Updates from favourites to see posts, closures and events. Mute updates keeps the favourite. Choose Unmute updates to see it here again.</p>
     </section>
