@@ -96,7 +96,7 @@ db.exec(`SAVEPOINT volunteering;
   UPDATE listings SET owner_user_id=1 WHERE id=1;
   INSERT INTO listing_owners(listing_id,user_id) VALUES (1,1),(10,1),(11,1),(12,1);`);
 const centre = await get('/help', '');
-for (const topic of ['saved','volunteering']) {
+for (const topic of ['saved','saved-searches','favourite-updates','volunteering']) {
   assert.ok(centre.includes('href="#' + topic + '"'));
   assert.ok(centre.includes('id="' + topic + '"'));
 }
@@ -104,6 +104,11 @@ assert.match(centre, /href="\/manage\?weekend=1"/);
 assert.match(centre, /href="\/manage\?saved=1#searches"/);
 assert.match(centre, /href="\/manage\?saved=1#favourites"/);
 const privacy = await get('/privacy', '');
+assert.match(centre, /href="\/privacy#saved-data"/);
+assert.match(centre, /Report this request by email/);
+assert.match(centre, /Withdraw request/);
+assert.match(privacy, /id="saved-data"/);
+assert.match(privacy, /other searches, favourites and saved events unchanged/);
 assert.match(privacy, /Saved searches are private/);
 assert.match(privacy, /An expired record can remain/);
 const help = '/v/hill/volunteer';
@@ -373,6 +378,10 @@ db.exec("UPDATE villages SET status='suspended' WHERE id=2; UPDATE listings SET 
 assert.match(await get(resultPath), /No matches/);
 db.exec('ROLLBACK TO search_data; RELEASE search_data');
 await search('delete/1');
+assert.equal(db.prepare('SELECT count(*) n FROM saved_searches WHERE id=1').get().n, 0);
+const afterDelete = await get('/manage?saved=1');
+assert.match(afterDelete, /Favourites \(1\)/);
+assert.match(afterDelete, /Saved events \(1\)/);
 assert.equal((await search('open/1')).headers.get('Location'), '/manage?saved=1#searches');
 await search('save', a, criteria);
 assert.equal(db.prepare('SELECT count(*) n FROM saved_searches').get().n, 1);
