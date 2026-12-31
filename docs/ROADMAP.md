@@ -45,7 +45,18 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 - [ ] Check milestones with two accounts. Try pending, published, edited, hidden and archived contributions. Confirm privacy, keyboard access and progress text with JavaScript disabled.
 - [x] Smoke and deployment passed for 3ff25be with migration 0032 applied. Sign-off includes the 30-day New badge and simplified village page (#225). Individual participant checks remain open where evidence is outstanding.
 
+## v0.22.0 - Resident controls and recovery
+
+Start with actions residents can take by mistake. Keep personal choices private, support keyboard use without JavaScript and use the existing hosting plan.
+
+- [ ] **Saved searches ([#253](https://github.com/Village-hub/villagehub/pull/253)).** Open a search in one step. Expand Delete, review the consequences and close it without changing anything. Confirm deletion and check that other searches, saved events and favourites remain.
+- [ ] **Leaving a village.** Review the current journey with a home village and a weekly subscription. Explain which settings will be lost before the resident leaves. Check that saved items survive and rejoining does not restart emails. Use local fixtures for email checks.
+- [ ] **Returning after sign-in.** Test opening saved plans and searches while signed out. Check that sign-in returns residents to the intended private page without exposing filters in public links.
+- [ ] **Operational follow-up.** Compare D1 reads and writes for each environment on 31 December with 29 December. Record deployment times because 31 December includes multiple revisions. Compare the first full day of 0.21 separately. Verify OAuth availability before testing GitHub counts with a consenting linked account.
+
 ## v0.21.0 - Beta follow-up
+
+The maintainer signed off [UAT cbc2c50](https://github.com/Village-hub/villagehub/actions/runs/52936687902) on 31 December 2026 and approved [promotion #252](https://github.com/Village-hub/villagehub/pull/252) on schema 0037. Individual checks remain open where evidence is pending.
 
 ### UAT sign-off
 
