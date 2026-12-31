@@ -202,7 +202,7 @@ const start = async () => {
   return '/manage?github_callback=1&code=example&state='+params.get('state');
 };
 const originalFetch = globalThis.fetch;
-let incomplete=false, calls=0;
+let incomplete=false, calls=0, noActivity=false;
 globalThis.fetch = async (address, options) => {
   calls++;
   const url = new URL(address);
@@ -214,9 +214,11 @@ globalThis.fetch = async (address, options) => {
   if (url.pathname==='/user') return Response.json({ id:900, login:'demo-user' });
   const q=url.searchParams.get('q');
   assert.match(q,/^repo:Village-hub\/villagehub /);
-  return Response.json({ total_count:q.includes('is:issue')?2:q.includes('reviewed-by:')?3:1, incomplete_results:incomplete });
+  return Response.json({ total_count:noActivity?0:q.includes('is:issue')?2:q.includes('reviewed-by:')?3:1, incomplete_results:incomplete });
 };
 try {
+  assert.match(await stats(0), /href="#github-counts">Unavailable/);
+  assert.match(await (await github(path)).text(), /href="#github-counts">Not linked/);
   const link=await start();
   assert.match((await github(link,b)).headers.get('Location'),/failed/);
   assert.equal(calls,0);
@@ -224,6 +226,7 @@ try {
   assert.match((await github(link)).headers.get('Location'),/failed/);
   assert.equal(calls,5);
   assert.match(await stats(6), /demo-user/);
+  assert.match(await stats(6), /GitHub contributions<\/dt><dd>6<\/dd>/);
   assert.doesNotMatch(await stats(0,b),/demo-user/);
   assert.match((await github(await start())).headers.get('Location'),/saved/);
   await stats(6);
@@ -235,6 +238,10 @@ try {
   assert.match((await github(outstanding)).headers.get('Location'),/failed/);
   await stats(0);
   incomplete=false;
+  noActivity=true;
+  await github(await start());
+  assert.match(await stats(0), /GitHub contributions<\/dt><dd>0<\/dd>/);
+  noActivity=false;
   await github(await start());
   await stats(6);
 } finally { globalThis.fetch=originalFetch; }
