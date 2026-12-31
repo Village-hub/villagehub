@@ -11,6 +11,8 @@ Run `node scripts/measure-directory-reads.mjs` for an isolated D1 check with 0, 
 | Posts tab, up to 11 results | 50 | 24 | 3,002 | 1,500 |
 | Mixed feed with no events | 50 | 50 | 3,002 | 3,002 |
 
+A second fixture gives one favourite listing 0, 8 or 500 posts and an equal number of upcoming events. Limiting each category to five eligible updates before combining them changed reads from 11 to 12, 103 to 65 and 4,039 to 1,049 respectively. The unchanged mixed village feed read 3, 99 and 6,003 rows. Early limits increased reads on small feeds in local trials.
+
 The directory keeps a temporary table for opening hours only when that filter is active. Saved searches skip the separate paging table. The posts tab skips ranking by future and past activity. The mixed feed still needs that ordering. Category counts and pins are measured separately. Compare these local results with actual query insights after deployment.
 
 ## 0.21 D1 calendar reads
