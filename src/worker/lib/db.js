@@ -4,6 +4,12 @@
  * changes this module (and the binding config), never business logic.
  */
 
+// Keep SQL mistakes and constraint failures on the ordinary error path.
+export function databaseUnavailable(error) {
+  return /^D1_ERROR:/i.test(error?.message) &&
+    /daily row (read|write) limit|database is overloaded|temporarily unavailable/i.test(error.message);
+}
+
 // Deployment preflight reads Wrangler's migration ledger through the D1 API.
 export const migrationHistorySql = 'SELECT name FROM d1_migrations ORDER BY id';
 
@@ -293,25 +299,28 @@ export function favouriteUpdates(env, email, from, until, today, endDate) {
     FROM favourite_listings f JOIN users u ON u.id=f.user_id
     JOIN listings l ON l.id=f.listing_id JOIN villages v ON v.id=l.village_id
     WHERE u.email=? AND f.muted=0 AND v.status='active' AND l.status='published' AND l.archived_at IS NULL
-  ), updates AS (
+  ), recent AS (
     SELECT s.id AS listing_id,'posts' AS category,p.id AS target,substr(p.body,1,180) AS label,p.created_at AS stamp
     FROM sources s JOIN posts p ON p.listing_id=s.id AND p.village_id=s.village_id
     WHERE p.created_at>=datetime(?,'-30 days') AND p.created_at<=?
-    UNION ALL
+    ORDER BY p.created_at DESC,p.id DESC LIMIT 5
+  ), upcoming AS (
     SELECT s.id,'events',e.id,e.title,e.starts_at
     FROM sources s JOIN events e ON e.listing_id=s.id AND e.village_id=s.village_id
     WHERE e.cancelled=0 AND e.starts_at>=? AND e.starts_at<?
-    UNION ALL
+    ORDER BY e.starts_at,e.id DESC LIMIT 5
+  ), closures AS (
     SELECT s.id,'listings',s.id,json_extract(x.value,'$.until'),json_extract(x.value,'$.from')
     FROM sources s JOIN json_each(s.profile_json,'$.exceptions') x
     WHERE coalesce(json_extract(x.value,'$.start'),'')='' AND json_extract(x.value,'$.until')>=?
       AND json_extract(x.value,'$.from')<?
-  ), ranked AS (
-    SELECT *,row_number() OVER (PARTITION BY category ORDER BY
-      CASE WHEN category='posts' THEN stamp END DESC, stamp, target DESC) AS position FROM updates
+    ORDER BY json_extract(x.value,'$.from'),s.id DESC LIMIT 5
+  ), updates AS (
+    SELECT * FROM recent UNION ALL SELECT * FROM upcoming UNION ALL SELECT * FROM closures
   )
-  SELECT r.*,s.source,s.kind,s.name,s.slug,s.county,s.place FROM ranked r JOIN sources s ON s.id=r.listing_id
-    WHERE position<=5 ORDER BY category DESC,position`, [email, from, from, from, until, today, endDate]);
+  SELECT r.*,s.source,s.kind,s.name,s.slug,s.county,s.place FROM updates r JOIN sources s ON s.id=r.listing_id
+    ORDER BY r.category DESC, CASE WHEN r.category='posts' THEN r.stamp END DESC,
+      r.stamp,r.target DESC`, [email, from, from, from, until, today, endDate]);
 }
 
 export function savedItems(env, email) {
@@ -528,10 +537,13 @@ export function directoryQueries(villageId, { query, kind, category, clock, page
       OR ((hours->>'second') <= ? AND ? < (hours->>'finish'))`;
     params.push(clock.local, clock.local, clock.local, clock.local);
   }
-  const candidates = `WITH candidates AS MATERIALIZED (
+  // Compute opening hours once per candidate only when requested. Saved
+  // searches have a single consumer and do not need a separate paging table.
+  const candidates = `WITH candidates AS ${clock ? 'MATERIALIZED' : 'NOT MATERIALIZED'} (
         SELECT l.id,l.title,l.featured,c.sort_order,c.name${slot}
         ${directorySource} ${where.map(test => ' AND ' + test).join('')}
-      ), matches AS MATERIALIZED (SELECT id,title,featured,sort_order,name FROM candidates ${active})`;
+      ), matches AS ${matchesOnly ? 'NOT MATERIALIZED' : 'MATERIALIZED'} (
+        SELECT id,title,featured,sort_order,name FROM candidates ${active})`;
   if (matchesOnly) return { sql: candidates + ' SELECT id,title FROM matches ORDER BY title,id', params };
   const order = 'sort_order, name, featured DESC, title, id';
   return [
@@ -615,7 +627,9 @@ function publicPostsQuery(villageId, limit, listingId = null, browse = null) {
   const filter = browse?.filter || 'all';
   // Group upcoming and recent items in threes so a long series cannot bury
   // updates. A sparse side leaves room for the other to fill the page.
-  const timeline = browse ? `ranked AS (
+  // Posts alone have no future partition. Skip window ranking in that view.
+  const timeline = filter === 'posts' ? 'SELECT * FROM visible ORDER BY featured DESC,' :
+    browse ? `, ranked AS (
     SELECT *, CASE WHEN starts_at >= datetime('now') THEN 1 ELSE 0 END AS future
     FROM visible
   ), timeline AS (
@@ -623,7 +637,7 @@ function publicPostsQuery(villageId, limit, listingId = null, browse = null) {
       CASE WHEN future THEN starts_at END ASC, coalesce(starts_at, created_at) DESC,
       id DESC, starts_at IS NULL DESC) - 1) / 3 AS block FROM ranked
   ) SELECT * FROM timeline ORDER BY featured DESC, block, future DESC,` :
-  `next_events AS (
+  `, next_events AS (
     SELECT * FROM visible WHERE starts_at >= datetime('now') ORDER BY starts_at, id LIMIT 5
   ), timeline AS (
     SELECT * FROM next_events UNION ALL
@@ -638,7 +652,7 @@ function publicPostsQuery(villageId, limit, listingId = null, browse = null) {
     LEFT JOIN listings l ON l.id = a.listing_id AND l.village_id = ?
     WHERE (a.listing_id IS NULL OR (l.status = 'published' AND l.archived_at IS NULL))
       AND (? IS NULL OR a.listing_id = ?)
-  ), ${timeline}
+  ) ${timeline}
     CASE WHEN starts_at >= datetime('now') THEN starts_at END ASC NULLS LAST,
     coalesce(starts_at, created_at) DESC, id DESC, starts_at IS NULL DESC LIMIT ? OFFSET ?`, params: [villageId, filter, villageId, filter, villageId, listingId, listingId,
     ...(browse ? [] : [listingId]), limit, browse?.offset || 0] };
@@ -1226,24 +1240,23 @@ export function upcoming(env, villageId, limit) {
   return getAll(env, eventQuery + " AND e.starts_at >= datetime('now') ORDER BY e.starts_at LIMIT ?", [villageId, limit]);
 }
 
-// The range join uses the village/start index, with actual London midnights
-// (including 23- and 25-hour days). Never transfer all event bodies for a grid.
+// Scan one indexed month. Bucket only matching events at the actual London
+// midnights, including 23- and 25-hour days. Empty months need no day rows.
 function dayCounts(villageId, organiser, boundaries) {
-  return { sql: `WITH days AS (
-      SELECT key + 1 AS day, value AS start, lead(value) OVER (ORDER BY key) AS finish
-      FROM json_each(?)
-    ) SELECT day, count(*) AS count FROM days JOIN events e
-      ON e.village_id=? AND e.starts_at >= days.start AND e.starts_at < days.finish
-      WHERE (? IS NULL OR e.listing_id=?) GROUP BY day`,
-    params: [JSON.stringify(boundaries), villageId, organiser, organiser] };
+  const cutoffs = boundaries.slice(1, -1);
+  const cases = cutoffs.map((_, i) => `WHEN e.starts_at < ? THEN ${i + 1}`).join(' ');
+  return { sql: `SELECT CASE ${cases} ELSE ${boundaries.length - 1} END AS day, count(*) AS count
+      FROM events e WHERE e.village_id=? AND e.starts_at>=? AND e.starts_at<?
+      ${organiser === null ? '' : 'AND e.listing_id=?'} GROUP BY day`,
+    params: [...cutoffs, villageId, boundaries[0], boundaries.at(-1), ...(organiser === null ? [] : [organiser])] };
 }
 
 export async function calendarPage(env, villageId, organiser, from, until, boundaries, offset, size) {
   const queries = [
     { sql: `SELECT l.id, l.title FROM listings l WHERE l.village_id=?
         AND l.status='published' AND l.archived_at IS NULL
-        AND (l.id=? OR l.id IN (SELECT listing_id FROM events WHERE village_id=?))
-        ORDER BY l.title COLLATE NOCASE, l.id`, params: [villageId, organiser, villageId] },
+        AND (l.id=? OR EXISTS (SELECT 1 FROM events e WHERE e.listing_id=l.id AND e.village_id=l.village_id))
+        ORDER BY l.title COLLATE NOCASE, l.id`, params: [villageId, organiser] },
     { sql: 'SELECT e.id,e.title,e.starts_at,e.ends_at,e.location' + eventSource +
         ` AND (? IS NULL OR l.id=?) AND e.starts_at>=? AND e.starts_at<?
           ORDER BY e.starts_at,e.id LIMIT ? OFFSET ?`,

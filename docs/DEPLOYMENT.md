@@ -3,9 +3,20 @@
 How code travels from idea to production, and the exact commands for each deploy.
 Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
+## v0.21.0 release checks
+
+Before requesting sign-off, confirm the candidate includes #244 through #250. Check the latest UAT merge revision against the successful smoke and deployment logs. Verify the UAT account and D1 binding, the existing ledger through 0037_volunteering.sql, [health version](https://uat.villagehub.uk/api/health) 0.21.0 and the database-backed [Tideswell page](https://uat.villagehub.uk/derbyshire/tideswell). No new migration is planned. Keep UAT email disabled and use synthetic accounts.
+
+1. Check Share this village beside Join village on desktop and mobile. Share a filtered page and confirm the link omits filters. Repeat after joining.
+2. Find My weekend through Help. Filter by village and day, check cancellations separately and clear the filters. Delete a saved search and verify favourites and saved events remain. Mute a favourite and verify its updates disappear.
+3. Verify unlinked GitHub counts show Unavailable in display-link mode. Check linked counts with a test identity only in an OAuth-enabled environment. Keep badge approval separate.
+4. Run the [daily comparison](PERFORMANCE.md#read-the-daily-usage-report) for UAT and production separately against 29 December. Record the first complete UTC day after the calendar fix and the deployed revision for each environment. Distinguish that result from any later changes deployed during the day. Review reads per request and remaining read and write allowances before sign-off.
+
+Production requires separate approval after UAT sign-off. Verify the production account, database, backup and ledger before promotion. Check the deployed revision and run `node scripts/check-beta.mjs 0.21.0`. For rollback restore the v0.20.0 Worker and matching assets on schema 0037.
+
 ## v0.20.0 release checks
 
-The candidate awaits sign-off. Confirm the UAT workflow ran for the latest merge into uat, passed smoke checks, verified the UAT target and applied the migration ledger through 0037_volunteering.sql. Confirm the verified revision in the deployment log, [health version](https://uat.villagehub.uk/api/health) 0.20.0 and [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) including [Ways to help](https://uat.villagehub.uk/derbyshire/tideswell/volunteer). Use synthetic accounts for the [sign-off checklist](ROADMAP.md#v0200---local-discovery-and-participation). Keep UAT email disabled.
+The maintainer signed off [UAT revision 4ea8af0](https://github.com/Village-hub/villagehub/actions/runs/52592311306) on 30 December 2026 for v0.20.0 on schema 0037 and approved production promotion. [Production PR #238](https://github.com/Village-hub/villagehub/pull/238) merged the same tree into main at 15cc8a7. [Production verification](https://github.com/Village-hub/villagehub/actions/runs/52719543700) passed on schema 0037. Confirm the UAT workflow ran for the latest merge into uat, passed smoke checks, verified the UAT target and applied the migration ledger through 0037_volunteering.sql. Confirm the verified revision in the deployment log, [health version](https://uat.villagehub.uk/api/health) 0.20.0 and [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) including [Ways to help](https://uat.villagehub.uk/derbyshire/tideswell/volunteer). Use synthetic accounts for the [sign-off checklist](ROADMAP.md#v0200---local-discovery-and-participation). Keep UAT email disabled.
 
 After sign-off and separate production approval, check the production account and D1 binding, back up the database and confirm the existing ledger through 0032. Apply 0033 to 0037 in order before the Worker. If already applied, verify the ledger and do not replay migrations. Keep weekly delivery off pending operator checks. Verify the exact production revision and run `node scripts/check-beta.mjs 0.20.0`. If rollback is needed, restore the v0.19.0 Worker and matching assets, keep the additive schema and verify erasure of saved searches for any accounts deleted during rollback.
 

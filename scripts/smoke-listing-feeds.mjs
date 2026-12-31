@@ -1,4 +1,5 @@
-import { discoveryWindow } from '../src/worker/lib/dates.js';
+import { discoveryWindow, londonMidnights, parseUtc, toUtcString } from '../src/worker/lib/dates.js';
+import { calendarPage } from '../src/worker/lib/db.js';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -47,6 +48,25 @@ assert.equal(previewHome.headers.get('X-Robots-Tag'), 'noindex, nofollow');
 const previewBody = await previewHome.text();
 const fallbackHome = await fetchPreview('/v/hill', { headers: { cookie: 'unrelated=1' } });
 assert.equal(await fallbackHome.text(), previewBody);
+// Exercise both UK clock changes and every midnight, including the month edges.
+db.exec('SAVEPOINT calendar_reads');
+const batchesBeforeCalendar = homeBatches;
+const addDate = db.prepare("INSERT INTO events(village_id,listing_id,title,starts_at) VALUES(1,?,'Meeting',?)");
+for (const month of ['2026-03', '2026-10', '2028-02']) {
+  db.exec('DELETE FROM events');
+  const bounds = londonMidnights(month);
+  for (const midnight of bounds) {
+    addDate.run(1, midnight);
+    addDate.run(2, toUtcString(parseUtc(midnight) - 1000));
+  }
+  for (const organiser of [null, 1, 2]) {
+    const page = await calendarPage(env, 1, organiser, bounds[0], bounds.at(-1), bounds, 0, 10);
+    assert.deepEqual(page.counts.map(r => [r.day, r.count]), bounds.slice(1).map((_, i) => [i+1, organiser ? 1 : 2]));
+    assert.equal(page.choices.length, 2);
+  }
+}
+db.exec('ROLLBACK TO calendar_reads; RELEASE calendar_reads');
+homeBatches = batchesBeforeCalendar;
 assert.equal((await fetchPreview('/missing-village')).status, 404);
 db.exec("UPDATE villages SET status='suspended' WHERE slug='hill'");
 assert.equal((await fetchPreview('/v/hill')).status, 403);
@@ -364,6 +384,12 @@ assert.match(mixed, /Village event 1/);
 assert.ok(mixed.includes('q=hill&amp;feed=all&amp;page=2#village-feed'));
 const posts = await feed('/?feed=posts');
 assert.doesNotMatch(posts, /Village event|Village update 2/);
+db.exec(`SAVEPOINT pinned_feed;
+  UPDATE posts SET featured=1, created_at='2001-01-01' WHERE body='Village update 1';`);
+const pinnedFeed = await feed('/?feed=posts');
+assert.match(pinnedFeed, /Village update 1[\s\S]*Village update 8/);
+assert.doesNotMatch(await feed('/?feed=posts&page=2'), /Village update 1/);
+db.exec('ROLLBACK TO pinned_feed; RELEASE pinned_feed');
 const more = await feed('/?feed=posts&page=2');
 assert.match(more, /Village update 2/);
 const postId = more.match(/id="feed-post-(\d+)" tabindex="-1"/)[1];

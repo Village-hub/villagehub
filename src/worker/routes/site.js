@@ -29,6 +29,8 @@ export function handleHelp(request, env) {
     <nav class="manage-nav" aria-label="Help topics">
       <a href="#residents">Residents</a><a href="#sign-in">Sign in</a><a href="#rss">RSS feeds</a>
       <a href="#listings">Businesses and groups</a><a href="#owners">Village owners</a>
+      <a href="#saved">My weekend</a><a href="#saved-searches">Saved searches</a>
+      <a href="#favourite-updates">Updates from favourites</a><a href="#volunteering">Ways to help</a>
       <a href="#contact">Report a problem</a>
     </nav>
     <section class="card" id="residents"><h2>Find a village or event</h2>
@@ -40,6 +42,19 @@ export function handleHelp(request, env) {
       <h3 id="rss">Follow news in an RSS reader</h3>
       <p>At the bottom of a village page, copy the RSS feed link. Paste it into the subscribe box in your RSS reader. It checks for new public posts and events automatically. A browser may show raw XML when you open the feed directly.</p>
       <p>Joining brings updates to your homepage. It gives no management access. Leave in <a href="/manage?residents=1#residents">My villages</a>.</p></section>
+    <section class="card" id="saved"><h2>My weekend and saved items</h2>
+      <p>Open <a href="/manage?weekend=1">My weekend</a> to see events in villages you have joined. Check for overlapping saved events. Downloading the calendar includes saved events across those villages, even when you filter the view. Cancelled events are left out.</p>
+      <h3 id="saved-searches">Saved searches</h3>
+      <p>Looking for somewhere dog friendly with parking? Choose both facilities in the village directory, search and select Save this search. Choose up to five villages. Reopen the search in <a href="/manage?saved=1#searches">Saved searches</a> to see new matches.</p>
+      <p>Choose Delete beside a search to remove its filters and match history. Your favourites and saved events stay in Saved items. <a href="/privacy#saved-data">What we save about your searches</a></p>
+      <h3 id="favourite-updates">Updates from favourites</h3>
+      <p>Choose Add to favourites on a business or group page. In <a href="/manage?saved=1#favourites">Saved items</a>, expand Updates from favourites to see posts, closures and events. Mute updates keeps the favourite. Choose Unmute updates to see it here again.</p>
+    </section>
+    <section class="card" id="volunteering"><h2>Ways to help</h2>
+      <p>Choose Ways to help on a village page. Check the date and time commitment, then contact the group directly. To flag a problem, choose Report this request by email. Review the draft and send it from your email app.</p>
+      <p>If you manage a published group, choose Ask for volunteers in <a href="/manage?section=business">Businesses and groups</a>. Use a public contact page. You can have one request at a time, up to 90 days ahead. Choose Withdraw request to take it down early.</p>
+      <p>When a monthly challenge appears above the village feed, check the directory before suggesting a missing listing. The total counts distinct names added this month while published. Only you see your thank-you.</p>
+    </section>
     <section class="card" id="sign-in"><h2>Sign in without a password</h2>
       <p><a href="/manage">Sign in</a> with your email address. Open the newest link and confirm the address shown. A link works once. If it expires, request a fresh link. Check junk mail and the spelling of your address first.</p>
       <p>Use the browser where you confirmed the link. Never forward it. Sign out on shared devices.</p></section>
@@ -89,6 +104,8 @@ export async function handlePrivacy(request, env) {
       <p>Village and site owners can enter a private contact email for an unclaimed listing. A matching verified email can claim it. Other requests share the claimant’s email with the owners reviewing the claim. The contact is removed when ownership is assigned. Requests close on a decision, assignment or archive. Deleting your account removes your pending claims and matching contact addresses. Administrative records remain.</p>
       <p>You can choose a home village after signing in. This joins the village. Only the number of residents is public, never who they are. It gives you no extra permissions, and you can change or remove it in <a href="/manage?home-village=1">Manage</a>. Searching by postcode uses only the first half to find villages, and we do not save it. When you browse the directory we may list nearer villages first, using the rough area your internet provider reports for your connection. That area is often a nearby town. We use it for that page only and never store it.</p>
       <p>For each saved event we keep its time, venue and cancellation status as of your save or last dismissed update. This lets us show changes privately on your homepage. Removing the save clears those details.</p>
+      <p id="saved-data">Saved searches are private. For each search we store your terms, filters, chosen villages and the listing numbers from its two most recent runs so we can highlight new matches. Choose Delete in <a href="/manage?saved=1#searches">Saved searches</a> to clear those details for that search. This leaves your other searches, favourites and saved events unchanged. We store mute choices with your favourites. Deleting your account clears both searches and favourites.</p>
+      <p>Volunteer requests show the group, task, date, time commitment and contact link publicly. They disappear after the requested date in UK time. An expired record can remain until the group replaces it or the listing is deleted. Deleting your personal account does not remove a group request. Withdraw the request first if needed. Reporting opens an email draft with the request link and reference. Sending it shares your email address with us.</p>
       <p>Cloudflare hosts the site and database. In production, Brevo processes your email address to deliver sign-in links, review alerts to owners and decisions on listings and ownership claims. We use a sign-in cookie and no advertising or analytics cookies. If you hide the My villages tip, a preference cookie remembers that choice on this browser for one year.</p>
     </section>
 
@@ -143,7 +160,7 @@ ${urls.map((u) => `  <url><loc>${escapeHtml(u.loc)}</loc><priority>${u.priority}
 /* ---------- /robots.txt ---------- */
 
 export async function handleRobots(request, env) {
-  const body = `User-agent: *
+  const body = env.uatPreview ? 'User-agent: *\nDisallow: /\n' : `User-agent: *
 Allow: /
 
 Sitemap: ${siteOrigin(request)}/sitemap.xml

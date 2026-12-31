@@ -22,9 +22,11 @@ This is the single source of guidance for coding agents. `CLAUDE.md` imports it,
 - Anyone can propose a PR into uat or a promotion from uat to main. All require passing smoke checks. Organisation owners can merge to uat independently. Other writers need an independent approval. Only Village-hub organisation owners can merge to main, after UAT sign-off and explicit production approval.
 - Keep UAT and production Cloudflare accounts, D1 databases and secrets separate. Verify the target account and database before remote changes.
 
-## Handover · 29 December 2026
+## Handover · 31 December 2026
 
-- v0.20.0 is awaiting UAT sign-off on schema 0037. Follow the release checks in docs/DEPLOYMENT.md. Keep saved plans, searches, mute choices and contributor thanks private. Keep email disabled on UAT. Production requires separate approval.
+- v0.21.0 awaits UAT sign-off on schema 0037. Follow docs/DEPLOYMENT.md. Compare complete UTC days by environment and keep the calendar change separate from later optimisations. Display-link UAT disables GitHub linking. Keep UAT email disabled.
+
+- v0.20.0 was signed off at 4ea8af0 on schema 0037 and approved for production on 30 December 2026. Keep saved plans, searches, mute choices and contributor thanks private. Future production releases require separate approval.
 - v0.19.0 was signed off at 3ff25be on schema 0032. Follow docs/ROADMAP.md and docs/DEPLOYMENT.md. Keep GitHub badge requests private. Only Site Owners can approve badges, including their own. Record approvals and leave badges hidden until opted in. Badges grant no permissions. Keep contribution milestones private and first tasks optional. Production promotion was approved on 29 December 2026.
 - Village Hub is an AGPL community directory. After v0.10.0, follow `docs/BETA.md` for Tideswell testing with friends and real business listings. Continue 0.x development during beta from v0.11.0. Defer v1.0.0 until after beta and explicit launch approval.
 - v0.18.0 was signed off at 856a5ba on schema 0031. Use the annotated release tag on main for the production revision. Follow docs/DEPLOYMENT.md. Preserve both permanent branches, host-only sessions and the exact UAT route and custom domain. Production www redirects to the apex. Keep wildcard DNS and routing off. Use `/counties`, `/<county>` and `/<county>/<place>`. Cards show the linked village name, assigned county and published count. Keep descriptions on village pages. Share uses native sharing, then clipboard or manual copy. Never copy private claim contacts to the directory. See docs/VILLAGE-OWNERS.md for owner onboarding. Keep resident joins separate from management roles. Verify the migration ledger before deployment.

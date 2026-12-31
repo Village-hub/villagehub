@@ -21,14 +21,14 @@ import { handleHelp, handlePrivacy, handleSitemap, handleRobots } from './routes
 import { pageNavigation } from './lib/navigation.js';
 import { uatHost, uatOrigin } from './lib/uat.js';
 import { villageAddress, villageDomain, villagePath } from './lib/village.js';
-import { villageAt } from './lib/db.js';
+import { databaseUnavailable, villageAt } from './lib/db.js';
 import { handleCover } from './routes/covers.js';
 import { layout } from './lib/html.js';
 
 /** Bump alongside package.json at release time (PREPROD_PLAN PR-2); surfaced by /api/health.
  *  NOT exported from this module - workerd treats every named export as a Handler entry, so a plain
  *  string export crashes the runtime ("Incorrect type for map entry"). */
-const VERSION = '0.20.0';
+const VERSION = '0.21.0';
 
 // PREPROD_PLAN PR-2: CSP is strict for scripts - the app's only inline handler (the event-delete
 // confirm in routes/village.js) moved to public/app.js + data-confirm, so no script unsafe-inline
@@ -68,7 +68,17 @@ function isSameOrigin(request, url) {
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** PR-2 global error boundary page - friendly 500 through the shared layout() shell. */
-function errorBoundaryPage() {
+function errorBoundaryPage(unavailable, submitted) {
+  if (unavailable) {
+    const title = 'Village Hub is temporarily unavailable';
+    const body = `<h1>${title}</h1>
+      <p>${submitted ? 'We could not confirm your changes. Check them before submitting again.' :
+        'We could not load this page. Please try again later.'}</p>
+      <p><a href="/help#contact">Report a problem</a></p>`;
+    return new Response(layout({ title, body }), {
+      status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  }
   const body = `
     <h1>Something went wrong</h1>
     <div class="banner err">The site hit an unexpected error while handling this request. It has been logged - please try again, and if it keeps happening, let the village maintainers know.</div>
@@ -154,9 +164,10 @@ export default {
       if (route && /^\/(?!\/)/.test(location)) result.headers.set('Location', route.prefix + location);
       return result;
     } catch (err) {
-      // PR-2 global error boundary: friendly 500 + structured log instead of Cloudflare's default page.
+      // Do not log error details or replay a possibly completed write.
       console.error(err?.message?.startsWith?.('D1_ERROR:') ? 'database_error' : 'worker_error');
-      return secure(await pageNavigation(errorBoundaryPage(), url, env));
+      const page = errorBoundaryPage(databaseUnavailable(err), !SAFE_METHODS.has(request.method));
+      return secure(await pageNavigation(page, url, env));
     }
   },
 };

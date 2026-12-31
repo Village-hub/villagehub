@@ -44,6 +44,38 @@ const origin = 'https://village-hub.askewholdings.workers.dev';
 const cookie = async (name, id) => 'vh_session=' + (await createSession(env, name + '@example.org', id)).value;
 const a = await cookie('a', 1);
 const b = await cookie('b', 2);
+// Simulate quota failures before a read and after a successful session check.
+const outages = [];
+const originalError = console.error;
+try {
+  console.error = (...values) => outages.push(...values);
+  for (const [path, write] of [['/', false], ['/manage?saved=1', false], ['/v/hill', false],
+    ['/api/manage/residents/save/listing/1', true]]) {
+    let failures = 0;
+    const unavailable = { ...env, DB: { prepare(sql) {
+      if (write && !sql.includes('INSERT INTO favourite_listings')) return env.DB.prepare(sql);
+      failures++;
+      throw Error(`D1_ERROR: Your account has exceeded D1's free tier daily row ${write ? 'write' : 'read'} limit. private@example.org`);
+    } } };
+    const response = await worker.fetch(new Request(origin + path, {
+      headers: { cookie: a, origin }, method: write ? 'POST' : 'GET', body: write ? new URLSearchParams({ from:'saved' }) : undefined,
+    }), unavailable);
+    assert.equal(response.status, 503, path);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(response.headers.get('Location'), null);
+    assert.equal(response.headers.get('Set-Cookie'), null);
+    const message = await response.text();
+    assert.match(message, write ? /could not confirm your changes/ : /could not load this page/);
+    assert.doesNotMatch(message, /private@example.org|D1_ERROR|Saved privately|<h1>Sign in/);
+    const health = await worker.fetch(new Request(origin + '/api/health'), unavailable);
+    assert.equal(health.status, 200);
+    assert.equal(failures, 1, 'No retries or database calls from health');
+  }
+} finally {
+  console.error = originalError;
+}
+assert.deepEqual(outages, Array(4).fill('database_error'));
+assert.equal(db.prepare('SELECT count(*) n FROM favourite_listings').get().n, 0);
 const request = (path, user, body) => worker.fetch(new Request(origin + path, {
   method: body ? 'POST' : 'GET', headers: { cookie: user, origin }, body,
 }), env);
@@ -63,6 +95,22 @@ db.exec(`SAVEPOINT volunteering;
     (12,1,'Pending club','group','pending',1);
   UPDATE listings SET owner_user_id=1 WHERE id=1;
   INSERT INTO listing_owners(listing_id,user_id) VALUES (1,1),(10,1),(11,1),(12,1);`);
+const centre = await get('/help', '');
+for (const topic of ['saved','saved-searches','favourite-updates','volunteering']) {
+  assert.ok(centre.includes('href="#' + topic + '"'));
+  assert.ok(centre.includes('id="' + topic + '"'));
+}
+assert.match(centre, /href="\/manage\?weekend=1"/);
+assert.match(centre, /href="\/manage\?saved=1#searches"/);
+assert.match(centre, /href="\/manage\?saved=1#favourites"/);
+const privacy = await get('/privacy', '');
+assert.match(centre, /href="\/privacy#saved-data"/);
+assert.match(centre, /Report this request by email/);
+assert.match(centre, /Withdraw request/);
+assert.match(privacy, /id="saved-data"/);
+assert.match(privacy, /other searches, favourites and saved events unchanged/);
+assert.match(privacy, /Saved searches are private/);
+assert.match(privacy, /An expired record can remain/);
 const help = '/v/hill/volunteer';
 const offer = { action:'publish',listing_id:'10',task:'Sort <books>',commitment:'Two hours',
   date:new Date(Date.now()+86400000).toISOString().slice(0,10),contact:'https://example.org/volunteer' };
@@ -114,7 +162,10 @@ assert.equal(reference(),undefined);
 db.exec('ROLLBACK TO volunteering; RELEASE volunteering');
 assert.match(await get('/', a), /Every village deserves/);
 assert.match(await get('/v/hill', ''), /Sign in to join/);
-assert.match(await get('/v/hill'), /Joining gives no management access/);
+const joinPage = await get('/v/hill');
+assert.match(joinPage, /Joining gives no management access/);
+assert.match(joinPage, /Join village<\/button>\s*<\/form>\s*<details class="village-share">/);
+assert.equal(joinPage.split('data-share="village"').length, 2);
 await change('join/hill', '');
 assert.match(await get('/v/hill'), /0 residents joined/);
 const joinToReview = await request('/v/hill/api/manage/residents/join/hill', a, new URLSearchParams({ review: '1' }));
@@ -204,6 +255,8 @@ addEvent.run(27,1,'Games',hour(10),null);
 db.exec('UPDATE events SET listing_id=2 WHERE id=26; UPDATE events SET cancelled=1 WHERE id=27');
 for (const id of [21,22,23,27]) await change('save/event/' + id);
 const agenda = await get(weekend);
+assert.match(agenda, /4 events scheduled · 1 cancelled/);
+assert.doesNotMatch(agenda, /Show the whole weekend/);
 assert.match((await request(weekend,a)).headers.get('cache-control'), /no-store/);
 assert.match(agenda, /Market &amp; crafts[\s\S]*Choir[\s\S]*Tea[\s\S]*Sunday walk/);
 assert.match(agenda, /Cancelled: <a [^>]+>Games<\/a>/);
@@ -212,6 +265,8 @@ assert.equal(agenda.match(/Overlaps another saved event/g)?.length, 2);
 assert.match(agenda, /data-share href="\/v\/hill\/events\/21"/);
 assert.doesNotMatch(agenda, /data-share href="[^"]*manage/);
 const filteredWeekend = await get(weekend+'&day=saturday&village=hill');
+assert.match(filteredWeekend, /1 event scheduled · 1 cancelled <a href="\/manage\?weekend=1">Show the whole weekend/);
+assert.match(await get(weekend+'&day=sunday&village=vale'), /No events match this selection\. <a href="\/manage\?weekend=1">/);
 assert.match(filteredWeekend, /Overlaps another saved event/);
 assert.doesNotMatch(filteredWeekend, /Sunday walk|Choir/);
 assert.doesNotMatch(await get(weekend+'&day=sunday'), /Market &amp; crafts/);
@@ -327,6 +382,10 @@ db.exec("UPDATE villages SET status='suspended' WHERE id=2; UPDATE listings SET 
 assert.match(await get(resultPath), /No matches/);
 db.exec('ROLLBACK TO search_data; RELEASE search_data');
 await search('delete/1');
+assert.equal(db.prepare('SELECT count(*) n FROM saved_searches WHERE id=1').get().n, 0);
+const afterDelete = await get('/manage?saved=1');
+assert.match(afterDelete, /Favourites \(1\)/);
+assert.match(afterDelete, /Saved events \(1\)/);
 assert.equal((await search('open/1')).headers.get('Location'), '/manage?saved=1#searches');
 await search('save', a, criteria);
 assert.equal(db.prepare('SELECT count(*) n FROM saved_searches').get().n, 1);

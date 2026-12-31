@@ -5,7 +5,7 @@
  * APIs, so this module works unchanged on any host providing global Web Crypto
  * (Node >= 18 has it). See EXIT_PLAN.md rules 2 & 4.
  */
-import { getFirst, run } from './db.js';
+import { databaseUnavailable, getFirst, run } from './db.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -159,7 +159,8 @@ export async function verifySession(env, value) {
     // AUTOINCREMENT prevents re-registration from reviving deleted sessions.
     const user = await getFirst(env, `SELECT id FROM users WHERE id = ?`, [identity.uid]);
     return user ? identity.email : null;
-  } catch {
+  } catch (error) {
+    if (databaseUnavailable(error)) throw error;
     return null;
   }
 }
@@ -209,13 +210,8 @@ export async function upsertUser(env, email) {
   return row?.id ?? null;
 }
 
-/** Session email from the request's cookies, or null. Never throws. */
+/** A database outage must not look like an expired session. */
 export async function getSessionEmail(request, env) {
   const cookies = parseCookies(request.headers.get('cookie') || '');
-  try {
-    return await verifySession(env, cookies[SESSION_COOKIE]);
-  } catch (err) {
-    console.error('session_verification_failed:auth');
-    return null;
-  }
+  return verifySession(env, cookies[SESSION_COOKIE]);
 }

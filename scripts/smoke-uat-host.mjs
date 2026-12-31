@@ -22,6 +22,14 @@ const status = await health.json();
 assert.equal(status.ok, true);
 assert.equal(status.version, version);
 assert.equal(health.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+const robots = await forward(request('/robots.txt'), isolated);
+assert.equal(await robots.text(), 'User-agent: *\nDisallow: /\n');
+assert.equal(await (await isolated(new Request('https://' + uatHost + '/robots.txt'))).text(), 'User-agent: *\nDisallow: /\n');
+const publicRobots = await worker.fetch(new Request('https://villagehub.uk/robots.txt'), {
+  DEPLOYMENT_ENV: 'production', SESSION_SECRET: 'fixture', SITE_OWNER_EMAILS: 'owner@example.org',
+  BREVO_API_KEY: 'fixture', MAIL_FROM: 'test@example.org',
+});
+assert.match(await publicRobots.text(), /Allow: \/[\s\S]*Sitemap: https:\/\/villagehub.uk\/sitemap.xml/);
 const response = await forward(request('/api/auth/logout?test=1', {
   method: 'POST', headers: {
     origin: uatOrigin, cookie: 'vh_session=live; __Host-vh_uat=test', authorization: 'ignored',

@@ -225,7 +225,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     <main id="main">
     <section class="village-banner"><div class="wrap">
       <div><h1>${escapeHtml(village.name)}</h1>
-        ${joinControl(village, email, resident)}
+        ${joinControl(village, email, resident, url.origin + (env.previewPrefix || '') + '/')}
         ${content.description ? `<p>${escapeHtml(content.description)}</p>` : ''}
         <a class="directory-jump" href="#directory">Browse businesses and groups ↓</a>
         <nav aria-label="Village"><a class="btn btn-honey" href="/submit">Suggest a listing</a>
@@ -244,13 +244,6 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       <a href="/?kind=business#directory"${kind === 'business' ? ' aria-current="true"' : ''}>Businesses</a>
       <a href="/?kind=group#directory"${kind === 'group' ? ' aria-current="true"' : ''}>Clubs &amp; groups</a>
     </nav>
-    <details class="wrap village-share">
-      <summary>Share this village</summary>
-      <div class="share-actions">
-        <a data-share="village" href="/">Village link</a>
-        <a href="https://wa.me/?text=${encodeURIComponent(url.origin + (env.previewPrefix || '') + '/')}" rel="noopener noreferrer">Share on WhatsApp</a>
-      </div>
-    </details>
     <div class="wrap village-grid">
     <div class="village-content">
     ${villageWelcome(content)}

@@ -1,5 +1,62 @@
 # Workers performance and page speed backlog
 
+## 0.21 monthly challenge reads
+
+Run `node scripts/measure-challenge-reads.mjs` for the local query plan and read budget. Two villages each have 0, 8 or 500 new listings. In non-empty cases the selected village also has an older duplicate with different spacing and case. It prevents one new entry from counting towards the goal.
+
+| New listings per village | Visitor reads | Signed-in reads |
+| --- | ---: | ---: |
+| 0 | 2 | 2 |
+| 8 | 20 | 21 |
+| 500 | 1,004 | 1,005 |
+
+Only active challenges request progress. At 500 new listings, 100 signed-in progress queries would read 100,500 rows, excluding other page queries. Check actual query frequency before adding an index. Filtering out older records before grouping would let duplicates advance the goal.
+
+## 0.21 directory and feed reads
+
+Run `node scripts/measure-directory-reads.mjs` for an isolated D1 check with 0, 8 and 500 published listings. Each listing has one post, the same category and the dog-friendly facility. The table shows local rows read for individual statements, excluding unrelated page sections.
+
+| Statement | 8 before | 8 after | 500 before | 500 after |
+| --- | ---: | ---: | ---: | ---: |
+| First directory page, up to 24 results | 65 | 57 | 3,049 | 2,549 |
+| Saved search for dog-friendly listings | 40 | 16 | 2,500 | 1,000 |
+| Posts tab, up to 11 results | 50 | 24 | 3,002 | 1,500 |
+| Mixed feed with no events | 50 | 50 | 3,002 | 3,002 |
+
+A second fixture gives one favourite listing 0, 8 or 500 posts and an equal number of upcoming events. Limiting each category to five eligible updates before combining them changed reads from 11 to 12, 103 to 65 and 4,039 to 1,049 respectively. The unchanged mixed village feed read 3, 99 and 6,003 rows. Early limits increased reads on small feeds in local trials.
+
+The directory keeps a temporary table for opening hours only when that filter is active. Saved searches skip the separate paging table. The posts tab skips ranking by future and past activity. The mixed feed still needs that ordering. Category counts and pins are measured separately. Compare these local results with actual query insights after deployment.
+
+## 0.21 D1 calendar reads
+
+### Read the daily usage report
+
+For a before and after comparison, append the earlier baseline date. For example, run `node scripts/d1-usage.mjs uat 2026-12-31 2026-12-29` after 31 December ends in UTC. Repeat separately with production credentials and the production environment. Both days must be complete. The report shows each day's headroom and subtracts the baseline from the later day. A negative `readsPerRequestPercent` means fewer reads per Worker request. It is null if either day has no requests or baseline reads are zero.
+
+Run `node scripts/d1-usage.mjs uat YYYY-MM-DD` or `node scripts/d1-usage.mjs production YYYY-MM-DD` from the repository root. Use the selected account's analytics read token in `CLOUDFLARE_API_TOKEN` in a private shell. For production also set the verified `PRODUCTION_ACCOUNT_ID` and `PRODUCTION_DATABASE_ID`. Keep credentials separate. The command requests [aggregate Cloudflare analytics](https://developers.cloudflare.com/d1/observability/metrics-analytics/) without executing D1 queries or writing data.
+
+Use a complete UTC day for comparisons. Today is marked partial and recent analytics may lag. The account totals cover all its databases. The Village Hub ratio divides the selected database's reads by requests to its application Worker, including requests that never touch D1. This is a traffic comparison, not a per-route measurement. Missing data fails the report.
+
+The report checks [free plan limits](https://developers.cloudflare.com/d1/platform/pricing/) for reads and writes separately. At 70% review hourly traffic and expensive queries. At 90% pause nonessential load tests and investigate before running more. At the limit check a database-backed page separately from Worker health. The report runs on demand and sends no alerts.
+
+### Baseline and local checks
+
+On 29 December 2026 UTC the alert came from UAT. Cloudflare D1 Analytics reported 4.53 million rows read on UAT against 0.20 million on production. UAT recorded 115,000 to 232,000 reads each hour. This was sustained traffic. The analytics do not identify the caller. UAT had about 47,000 Worker requests compared with 1,800 on production.
+
+The two largest [D1 query insights](https://developers.cloudflare.com/d1/observability/metrics-analytics/) groups were calendar day counts (2.55 million rows read) and organiser choices (0.97 million). Together they account for about 78% of UAT reads. These were also the top two on production. Query insights and database totals are separate aggregates. Treat attribution as approximate.
+
+Run `node scripts/measure-calendar-reads.mjs` with Node 24 and the locked Wrangler version. The disposable fixture has eight or 500 published listings, four organisers when events exist, and one month of hourly events. The table shows local D1 rows read per statement with eight listings.
+
+| Events | Day counts before | Day counts after | Organisers before | Organisers after |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 194 | 2 | 9 | 9 |
+| 12 | 216 | 24 | 24 | 16 |
+| 500 | 1,192 | 1,000 | 512 | 16 |
+
+One indexed month range replaces the generated day table. Bound London midnights preserve daylight saving changes. Organiser choices check for the first matching event using the existing listing index. With 500 listings and 500 events the organiser query dropped from 1,004 reads to 508. UAT also asks cooperative crawlers to stay out. This provides no access control.
+
+After deployment compare a full UTC day with the baseline by environment, normalising for traffic and checking both queries. Check the hourly profile, writes, latency and daily headroom. Local measurements are not a forecast of live savings.
+
 [Release checklist](ROADMAP.md) · [Baseline deployment 1429dc1](https://github.com/Village-hub/villagehub/actions/runs/50690554092) · 20 December 2026
 
 **The large-village test missed the CPU target.** [Cloudflare’s Workers limits](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) specify 10 ms of CPU time per HTTP request. Occasional overruns can succeed. Time waiting for database or network responses is excluded.

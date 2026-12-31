@@ -2,21 +2,11 @@
  * Shared auth, access, and HTML rendering helpers for village routes.
  */
 import { eventOrganisers, ownedOrganisers } from '../lib/db.js';
-import { verifySession, parseCookies, SESSION_COOKIE } from '../lib/auth.js';
+export { getSessionEmail } from '../lib/auth.js';
 import { isVillageOwner } from '../lib/roles.js';
 import { layout, escapeHtml } from '../lib/html.js';
 import { formatUkDateTime as formatEventWhen } from '../lib/dates.js';
 export { formatEventWhen };
-
-export async function getSessionEmail(request, env) {
-  const cookies = parseCookies(request.headers.get('cookie') || '');
-  try {
-    return await verifySession(env, cookies[SESSION_COOKIE]);
-  } catch (err) {
-    console.error('session_verification_failed:village');
-    return null;
-  }
-}
 
 export async function publisherAccess(env, villageId, email) {
   if (!email) return null;

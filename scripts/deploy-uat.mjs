@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 const account = '7e9712b093e47cc6feeb47798b0084d3';
 const database = '0019513e-805a-4114-9697-ec0358825094';
 const origin = 'https://village-hub.askewholdings.workers.dev';
+export const uatTarget = Object.freeze({ account, database, worker: 'village-hub' });
 
 export function validateTarget(env, config, db, settings) {
   const bindings = config.d1_databases;
