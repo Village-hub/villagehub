@@ -165,3 +165,7 @@ Site Owners may approve their own GitHub badge. The same audit record, unique us
 Keep schema 0037 and the existing free infrastructure. Limit eligible favourite updates within each category. Keep the mixed feed ordering because early limits cost more reads on small fixtures. Compare full UTC days by environment using aggregate reads and Worker requests. Keep private pages out of shared caches.
 
 Show a numeric GitHub count only for a linked account. Badge approval remains independent. Display-link environments cannot start OAuth. Share only the public village link, including when the resident has filters applied.
+
+## 0.22 resident controls and recovery
+
+Start with saved search deletion. Keep opening a search a single action. Let residents review what will disappear and keep the confirmation usable without JavaScript. Preserve server-side account checks and avoid additional database reads for opening the confirmation.
