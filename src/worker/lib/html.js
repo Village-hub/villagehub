@@ -113,8 +113,8 @@ summary { cursor:pointer; }
 .resident-row a:target { outline:3px solid currentColor; outline-offset:3px; }
 .contributor-badge { display:inline-block; padding:.2rem .6rem; border-radius:.5rem; background:#e5f1e6; color:#1f3d2b; font:600 1rem/1.5 system-ui; }
 .resident-row button { min-height:44px; margin:0; }
-#searches .resident-row form { margin:0; max-width:100%; }
-#searches .resident-row summary { min-height:44px; padding-block:.65rem; font-weight:650; }
+#searches .resident-row form, .leave-village form { margin:0; max-width:100%; }
+#searches .resident-row summary, .leave-village summary { min-height:44px; padding-block:.65rem; font-weight:650; }
 .weekend-filters select { display:block; width:100%; padding:.5rem; font:inherit; border:1px solid #887e68; border-radius:6px; background:white; }
 .weekend-day { overflow-wrap:anywhere; }
 .weekend-day article { padding-block:.75rem; border-top:1px solid #e3ddcf; }

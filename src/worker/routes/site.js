@@ -41,7 +41,7 @@ export function handleHelp(request, env) {
       <p>When weekly emails are available, open <a href="/manage?residents=1#residents">My villages</a> to preview an update for a joined village. Subscribe from the preview for one village or choose Stop weekly emails. Empty weeks are skipped.</p>
       <h3 id="rss">Follow news in an RSS reader</h3>
       <p>At the bottom of a village page, copy the RSS feed link. Paste it into the subscribe box in your RSS reader. It checks for new public posts and events automatically. A browser may show raw XML when you open the feed directly.</p>
-      <p>Joining brings updates to your homepage. It gives no management access. Leave in <a href="/manage?residents=1#residents">My villages</a>.</p></section>
+      <p>Joining brings updates to your homepage. It gives no management access. In <a href="/manage?residents=1#residents">My villages</a>, choose Leave village to review what will change. Confirm by selecting Leave with the village name, or close the details to stay.</p></section>
     <section class="card" id="saved"><h2>My weekend and saved items</h2>
       <p>Open <a href="/manage?weekend=1">My weekend</a> to see events in villages you have joined. Check for overlapping saved events. Downloading the calendar includes saved events across those villages, even when you filter the view. Cancelled events are left out.</p>
       <h3 id="saved-searches">Saved searches</h3>
