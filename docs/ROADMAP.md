@@ -47,6 +47,15 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 
 ## v0.21.0 - Beta follow-up
 
+### UAT sign-off
+
+Use the [release checks](DEPLOYMENT.md#v0210-release-checks) and synthetic accounts. Record the tested revision. Schema stays at 0037.
+
+- [x] Combined #244 through #250 passed all 35 local smoke suites and the calendar, directory and challenge read benchmarks.
+- [ ] On desktop and mobile, share a filtered village beside Join village. Confirm the shared link opens the public village without filters. Check sharing again after joining.
+- [ ] In My weekend, filter by village and day. Check scheduled and cancelled counts, then show the whole weekend. Confirm saved plans and overlap warnings are intact.
+- [ ] Mute and unmute a favourite. Check up to five updates per category and confirm another account cannot see them.
+
 ### First priority - keep D1 reads within the free tier
 
 The [29 December investigation and local benchmark](PERFORMANCE.md#021-d1-calendar-reads) identified UAT and two calendar queries. The source of the traffic remains unconfirmed. Compare live usage after the changes reach UAT.
