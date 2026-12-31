@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { usage } from './d1-usage.mjs';
+import { usage, compareUsage } from './d1-usage.mjs';
 import { uatTarget } from './deploy-uat.mjs';
 
 const env = {
@@ -57,4 +57,22 @@ await assert.rejects(usage('production', date, { ...env, PRODUCTION_ACCOUNT_ID: 
 assert.equal(calls, 4);
 await assert.rejects(usage('uat', date, env, async () => Response.json({ errors: [{ message: 'private' }] }), now), /Analytics unavailable/);
 await assert.rejects(usage('uat', date, env, async () => { throw Error('fixture-secret'); }, now), /Could not retrieve/);
+const compare = (current, baseline, requests = 20000, reads = 20) =>
+  compareUsage('uat', current, baseline, env, async (_, options) => {
+    const previous = options.body.includes('2026-12-28T00:00:00Z');
+    const rowsRead = previous ? reads : 30;
+    const sum = { rowsRead, rowsWritten: previous ? 2 : 1 };
+    const account = { total: [{ sum: { ...sum, rowsRead: previous ? 500 : 400 } }], hub: [{ sum }],
+      workersInvocationsAdaptive: [{ sum: { requests: previous ? 10000 : requests } }] };
+    return Response.json({ data: { viewer: { accounts: [account] } } });
+  }, now);
+const earlier = '2026-12-28';
+const comparison = await compare(date, earlier);
+assert.deepEqual(comparison.change, { accountReads: -100, accountWrites: -1,
+  villageHub: { reads: 10, writes: -1, requests: 10000, readsPerRequestPercent: -25 } });
+assert.equal((await compare(date, earlier, 0)).change.villageHub.readsPerRequestPercent, null);
+assert.equal((await compare(date, earlier, 10, 0)).change.villageHub.readsPerRequestPercent, null);
+await assert.rejects(compare(date, date), /complete UTC days/);
+await assert.rejects(compare(earlier, date), /complete UTC days/);
+await assert.rejects(compare('2026-12-30', date), /complete UTC days/);
 console.log('D1 usage report checks passed.');
