@@ -1,5 +1,17 @@
 # Workers performance and page speed backlog
 
+## 0.21 monthly challenge reads
+
+Run `node scripts/measure-challenge-reads.mjs` for the local query plan and read budget. Two villages each have 0, 8 or 500 new listings. In non-empty cases the selected village also has an older duplicate with different spacing and case. It prevents one new entry from counting towards the goal.
+
+| New listings per village | Visitor reads | Signed-in reads |
+| --- | ---: | ---: |
+| 0 | 2 | 2 |
+| 8 | 20 | 21 |
+| 500 | 1,004 | 1,005 |
+
+Only active challenges request progress. At 500 new listings, 100 signed-in progress queries would read 100,500 rows, excluding other page queries. Check actual query frequency before adding an index. Filtering out older records before grouping would let duplicates advance the goal.
+
 ## 0.21 directory and feed reads
 
 Run `node scripts/measure-directory-reads.mjs` for an isolated D1 check with 0, 8 and 500 published listings. Each listing has one post, the same category and the dog-friendly facility. The table shows local rows read for individual statements, excluding unrelated page sections.
