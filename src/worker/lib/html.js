@@ -111,6 +111,9 @@ summary { cursor:pointer; }
 .resident-row a { margin-right:auto; font-weight:650; }
 .resident-row a[id^="saved-"] { display:inline-flex; align-items:center; min-height:44px; max-width:100%; }
 .resident-row a:target { outline:3px solid currentColor; outline-offset:3px; }
+.saved-feedback:not(:target), .resident-row a:not(:target) .update-choice { display:none; }
+.saved-feedback:target, .update-choice { padding:.5rem; background:#e5f1e6; color:#1f3d2b; font-weight:600; }
+.resident-row a:target:has(.update-choice) { flex-wrap:wrap; gap:.5rem; }
 .contributor-badge { display:inline-block; padding:.2rem .6rem; border-radius:.5rem; background:#e5f1e6; color:#1f3d2b; font:600 1rem/1.5 system-ui; }
 .resident-row button { min-height:44px; margin:0; }
 #searches .resident-row form, .leave-village form { margin:0; max-width:100%; }
