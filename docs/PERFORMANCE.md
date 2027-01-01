@@ -39,6 +39,19 @@ Use a complete UTC day for comparisons. Today is marked partial and recent analy
 
 The report checks [free plan limits](https://developers.cloudflare.com/d1/platform/pricing/) for reads and writes separately. At 70% review hourly traffic and expensive queries. At 90% pause nonessential load tests and investigate before running more. At the limit check a database-backed page separately from Worker health. The report runs on demand and sends no alerts.
 
+### 31 December 2026 deployment times
+
+The successful deployment logs show when Wrangler reported each Worker upload. Traffic may have switched slightly later.
+
+| UTC | Environment | Revision | Change |
+| --- | --- | --- | --- |
+| 09:06:19 | UAT | [24eeedc](https://github.com/Village-hub/villagehub/actions/runs/52935109866) | Includes activity and challenge read changes |
+| 09:12:58 | UAT | [cbc2c50](https://github.com/Village-hub/villagehub/actions/runs/52936687902) | 0.21 release candidate |
+| 09:30:28 | Production | [e7e6728](https://github.com/Village-hub/villagehub/actions/runs/52939108297) | 0.21 promotion |
+| 09:58:21 | UAT | [8849aaf](https://github.com/Village-hub/villagehub/actions/runs/52942175997) | Includes saved search deletion confirmation |
+
+Compare 31 December with 29 December separately for each environment. Both environments ran multiple revisions on 31 December. For the first full production day on 0.21, check for intervening deployments and compare 1 January 2027 with 29 December once the UTC day ends. UAT already included 0.22 work by then.
+
 ### Baseline and local checks
 
 On 29 December 2026 UTC the alert came from UAT. Cloudflare D1 Analytics reported 4.53 million rows read on UAT against 0.20 million on production. UAT recorded 115,000 to 232,000 reads each hour. This was sustained traffic. The analytics do not identify the caller. UAT had about 47,000 Worker requests compared with 1,800 on production.
