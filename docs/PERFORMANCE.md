@@ -50,7 +50,20 @@ The successful deployment logs show when Wrangler reported each Worker upload. T
 | 09:30:28 | Production | [e7e6728](https://github.com/Village-hub/villagehub/actions/runs/52939108297) | 0.21 promotion |
 | 09:58:21 | UAT | [8849aaf](https://github.com/Village-hub/villagehub/actions/runs/52942175997) | Includes saved search deletion confirmation |
 
-Compare 31 December with 29 December separately for each environment. Both environments ran multiple revisions on 31 December. For the first full production day on 0.21, check for intervening deployments and compare 1 January 2027 with 29 December once the UTC day ends. UAT already included 0.22 work by then.
+### 29 and 31 December 2026 usage
+
+Cloudflare dashboard figures checked on 1 January 2027 for complete UTC days. Each row pairs the D1 database with its bound application Worker. Counts are rounded and exclude other databases and the UAT host proxy.
+
+| Environment | December UTC | Rows read | Rows written | Worker invocations | Reads per invocation |
+| --- | --- | ---: | ---: | ---: | ---: |
+| UAT | 29 | 4,590,000 | 33 | 47,160 | 97.3 |
+| UAT | 31 | 2,540 | 0 | 532 | 4.8 |
+| Production | 29 | 197,320 | 8 | 1,800 | 109.6 |
+| Production | 31 | 4,870 | 0 | 382 | 12.7 |
+
+The UAT baseline now shows 4.59 million reads, compared with 4.53 million in the earlier check below. That database alone used about 92% of the daily account read allowance. On 31 December each database used less than 0.1% of its account's read allowance. Writes stayed below 0.1% on both days. Check account totals separately.
+
+Reads per invocation fell by about 95% on UAT and 88% on production. Traffic also fell sharply and both environments ran multiple revisions on 31 December. These figures cannot isolate the effect of the calendar changes. For the first full production day on 0.21, check for intervening deployments and compare 1 January 2027 with 29 December once the UTC day ends. UAT already included 0.22 work by then.
 
 ### Baseline and local checks
 
