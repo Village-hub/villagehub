@@ -169,3 +169,7 @@ Show a numeric GitHub count only for a linked account. Badge approval remains in
 ## 0.22 resident controls and recovery
 
 Start with saved search deletion. Keep opening a search a single action. Let residents review what will disappear and keep the confirmation usable without JavaScript. Preserve server-side account checks and avoid additional database reads for opening the confirmation.
+
+Use native HTML disclosures for both confirmations. Bind the leave button to the village slug and reject a missing or mismatched confirmation before changing membership. Show the effects on home and weekly email choices using the existing resident data. Preserve saved items and management roles.
+
+Return signed-out residents to Saved items or My weekend by page choice alone. Keep search IDs, filters and download requests out of the sign-in link. No migration or new service is needed.

@@ -47,12 +47,19 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 
 ## v0.22.0 - Resident controls and recovery
 
-Start with actions residents can take by mistake. Keep personal choices private, support keyboard use without JavaScript and use the existing hosting plan.
+### UAT sign-off
+
+Follow the [release checks](DEPLOYMENT.md#v0220-release-checks) and record the tested 0.22.0 revision. Use synthetic accounts on desktop and mobile. Try both confirmations with a keyboard and JavaScript disabled.
 
 - [ ] **Saved searches ([#253](https://github.com/Village-hub/villagehub/pull/253)).** Open a search in one step. Expand Delete, review the consequences and close it without changing anything. Confirm deletion and check that other searches, saved events and favourites remain.
-- [ ] **Leaving a village.** Review the current journey with a home village and a weekly subscription. Explain which settings will be lost before the resident leaves. Check that saved items survive and rejoining does not restart emails. Use local fixtures for email checks.
+- [ ] **Leaving a village.** Make one of two joined villages home. Expand Leave village and check the village name and home warning. Close it and check membership is unchanged. Confirm leaving, then verify the other membership, saved items and any management roles remain. Rejoin and check the home choice stays cleared. Use local fixtures for the weekly email warning, cancellation and rejoin checks.
 - [ ] **Returning after sign-in.** Test opening saved plans and searches while signed out. Check that sign-in returns residents to the intended private page without exposing filters in public links.
-- [ ] **Operational follow-up.** Compare D1 reads and writes for each environment on 31 December with 29 December. Record deployment times because 31 December includes multiple revisions. Compare the first full day of 0.21 separately. Verify OAuth availability before testing GitHub counts with a consenting linked account.
+- [ ] **GitHub availability.** Check My contributions shows GitHub linking as unavailable on display-link UAT. Only test live counts with a consenting linked account in an OAuth-enabled environment.
+
+### Operational follow-up
+
+- [x] [Compared D1 reads and writes](PERFORMANCE.md#29-and-31-december-2026-usage) for 31 and 29 December by environment and recorded deployment times.
+- [ ] Compare the first complete production day on 0.21 with 29 December after 1 January ends in UTC. Check account-wide allowances separately.
 
 ## v0.21.0 - Beta follow-up
 
