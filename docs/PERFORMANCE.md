@@ -63,7 +63,9 @@ Cloudflare dashboard figures checked on 1 January 2027 for complete UTC days. Ea
 
 The UAT baseline now shows 4.59 million reads, compared with 4.53 million in the earlier check below. That database alone used about 92% of the daily account read allowance. On 31 December each database used less than 0.1% of its account's read allowance. Writes stayed below 0.1% on both days. Check account totals separately.
 
-Reads per invocation fell by about 95% on UAT and 88% on production. Traffic also fell sharply and both environments ran multiple revisions on 31 December. These figures cannot isolate the effect of the calendar changes. For the first full production day on 0.21, check for intervening deployments and compare 1 January 2027 with 29 December once the UTC day ends. UAT already included 0.22 work by then.
+Reads per invocation fell by about 95% on UAT and 88% on production. Traffic also fell sharply and both environments ran multiple revisions on 31 December. These figures cannot isolate the effect of the calendar changes.
+
+The [0.22 production upload](https://github.com/Village-hub/villagehub/actions/runs/53161594462) completed at 15:59:05 UTC on 1 January 2027. Production had no complete UTC day exclusively on 0.21. Compare 1 January with 29 December as the first complete day with the calendar fix and label it as mixed.
 
 ### Baseline and local checks
 

@@ -5,6 +5,8 @@ Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision 
 
 ## v0.22.0 release checks
 
+On 1 January 2027 the maintainer signed off UAT 2d12759 and approved [promotion #261](https://github.com/Village-hub/villagehub/pull/261). [Production verification](https://github.com/Village-hub/villagehub/actions/runs/53161594462) passed for [v0.22.0](https://github.com/Village-hub/villagehub/releases/tag/v0.22.0) at 208c7cc. The workflow verified the encrypted snapshot and schema 0037. Public beta checks passed. The maintainer will verify real email sign-in and logout separately.
+
 1. Check the merged UAT SHA, successful smoke and deployment jobs, migration ledger through 0037 and Worker version ID. Confirm `/api/health` reports 0.22.0 and open `/derbyshire/tideswell` on the UAT custom domain.
 2. Run the [resident checklist](ROADMAP.md#v0220---resident-controls-and-recovery) with synthetic accounts. Repeat both confirmations by keyboard with JavaScript disabled. Keep UAT email disabled and GitHub linking unavailable in display mode.
 3. Record the tested SHA and sign-off before proposing promotion. Production requires separate approval. After an approved deployment run `node scripts/check-beta.mjs 0.22.0`. For rollback restore the v0.21.0 Worker and matching assets on schema 0037.
@@ -16,7 +18,7 @@ The maintainer signed off UAT cbc2c50 and approved production on 31 December 202
 1. Check Share this village beside Join village on desktop and mobile. Share a filtered page and confirm the link omits filters. Repeat after joining.
 2. Find My weekend through Help. Filter by village and day, check cancellations separately and clear the filters. Delete a saved search and verify favourites and saved events remain. Mute a favourite and verify its updates disappear.
 3. Verify unlinked GitHub counts show Unavailable in display-link mode. Check linked counts with a test identity only in an OAuth-enabled environment. Keep badge approval separate.
-4. Run the [daily comparison](PERFORMANCE.md#read-the-daily-usage-report) for UAT and production separately against 29 December. The first complete UTC day after the calendar fix was 31 December on UAT and will be 1 January on production. Record later changes deployed during each day. Review reads per request and remaining read and write allowances.
+4. Run the [daily comparison](PERFORMANCE.md#read-the-daily-usage-report) for UAT and production separately against 29 December. The first complete UTC day after the calendar fix was 31 December on UAT and 1 January on production. Both included later changes. Review reads per request and remaining read and write allowances.
 
 Repeat public checks with `node scripts/check-beta.mjs 0.21.0`. For rollback restore the v0.20.0 Worker and matching assets on schema 0037.
 

@@ -173,3 +173,5 @@ Start with saved search deletion. Keep opening a search a single action. Let res
 Use native HTML disclosures for both confirmations. Bind the leave button to the village slug and reject a missing or mismatched confirmation before changing membership. Show the effects on home and weekly email choices using the existing resident data. Preserve saved items and management roles.
 
 Return signed-out residents to Saved items or My weekend by page choice alone. Keep search IDs, filters and download requests out of the sign-in link. No migration or new service is needed.
+
+The maintainer signed off 2d12759 and approved production on 1 January 2027. [Promotion #261](https://github.com/Village-hub/villagehub/pull/261) preserved that tree at 208c7cc on schema 0037. Keep the real email check with the maintainer. Future promotions require separate approval.

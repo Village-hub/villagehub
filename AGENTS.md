@@ -24,8 +24,8 @@ This is the single source of guidance for coding agents. `CLAUDE.md` imports it,
 
 ## Handover · 1 January 2027
 
-- v0.22.0 awaits UAT sign-off on schema 0037. Check saved search deletion, leaving a village and private sign-in returns in docs/ROADMAP.md. Use local fixtures for weekly email checks. Display-link UAT disables GitHub linking. Keep UAT email disabled.
-- v0.21.0 was signed off at cbc2c50 and deployed at e7e6728 on schema 0037 on 31 December 2026. Compare the first complete UTC day on production separately from the mixed revisions on 31 December.
+- v0.22.0 was signed off at 2d12759 and deployed at 208c7cc on schema 0037 on 1 January 2027. The maintainer will check real email sign-in. Keep UAT email disabled. The proposed 0.23 scope is private saved search refinement. Preserve the original search and match history. See docs/ROADMAP.md.
+- v0.21.0 was signed off at cbc2c50 and deployed at e7e6728 on schema 0037 on 31 December 2026. Both 31 December and 1 January had multiple production revisions.
 
 - v0.20.0 was signed off at 4ea8af0 on schema 0037 and approved for production on 30 December 2026. Keep saved plans, searches, mute choices and contributor thanks private. Future production releases require separate approval.
 - v0.19.0 was signed off at 3ff25be on schema 0032. Follow docs/ROADMAP.md and docs/DEPLOYMENT.md. Keep GitHub badge requests private. Only Site Owners can approve badges, including their own. Record approvals and leave badges hidden until opted in. Badges grant no permissions. Keep contribution milestones private and first tasks optional. Production promotion was approved on 29 December 2026.
