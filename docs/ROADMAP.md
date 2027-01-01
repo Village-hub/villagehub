@@ -69,6 +69,16 @@ For example, a resident looking for a dog-friendly cafe with parking can drop pa
 - [ ] **Preview matches.** Show the revised criteria and published matches before saving. Explain when there are no matches and offer a way to remove a filter. Preserve the draft when returning to the form. Use the existing directory rules for groups, opening times and facilities.
 - [ ] **Save separately.** Make "Save as a new search" explicit. Show a useful next step for duplicates and the ten-search limit. Recheck the selected villages and matches on save. Double submission must create at most one copy. Keep editing in place, alerts and sharing private searches out of scope.
 
+### 4. Everyday village tools
+
+- [ ] **Recently viewed.** Offer an optional short list of public listings and events seen in this tab. Provide Clear and a way to turn it off. Exclude private URLs, filters and sign-in links. Clear on sign-out, avoid retaining withdrawn content and keep browsing usable without browser storage.
+- [ ] **What's on today.** Link Today, Tomorrow and This weekend from the village homepage to the existing agenda filters. Check London midnight, clock changes, cancellations and days with no events. Avoid loading three agendas on the homepage.
+- [ ] **Better listing cards.** Make location, opening status or next meeting and the page link easy to scan. Distinguish missing hours from closed. Use published information only and measure reads with a full page of results.
+- [ ] **Report outdated details.** Make the existing Suggest a correction action easy to find beside listing details. Check keyboard access and provide a copyable contact address for people without a configured email app.
+- [ ] **Personalised shortcuts.** Reuse the signed-in home links to My villages, Saved items and My weekend. Make them easy to reach from village pages on small screens without crowding public navigation. Keep individual choices private.
+- [ ] **Undo removal.** Let a resident restore a just-removed favourite or saved event without JavaScript. Check account ownership and publication status again. Test a muted favourite, repeated Undo and an item withdrawn before restoration. Keep saved search deletion separate.
+- [ ] **Print-friendly village guide.** Provide a printable directory and upcoming event list with village, date, venues and public contact details. Label the coverage of filtered or paginated results. Check A4 page breaks, monochrome output and absence of personal controls or private information.
+
 ### UAT and accessibility checks
 
 - [ ] **Keyboard and contrast.** With JavaScript disabled, use the skip link, navigate forward and backward through filters and results, expand and close confirmations, and recover from a form error. Check focus is visible and unobscured in normal and forced colours. Target 4.5:1 contrast for ordinary text and 3:1 for large text, controls and focus indicators.
@@ -78,6 +88,17 @@ For example, a resident looking for a dog-friendly cafe with parking can drop pa
 - [ ] Use two synthetic residents. Reject another resident's search ID. Keep filters out of public links and sign-in redirects. Use private, uncached pages and form posts without JavaScript.
 - [ ] Test an empty result, one and five villages, suspension between preview and save, a duplicate and a full account. Confirm preview and cancellation leave both history fields unchanged. Confirm the original still reports new matches after saving a copy.
 - [ ] Run directory, village, event, resident and location smoke tests. Measure reads on disposable fixtures. Reuse existing search queries and schema 0037. Keep the hosting target at £0/month.
+
+## v0.24.0 - Personalisation and sharing
+
+Build on 0.23 beta feedback. Keep the default interface accessible and core journeys usable without JavaScript.
+
+- [ ] **Accessibility preferences.** Trial larger text, stronger contrast and reduced motion. Respect device settings, explain where preferences are stored and offer a reset. Test zoom, forced colours and shared devices.
+- [ ] **Home screen access.** Make it easy to add Village Hub to a phone's home screen. Test launch and fallback instructions on Android and iOS. Start from a public URL and keep private pages and sign-in responses out of persistent caches.
+- [ ] **Share an event plan.** Let residents select public events and preview exactly what a signed-out recipient will see. Exclude personal notes, saved status and account identifiers. Check cancellation, withdrawal and native sharing or copy fallback.
+- [ ] **Personalisation trials.** Use feedback on the 0.23 shortcuts and recently viewed list to choose one improvement, such as reordering shortcuts. Compare task completion with the default, test reset and avoid collecting browsing histories.
+
+Check privacy, accessibility, D1 usage and the £0/month target before adopting each trial. No push notifications or paid services are planned.
 
 ## v0.22.0 - Resident controls and recovery
 
