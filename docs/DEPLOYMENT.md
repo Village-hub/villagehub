@@ -3,6 +3,12 @@
 How code travels from idea to production, and the exact commands for each deploy.
 Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
+## v0.22.0 release checks
+
+1. Check the merged UAT SHA, successful smoke and deployment jobs, migration ledger through 0037 and Worker version ID. Confirm `/api/health` reports 0.22.0 and open `/derbyshire/tideswell` on the UAT custom domain.
+2. Run the [resident checklist](ROADMAP.md#v0220---resident-controls-and-recovery) with synthetic accounts. Repeat both confirmations by keyboard with JavaScript disabled. Keep UAT email disabled and GitHub linking unavailable in display mode.
+3. Record the tested SHA and sign-off before proposing promotion. Production requires separate approval. After an approved deployment run `node scripts/check-beta.mjs 0.22.0`. For rollback restore the v0.21.0 Worker and matching assets on schema 0037.
+
 ## v0.21.0 release checks
 
 The maintainer signed off UAT cbc2c50 and approved production on 31 December 2026. [Promotion #252](https://github.com/Village-hub/villagehub/pull/252) merged the identical tree at e7e6728. The [production backup and deployment workflow](https://github.com/Village-hub/villagehub/actions/runs/52939108297) and public beta checks passed on schema 0037. Use the [annotated release](https://github.com/Village-hub/villagehub/releases/tag/v0.21.0) for the production revision. Keep UAT email disabled and use synthetic accounts.
