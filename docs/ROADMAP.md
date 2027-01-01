@@ -45,21 +45,76 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 - [ ] Check milestones with two accounts. Try pending, published, edited, hidden and archived contributions. Confirm privacy, keyboard access and progress text with JavaScript disabled.
 - [x] Smoke and deployment passed for 3ff25be with migration 0032 applied. Sign-off includes the 30-day New badge and simplified village page (#225). Individual participant checks remain open where evidence is outstanding.
 
+## v0.23.0 - Easier browsing and accessible saved items
+
+Help people find a local place, recognise where they are and get back to what they saved. Start with [reading, focus and recovery](UX-BACKLOG.md#first--barriers-to-completing-a-task), then improve [everyday village journeys](UX-BACKLOG.md#next--everyday-village-journeys). Deliver each checklist item as a focused PR.
+
+### 1. Village browsing and mobile layout
+
+- [ ] **Make the next step clear.** On a village page, group the links to the directory, news and events under the village name. Show the current section with text or an underline as well as colour. Give visitors opening a listing or event directly a clear route back to its village. Keep the village and county visible when names are similar.
+- [ ] **Improve readability and touch controls.** Review the finder, village directory and Saved items at phone width. Give headings, supporting text and actions consistent spacing. Use at least 1rem for task labels and 44 by 44 CSS pixel targets for standalone controls. Let long names wrap without pushing actions off screen. Keep secondary actions visually distinct from the main action.
+- [ ] **Recover from empty results.** Keep the query, selected filters and result count together. When there are no local matches, offer a relevant next step such as removing the opening-time filter while keeping the category. Check that returning from a listing restores the filtered results and reading position.
+
+### 2. Saved items and accessible feedback
+
+- [ ] **Find every saved item.** Give favourites, events and searches consistent section links with counts, including when only searches exist. Show an empty message for the relevant section and a useful link to get started. Never tell a resident with saved searches that they have saved nothing.
+- [ ] **Keep your place.** After removing a favourite or event, changing mute status or deleting a search, return to the affected section. Show a short, accessible confirmation. If the focused control disappears, put focus on the next useful item or the section heading. Keep private titles out of redirect URLs.
+- [ ] **Make forms easier to correct.** Keep labels visible and give repeated controls distinct accessible names. Link the error summary to the affected field, explain the correction beside it and preserve safe entries. Verify the feedback is announced once with a screen reader, including after a full page reload.
+
+### 3. Refine a saved search
+
+For example, a resident looking for a dog-friendly cafe with parking can drop parking, preview matches and decide whether to save another search. Preserve the original and its new-match history.
+
+- [ ] **Adjust filters.** Offer "Refine this search" on private results, including empty results. Open the existing form with the resident's current choices. Explain unavailable villages without revealing suspended names. Let the resident cancel and return without changing the search.
+- [ ] **Preview matches.** Show the revised criteria and published matches before saving. Explain when there are no matches and offer a way to remove a filter. Preserve the draft when returning to the form. Use the existing directory rules for groups, opening times and facilities.
+- [ ] **Save separately.** Make "Save as a new search" explicit. Show a useful next step for duplicates and the ten-search limit. Recheck the selected villages and matches on save. Double submission must create at most one copy. Keep editing in place, alerts and sharing private searches out of scope.
+
+### 4. Everyday village tools
+
+- [ ] **Recently viewed.** Offer an optional short list of public listings and events seen in this tab. Provide Clear and a way to turn it off. Exclude private URLs, filters and sign-in links. Clear on sign-out, avoid retaining withdrawn content and keep browsing usable without browser storage.
+- [ ] **What's on today.** Link Today, Tomorrow and This weekend from the village homepage to the existing agenda filters. Check London midnight, clock changes, cancellations and days with no events. Avoid loading three agendas on the homepage.
+- [ ] **Better listing cards.** Make location, opening status or next meeting and the page link easy to scan. Distinguish missing hours from closed. Use published information only and measure reads with a full page of results.
+- [ ] **Report outdated details.** Make the existing Suggest a correction action easy to find beside listing details. Check keyboard access and provide a copyable contact address for people without a configured email app.
+- [ ] **Personalised shortcuts.** Reuse the signed-in home links to My villages, Saved items and My weekend. Make them easy to reach from village pages on small screens without crowding public navigation. Keep individual choices private.
+- [ ] **Undo removal.** Let a resident restore a just-removed favourite or saved event without JavaScript. Check account ownership and publication status again. Test a muted favourite, repeated Undo and an item withdrawn before restoration. Keep saved search deletion separate.
+- [ ] **Print-friendly village guide.** Provide a printable directory and upcoming event list with village, date, venues and public contact details. Label the coverage of filtered or paginated results. Check A4 page breaks, monochrome output and absence of personal controls or private information.
+
+### UAT and accessibility checks
+
+- [ ] **Keyboard and contrast.** With JavaScript disabled, use the skip link, navigate forward and backward through filters and results, expand and close confirmations, and recover from a form error. Check focus is visible and unobscured in normal and forced colours. Target 4.5:1 contrast for ordinary text and 3:1 for large text, controls and focus indicators.
+- [ ] **Visual and device review.** Compare before and after screenshots at 320px, 375px and desktop width. Test 200% text sizing and reflow at 400% browser zoom on a 1280px viewport. Check for clipped text, overlapping controls and horizontal scrolling. Record touch emulation, physical phone and screen-reader results separately, including any untested cases.
+- [ ] **Resident walkthrough.** Ask a beta tester to find a place, return to the same results, locate a search on an account with no favourites or events, and broaden it without losing the original. Record where they hesitate or need help. Use synthetic data on UAT.
+
+- [ ] Use two synthetic residents. Reject another resident's search ID. Keep filters out of public links and sign-in redirects. Use private, uncached pages and form posts without JavaScript.
+- [ ] Test an empty result, one and five villages, suspension between preview and save, a duplicate and a full account. Confirm preview and cancellation leave both history fields unchanged. Confirm the original still reports new matches after saving a copy.
+- [ ] Run directory, village, event, resident and location smoke tests. Measure reads on disposable fixtures. Reuse existing search queries and schema 0037. Keep the hosting target at £0/month.
+
+## v0.24.0 - Personalisation and sharing
+
+Build on 0.23 beta feedback. Keep the default interface accessible and core journeys usable without JavaScript.
+
+- [ ] **Accessibility preferences.** Trial larger text, stronger contrast and reduced motion. Respect device settings, explain where preferences are stored and offer a reset. Test zoom, forced colours and shared devices.
+- [ ] **Home screen access.** Make it easy to add Village Hub to a phone's home screen. Test launch and fallback instructions on Android and iOS. Start from a public URL and keep private pages and sign-in responses out of persistent caches.
+- [ ] **Share an event plan.** Let residents select public events and preview exactly what a signed-out recipient will see. Exclude personal notes, saved status and account identifiers. Check cancellation, withdrawal and native sharing or copy fallback.
+- [ ] **Personalisation trials.** Use feedback on the 0.23 shortcuts and recently viewed list to choose one improvement, such as reordering shortcuts. Compare task completion with the default, test reset and avoid collecting browsing histories.
+
+Check privacy, accessibility, D1 usage and the £0/month target before adopting each trial. No push notifications or paid services are planned.
+
 ## v0.22.0 - Resident controls and recovery
 
 ### UAT sign-off
 
-Follow the [release checks](DEPLOYMENT.md#v0220-release-checks) and record the tested 0.22.0 revision. Use synthetic accounts on desktop and mobile. Try both confirmations with a keyboard and JavaScript disabled.
+The maintainer signed off [UAT 2d12759](https://github.com/Village-hub/villagehub/actions/runs/53142844648) on 1 January 2027 and approved [promotion #261](https://github.com/Village-hub/villagehub/pull/261). The [release checks](DEPLOYMENT.md#v0220-release-checks) used synthetic accounts. Both confirmations passed with JavaScript disabled in desktop Edge and touch emulation at 375px. At 320px the panels opened and closed without horizontal overflow. Physical devices and screen readers remain untested.
 
-- [ ] **Saved searches ([#253](https://github.com/Village-hub/villagehub/pull/253)).** Open a search in one step. Expand Delete, review the consequences and close it without changing anything. Confirm deletion and check that other searches, saved events and favourites remain.
-- [ ] **Leaving a village.** Make one of two joined villages home. Expand Leave village and check the village name and home warning. Close it and check membership is unchanged. Confirm leaving, then verify the other membership, saved items and any management roles remain. Rejoin and check the home choice stays cleared. Use local fixtures for the weekly email warning, cancellation and rejoin checks.
-- [ ] **Returning after sign-in.** Test opening saved plans and searches while signed out. Check that sign-in returns residents to the intended private page without exposing filters in public links.
-- [ ] **GitHub availability.** Check My contributions shows GitHub linking as unavailable on display-link UAT. Only test live counts with a consenting linked account in an OAuth-enabled environment.
+- [x] **Saved searches ([#253](https://github.com/Village-hub/villagehub/pull/253), [#257](https://github.com/Village-hub/villagehub/pull/257)).** Closing Delete preserved the search. Confirming removed only the selected search. The second search opened and saved events and favourites remained.
+- [x] **Leaving a village ([#255](https://github.com/Village-hub/villagehub/pull/255)).** Checked the home warning, cancellation, other membership, retained saves and rejoining without restoring home. Local resident fixtures covered management roles and weekly email cancellation.
+- [x] **Returning after sign-in ([#256](https://github.com/Village-hub/villagehub/pull/256)).** Signed-out visits returned to Saved items and My weekend without carrying private filters in sign-in links.
+- [x] **GitHub availability ([#259](https://github.com/Village-hub/villagehub/pull/259)).** My contributions showed linking as unavailable on display-link UAT. Local fixtures covered configured OAuth. Live counts still need a consenting linked account in an OAuth-enabled environment.
 
 ### Operational follow-up
 
 - [x] [Compared D1 reads and writes](PERFORMANCE.md#29-and-31-december-2026-usage) for 31 and 29 December by environment and recorded deployment times.
-- [ ] Compare the first complete production day on 0.21 with 29 December after 1 January ends in UTC. Check account-wide allowances separately.
+- [ ] Compare 1 January with 29 December after the UTC day ends. The calendar fix was live all day, but production changed from 0.21 to 0.22 at about 15:59 UTC. Check account-wide allowances separately.
 
 ## v0.21.0 - Beta follow-up
 
