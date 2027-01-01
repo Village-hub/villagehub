@@ -1,6 +1,6 @@
 import {
   digestChoice, changeResidence, changeSave, isSaved, joinedVillages, residentUpdates,
-  savedItems, savedPlanChanges, acknowledgePlan, favouriteUpdates, muteFavourite,
+  savedItems, savedSearches, savedPlanChanges, acknowledgePlan, favouriteUpdates, muteFavourite,
 } from '../lib/db.js';
 import { escapeHtml as esc, redirect } from '../lib/html.js';
 import { discoveryWindow, formatUkDateTime, utcToUkNaive } from '../lib/dates.js';
@@ -119,20 +119,23 @@ export async function savedPage(env, email, url) {
   if (url.searchParams.get('create') === '1') return searchBuilder(env, url.searchParams);
   const resultId = url.searchParams.get('results');
   if (/^[1-9]\d*$/.test(resultId) && Number.isSafeInteger(+resultId)) return searchResults(env, email, +resultId, url);
-  const saved = await savedItems(env, email);
+  const [saved, searches] = await Promise.all([savedItems(env, email), savedSearches(env, email)]);
   const events = saved.filter(s => s.type === 'event');
   const listings = saved.filter(s => s.type === 'listing');
-  return `<h1>Saved items</h1><p>Only you can see this list. Removing an item keeps it on the village page.</p>
-    ${!saved.length ? `<p>No saved items yet. <a class="back-link" href="https://${esc(villageDomain(env))}/#villages">Find a village to explore</a></p>` : ''}
-    ${listings.length && events.length ? `<nav class="manage-nav" aria-label="Saved items">
+  const finder = `https://${esc(villageDomain(env))}/#villages`;
+  return `<h1>Saved items</h1><p>Only you can see your favourites, saved events and searches.</p>
+    ${saved.length ? '<p>Removing a favourite or event leaves it on the village page.</p>' : ''}
+    <nav class="manage-nav" aria-label="Saved items">
       <a href="#favourites">Favourites (${listings.length})</a>
-      <a href="#saved-events">Events (${events.length})</a></nav>` : ''}
+      <a href="#saved-events">Events (${events.length})</a>
+      <a href="#searches">Searches (${searches.length})</a>
+    </nav>
     <section class="card"><h2 id="favourites" tabindex="-1">Favourite businesses and groups (${listings.length})</h2>
       ${listings.length ? await updatesPanel(env, email, url) : ''}
-      ${savedRows(listings, url, env, 'saved') || '<p>Choose “Add to favourites” on a business or group page.</p>'}</section>
+      ${savedRows(listings, url, env, 'saved') || `<p>No favourites yet. <a href="${finder}">Find a village</a> and choose “Add to favourites” on a business or group page.</p>`}</section>
     <section class="card"><h2 id="saved-events" tabindex="-1">Saved events (${events.length})</h2>
-      ${savedRows(events, url, env, 'saved') || '<p>Choose “Save event” on an event page.</p>'}</section>
-    ${await searchList(env, email)}
+      ${savedRows(events, url, env, 'saved') || `<p>No saved events yet. <a href="${finder}">Find a village</a>, open an event and choose “Save event”.</p>`}</section>
+    ${await searchList(env, searches)}
     <nav class="manage-nav"><a href="/manage?weekend=1">My weekend</a><a href="${manage}">Manage my villages</a></nav>`;
 }
 
