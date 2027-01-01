@@ -53,9 +53,18 @@ export async function searchList(env, email) {
   return `<section id="searches" tabindex="-1"><h2>Saved searches (${searches.length})</h2>
     ${searches.map(row => {
       const label = description(JSON.parse(row.filters), villages);
-      return `<form class="resident-row" method="post" action="${endpoint}/open/${row.id}">
-        <button class="btn btn-green">${label}</button>
-        <button class="btn" formaction="${endpoint}/delete/${row.id}">Delete<span class="sr-only"> search for ${label}</span></button></form>`;
+      return `<div class="resident-row">
+        <form method="post" action="${endpoint}/open/${row.id}">
+          <button class="btn btn-green">${label}</button>
+        </form>
+        <details>
+          <summary>Delete<span class="sr-only"> search for ${label}</span></summary>
+          <p>Delete this search and its match history? Your favourites and saved events will stay.</p>
+          <form method="post" action="${endpoint}/delete/${row.id}">
+            <button name="confirm" value="delete">Delete search<span class="sr-only"> for ${label}</span></button>
+          </form>
+        </details>
+      </div>`;
     }).join('')}
     ${searches.length < 10 ? '<a href="/manage?saved=1&amp;create=1">Save a directory search</a>' : '<p>Delete a search to save another.</p>'}
   </section>`;
@@ -79,7 +88,7 @@ export async function searchAction(env, email, parts, fields) {
   if (!creating && (parts.length !== 2 || !['open','delete'].includes(action) ||
       !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(+id))) return redirect(back);
   if (action === 'delete') {
-    await deleteSearch(env, email, +id);
+    if (fields.get('confirm') === 'delete') await deleteSearch(env, email, +id);
     return redirect(back);
   }
   const previous = creating ? null : await savedSearch(env, email, +id);

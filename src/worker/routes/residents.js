@@ -45,6 +45,7 @@ export async function residentAction(env, email, parts, fields, url) {
     return redirect(manage);
   }
   if (parts.length === 2 && ['join', 'leave', 'home'].includes(action) && isVillageSlug(target)) {
+    if (action === 'leave' && fields.get('confirm') !== target) return redirect(manage);
     const result = await changeResidence(env, email, target, action);
     if (action === 'home' && !result.meta.changes) return fail();
     const review = fields.get('review');
@@ -155,14 +156,23 @@ export async function residentPanel(env, email, url, hideTip) {
       ${villages.length && digestAvailable(env) ? `<p>Optional weekly email for one joined village. Get recent news and upcoming events on Mondays. Stop here at any time. Limited to ten places.
         ${env.DEPLOYMENT_ENV === 'production' ? '' : 'Test mode. No emails are sent.'}</p>` : ''}
       <p><a href="${esc(directory)}/#villages">Find a village</a> and choose Join village on its page. Only the count is public.</p>
-      ${villages.length ? '<p>Leaving stops weekly emails, clears your home choice for that village and keeps your saved items and management roles.</p>' : ''}
       ${villages.map(v => `<div class="resident-row">
         ${v.status === 'active' ? `<a href="${esc(villageHref(v, url, env))}">${esc(v.name)}</a>
           ${v.is_home ? '<strong>Home village</strong>' : form('home/' + encodeURIComponent(v.slug), 'Make home', 'dashboard')}` :
           `<span>${esc(v.name)} · Unavailable</span>`}
         ${v.status === 'active' && digestAvailable(env) ? `<a href="/manage?digest=${encodeURIComponent(v.slug)}">Preview weekly email<span class="sr-only"> for ${esc(v.name)}</span></a>` : ''}
         ${v.digest ? digestAction(v, villages) : ''}
-        ${form('leave/' + encodeURIComponent(v.slug), 'Leave village', 'dashboard')}</div>`).join('')}
+        <details class="leave-village">
+          <summary>Leave village<span class="sr-only">: ${esc(v.name)}</span></summary>
+          <p>You will no longer see updates from ${esc(v.name)} on your home page.
+            ${v.is_home ? 'Your home village choice will be cleared.' : ''}
+            ${v.digest ? 'Weekly emails will stop. Rejoining will not restart them.' : ''}
+            You keep your saved items and any management roles.</p>
+          <form method="post" action="/api/manage/residents/leave/${encodeURIComponent(v.slug)}">
+            <input type="hidden" name="from" value="dashboard">
+            <button class="btn btn-green" name="confirm" value="${esc(v.slug)}">Leave ${esc(v.name)}</button>
+          </form>
+        </details></div>`).join('')}
       <h2>Favourites and saved events</h2><a href="/manage?saved=1">Saved items</a>
       ${savedRows(saved, url, env, 'dashboard') ||
         '<p>Save a business, group or event from its page to find it here.</p>'}

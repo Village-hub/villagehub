@@ -45,7 +45,25 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 - [ ] Check milestones with two accounts. Try pending, published, edited, hidden and archived contributions. Confirm privacy, keyboard access and progress text with JavaScript disabled.
 - [x] Smoke and deployment passed for 3ff25be with migration 0032 applied. Sign-off includes the 30-day New badge and simplified village page (#225). Individual participant checks remain open where evidence is outstanding.
 
+## v0.22.0 - Resident controls and recovery
+
+### UAT sign-off
+
+Follow the [release checks](DEPLOYMENT.md#v0220-release-checks) and record the tested 0.22.0 revision. Use synthetic accounts on desktop and mobile. Try both confirmations with a keyboard and JavaScript disabled.
+
+- [ ] **Saved searches ([#253](https://github.com/Village-hub/villagehub/pull/253)).** Open a search in one step. Expand Delete, review the consequences and close it without changing anything. Confirm deletion and check that other searches, saved events and favourites remain.
+- [ ] **Leaving a village.** Make one of two joined villages home. Expand Leave village and check the village name and home warning. Close it and check membership is unchanged. Confirm leaving, then verify the other membership, saved items and any management roles remain. Rejoin and check the home choice stays cleared. Use local fixtures for the weekly email warning, cancellation and rejoin checks.
+- [ ] **Returning after sign-in.** Test opening saved plans and searches while signed out. Check that sign-in returns residents to the intended private page without exposing filters in public links.
+- [ ] **GitHub availability.** Check My contributions shows GitHub linking as unavailable on display-link UAT. Only test live counts with a consenting linked account in an OAuth-enabled environment.
+
+### Operational follow-up
+
+- [x] [Compared D1 reads and writes](PERFORMANCE.md#29-and-31-december-2026-usage) for 31 and 29 December by environment and recorded deployment times.
+- [ ] Compare the first complete production day on 0.21 with 29 December after 1 January ends in UTC. Check account-wide allowances separately.
+
 ## v0.21.0 - Beta follow-up
+
+The maintainer signed off [UAT cbc2c50](https://github.com/Village-hub/villagehub/actions/runs/52936687902) on 31 December 2026 and approved [promotion #252](https://github.com/Village-hub/villagehub/pull/252) on schema 0037. Individual checks remain open where evidence is pending.
 
 ### UAT sign-off
 

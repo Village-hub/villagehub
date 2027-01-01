@@ -32,9 +32,9 @@ const origin = 'https://village-hub.askewholdings.workers.dev';
 const cookie = async (name, id) => 'vh_session=' + (await createSession(env, name + '@example.org', id)).value;
 const a = await cookie('a', 1);
 const b = await cookie('b', 2);
-const request = (path, user, body) => worker.fetch(new Request(origin + path, {
+const request = (path, user, body, config=env) => worker.fetch(new Request(origin + path, {
   method: body ? 'POST' : 'GET', headers: { cookie: user, origin }, body,
-}), env);
+}), config);
 async function get(path, user = a) {
   const res = await request(path, user);
   assert.equal(res.status, 200, path);
@@ -218,8 +218,21 @@ globalThis.fetch = async (address, options) => {
 };
 try {
   assert.match(await stats(0), /href="#github-counts">Unavailable/);
+  // Keep the callback origin and both OAuth credentials valid to isolate display mode.
+  const display = { ...env, VILLAGE_DOMAIN:new URL(origin).hostname, GITHUB_OAUTH_CLIENT_ID:'demo', GITHUB_OAUTH_CLIENT_SECRET:'fixture' };
+  const control = { ...display };
+  delete control.DISPLAY_MAGIC_LINKS;
+  assert.match(await (await request(path, a, undefined, control)).text(), /value="link"/);
+  const panel = await (await request(path, a, undefined, display)).text();
+  assert.match(panel, /GitHub linking is currently unavailable/);
+  assert.doesNotMatch(panel, /value="link"/);
+  const attempt = await request(path, a, new URLSearchParams({ action:'link' }), display);
+  assert.equal(attempt.headers.get('Location'), path + '&result=failed');
+  assert.equal(db.prepare('SELECT count(*) n FROM contribution_github').get().n, 0);
   assert.match(await (await github(path)).text(), /href="#github-counts">Not linked/);
   const link=await start();
+  assert.equal((await request(link, a, undefined, display)).headers.get('Location'), path + '&result=failed');
+  assert.equal(calls, 0);
   assert.match((await github(link,b)).headers.get('Location'),/failed/);
   assert.equal(calls,0);
   assert.match((await github(link)).headers.get('Location'),/saved/);

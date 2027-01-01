@@ -4,9 +4,11 @@
 
 **First village:** Tideswell (`villagehub.uk/derbyshire/tideswell`). New villages self-register. A signed-in request is created straight away unless a similar village exists. A **Site Owner** (see [roles](docs/ROLES.md)) reviews the rest.
 
-## Contributor handover · 31 December 2026
+## Contributor handover · 1 January 2027
 
-v0.21.0 is the UAT candidate on schema 0037. Record the deployed revision and complete the resident checks and full-day D1 comparison before promotion. Production approval is separate.
+The 0.22 resident changes are on the UAT branch. Record the exact 0.22.0 revision after deployment and run the sign-off checks with synthetic accounts. Schema stays at 0037.
+
+The maintainer signed off [UAT cbc2c50](https://github.com/Village-hub/villagehub/actions/runs/52936687902) and approved [production promotion #252](https://github.com/Village-hub/villagehub/pull/252) on 31 December 2026. [Production verification](https://github.com/Village-hub/villagehub/actions/runs/52939108297) passed for e7e6728 on schema 0037. Compare the full UTC days separately by environment.
 
 The maintainer signed off [UAT revision 4ea8af0](https://github.com/Village-hub/villagehub/actions/runs/52592311306) on 30 December 2026 for v0.20.0 on schema 0037 and approved production promotion. [Production PR #238](https://github.com/Village-hub/villagehub/pull/238) merged the same tree into main at 15cc8a7. [Production verification](https://github.com/Village-hub/villagehub/actions/runs/52719543700) passed on schema 0037.
 
@@ -18,7 +20,7 @@ The maintainer signed off [UAT revision 3ff25be](https://github.com/Village-hub/
 2. Follow the [local setup](README.md#local-development) and [testing guide](docs/TESTING.md).
 3. [Cloudflare UAT](https://uat.villagehub.uk/) serves [Tideswell](https://uat.villagehub.uk/derbyshire/tideswell) at its new county path. UAT displays sign-in links to anyone, so use synthetic data only. No production credentials are needed to contribute.
 
-See the [v0.21.0 checklist](docs/ROADMAP.md#v0210---beta-follow-up) and [release checks](docs/DEPLOYMENT.md#v0210-release-checks). Live weekly digests remain off.
+See the [v0.22.0 checklist](docs/ROADMAP.md#v0220---resident-controls-and-recovery) and [release checks](docs/DEPLOYMENT.md#v0220-release-checks). Live weekly digests remain off.
 
 ### Next releases
 
@@ -35,7 +37,8 @@ Follow the [release checklist](docs/ROADMAP.md). The beta includes [read-only be
 | [v0.16.0](docs/ROADMAP.md#v0160---county-paths-for-villages) | Released via #174 on 23 December at `d46b502`. #163 protects promotions. #164-166 update listings, Manage and announcements. #167 adds a county to villages and requests on schema 0027. #168-169 serve villages at one address, `villagehub.uk/<county>/<village>`, with host-only sessions and no redirect from the retired subdomains. #170 adds the UAT hostname, #171 adds county editing in Village admin and #172 preserves absolute canonical links. County browsing follows in 0.17. A sitemap split remains open. |
 | [v0.19.0](docs/ROADMAP.md#v0190---accessibility-and-usability) | Signed off at 3ff25be on schema 0032. #213-225 cover accessibility, recovery, browsing, saved items, GitHub badges, private milestones and published suggestions. My villages offers a dismissible first task. |
 | [v0.20.0](docs/ROADMAP.md#v0200---local-discovery-and-participation) | Signed off at 4ea8af0. #228 adds private saved event updates (0033). My weekend combines joined villages, clash warnings and calendar downloads. Saved items includes favourite updates with private mute controls (0034) and saved directory searches across villages (0035). Village Owners can set optional monthly directory goals with progress above the feed (0036). Site Owners may approve their own GitHub badges. Ways to help lists dated volunteer requests from published groups (0037). |
-| [v0.21.0](docs/ROADMAP.md#v0210---beta-follow-up) | UAT candidate. D1 read reductions and reporting, sharing beside Join village, weekend filters, GitHub counts and clearer resident Help. |
+| [v0.21.0](docs/ROADMAP.md#v0210---beta-follow-up) | Live at e7e6728. D1 read reductions and reporting, sharing beside Join village, weekend filters, GitHub counts and clearer resident Help. |
+| [v0.22.0](docs/ROADMAP.md#v0220---resident-controls-and-recovery) | Awaiting sign-off. Saved search and village leave confirmations, private sign-in return tests and [D1 comparisons](docs/PERFORMANCE.md#29-and-31-december-2026-usage). |
 | [v0.18.0](docs/ROADMAP.md#v0180---community-management) | Signed off at `856a5ba` on schema 0031 (#197-209). Dashboard, onboarding, review queues, post previews, edited listings, owner confirmations, closures, logos, meeting gap checks, reversible cancellations, dashboard shortcuts, renewal reminders and optional email previews. Production delivery of digests defaults off. |
 | [v0.17.0](docs/ROADMAP.md#v0170---mobile-usability-and-recovery) | Signed off at `f3e272e` on schema 0027 (#175-194). Mobile search, removable filters, registration recovery, event deletion review, sharing and saved items. Adds a county index, compact village cards, facility filters, public directory contacts, date shortcuts, social previews, breadcrumbs, recent listings, correction emails, next opening times, village sharing, a listing checklist and [owner guidance](docs/VILLAGE-OWNERS.md). |
 | v1.0.0 | Deferred until beta ends, launch blockers are resolved and the maintainer explicitly approves the formal launch. |

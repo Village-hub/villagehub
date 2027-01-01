@@ -22,9 +22,10 @@ This is the single source of guidance for coding agents. `CLAUDE.md` imports it,
 - Anyone can propose a PR into uat or a promotion from uat to main. All require passing smoke checks. Organisation owners can merge to uat independently. Other writers need an independent approval. Only Village-hub organisation owners can merge to main, after UAT sign-off and explicit production approval.
 - Keep UAT and production Cloudflare accounts, D1 databases and secrets separate. Verify the target account and database before remote changes.
 
-## Handover · 31 December 2026
+## Handover · 1 January 2027
 
-- v0.21.0 awaits UAT sign-off on schema 0037. Follow docs/DEPLOYMENT.md. Compare complete UTC days by environment and keep the calendar change separate from later optimisations. Display-link UAT disables GitHub linking. Keep UAT email disabled.
+- v0.22.0 awaits UAT sign-off on schema 0037. Check saved search deletion, leaving a village and private sign-in returns in docs/ROADMAP.md. Use local fixtures for weekly email checks. Display-link UAT disables GitHub linking. Keep UAT email disabled.
+- v0.21.0 was signed off at cbc2c50 and deployed at e7e6728 on schema 0037 on 31 December 2026. Compare the first complete UTC day on production separately from the mixed revisions on 31 December.
 
 - v0.20.0 was signed off at 4ea8af0 on schema 0037 and approved for production on 30 December 2026. Keep saved plans, searches, mute choices and contributor thanks private. Future production releases require separate approval.
 - v0.19.0 was signed off at 3ff25be on schema 0032. Follow docs/ROADMAP.md and docs/DEPLOYMENT.md. Keep GitHub badge requests private. Only Site Owners can approve badges, including their own. Record approvals and leave badges hidden until opted in. Badges grant no permissions. Keep contribution milestones private and first tasks optional. Production promotion was approved on 29 December 2026.

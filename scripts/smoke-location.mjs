@@ -84,8 +84,16 @@ async function signIn(email, query = '') {
   const requested = await worker.fetch(new Request(base + '/api/auth/request-link' + query, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }),
   }), env);
-  const token = new URL((await requested.json()).magicLink).searchParams.get('token');
-  const verified = await call('/api/auth/verify' + query, { form: { token } });
+  const link = new URL((await requested.json()).magicLink);
+  assert.equal(link.origin, base);
+  const confirmation = await page(link.pathname + link.search);
+  const action = confirmation.match(/action="(\/api\/auth\/verify[^"]*)"/)?.[1];
+  const token = confirmation.match(/name="token" value="([^"]+)"/)?.[1];
+  assert.ok(action && token && token === link.searchParams.get('token'));
+  link.searchParams.delete('token');
+  assert.equal(link.search, query);
+  assert.equal(action, '/api/auth/verify' + query);
+  const verified = await call(action, { form: { token } });
   assert.equal(verified.status, 302);
   return { location: verified.headers.get('location'), cookie: verified.headers.getSetCookie()[0].split(';')[0] };
 }
@@ -323,6 +331,18 @@ assert.equal(value("SELECT COUNT(*) FROM users WHERE email = 'resident@example.o
 assert.equal(value('SELECT COUNT(*) FROM village_residents'), 0);
 const privacy = await page('/privacy');
 assert.ok(privacy.includes('home village') && privacy.includes('never store it'));
+// Follow the actual signed-out form, email preview and POST. Carry only the page choice.
+for (const [key, heading] of [['saved', 'Saved items'], ['weekend', 'My weekend']]) {
+  const destination = '/manage?' + key + '=1';
+  const entry = await page(destination + '&results=42&q=private-example&village=hill&day=sunday&download=1');
+  const action = entry.match(/action="(\/api\/auth\/request-link[^"]*)"/)?.[1];
+  assert.equal(action, '/api/auth/request-link?' + key + '=1');
+  const session = await signIn(key + '@example.org', new URL(action, base).search);
+  assert.equal(session.location, destination);
+  const returned = await call(session.location, session);
+  assert.equal(returned.headers.get('cache-control'), 'no-store');
+  assert.ok((await returned.text()).includes('<h1>' + heading + '</h1>'));
+}
 assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 db.close();
 console.log('Village search, nearest-first ordering and home village checks pass.');
