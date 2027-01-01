@@ -2,7 +2,7 @@
 
 **Beta** · [Latest published release](https://github.com/Village-hub/villagehub/releases/latest) · [Live Worker version](https://villagehub.uk/api/health)
 
-[v0.22.0](https://github.com/Village-hub/villagehub/releases/tag/v0.22.0) is live on schema 0037. Residents can review what changes before deleting a saved search or leaving a village. [The 0.23 proposal](docs/ROADMAP.md#v0230---refine-a-saved-search) covers refining saved searches. Use synthetic data only on [UAT](https://uat.villagehub.uk/derbyshire/tideswell). Production weekly emails stay disabled pending operator checks. See the [beta guide](docs/BETA.md), [owner instructions](docs/VILLAGE-OWNERS.md) and [release checks](docs/DEPLOYMENT.md#v0220-release-checks).
+[v0.22.0](https://github.com/Village-hub/villagehub/releases/tag/v0.22.0) is live on schema 0037. Residents can review what changes before deleting a saved search or leaving a village. [The 0.23 proposal](docs/ROADMAP.md#v0230---easier-browsing-and-accessible-saved-items) covers clearer village navigation, accessible saved items and search refinement. Use synthetic data only on [UAT](https://uat.villagehub.uk/derbyshire/tideswell). Production weekly emails stay disabled pending operator checks. See the [beta guide](docs/BETA.md), [owner instructions](docs/VILLAGE-OWNERS.md) and [release checks](docs/DEPLOYMENT.md#v0220-release-checks).
 
 Village Hub is an open-source community directory. Anyone can browse [the villages](https://villagehub.uk/), read local news and events, and find businesses and groups. [Tideswell](https://villagehub.uk/?q=Tideswell) is the first village.
 
