@@ -84,8 +84,8 @@ async function get(path, user = a) {
   assert.equal(res.status, 200, path);
   return res.text();
 }
-async function change(path, user = a) {
-  const res = await request('/api/manage/residents/' + path, user, new URLSearchParams({ user_id: '2' }));
+async function change(path, user = a, fields = {}) {
+  const res = await request('/api/manage/residents/' + path, user, new URLSearchParams({ user_id: '2', ...fields }));
   assert.equal(res.status, 302, path);
   return res.headers.get('Location');
 }
@@ -183,6 +183,7 @@ assert.match(preference, /vh_hide_tip=1; Path=\/; Max-Age=31536000; HttpOnly; Sa
 assert.doesNotMatch(preference, /Domain=/i);
 assert.doesNotMatch(await get(myVillages, a + '; vh_hide_tip=1'), /Village tip/);
 db.exec('SAVEPOINT digests');
+await change('home/hill');
 await change('subscribe/hill', b);
 assert.equal(db.prepare('SELECT count(*) n FROM digest_choices').get().n, 0);
 const preview = await get('/manage?digest=hill');
@@ -212,7 +213,16 @@ assert.doesNotMatch(sent[0].text, /Secret|Vale update/);
 await change('unsubscribe/hill');
 assert.equal(db.prepare('SELECT count(*) n FROM digest_choices').get().n, 0);
 await change('subscribe/hill');
+const leavePanel = await get('/manage?residents=1');
+assert.match(leavePanel, /Your home village choice will be cleared/);
+assert.match(leavePanel, /Weekly emails will stop. Rejoining will not restart them/);
+assert.match(leavePanel, /name="confirm" value="hill">Leave Hill/);
 await change('leave/hill');
+await change('leave/hill', a, { confirm:'vale' });
+assert.equal(db.prepare('SELECT count(*) n FROM digest_choices').get().n, 1);
+assert.equal(await change('leave/hill', a, { confirm:'hill', from:'dashboard' }), '/manage?residents=1#residents');
+await change('join/hill');
+assert.doesNotMatch(await get('/manage?residents=1'), /Your home village choice will be cleared|Weekly emails will stop/);
 assert.equal(db.prepare('SELECT count(*) n FROM digest_choices').get().n, 0);
 for (let i=3; i<=13; i++) {
   db.prepare('INSERT INTO users(id,email) VALUES(?,?)').run(i, 'test'+i+'@example.org');
@@ -424,9 +434,10 @@ assert.doesNotMatch(await get('/manage?section=residents', b), /Cafe · Hill|Pic
 await change('remove/event/1', b);
 assert.match(await get('/manage?section=residents'), /Picnic · Vale/);
 await change('join/hill', b);
-await change('leave/hill', b);
+await change('leave/hill', b, { confirm:'hill' });
 assert.equal(db.prepare('SELECT role FROM village_members WHERE user_id=2').get().role, 'owner');
-await change('leave/vale');
+await change('leave/vale', a, { confirm:'vale' });
+assert.match(await get('/manage?saved=1'), /Picnic/);
 assert.doesNotMatch(await get('/'), /Vale update|Picnic|· Home/);
 await change('join/vale');
 // A username request is private and never grants access or publishes a badge by itself.
@@ -497,7 +508,7 @@ db.exec("UPDATE villages SET status='suspended' WHERE slug='vale'; UPDATE listin
 assert.doesNotMatch(await get('/'), /Cafe news|Vale update|Picnic/);
 assert.doesNotMatch(await get('/manage?section=residents'), /Cafe · Hill|Picnic · Vale/);
 assert.doesNotMatch(await get('/manage?saved=1'), /Cafe · Hill|Picnic · Vale/);
-await change('leave/vale');
+await change('leave/vale', a, { confirm:'vale' });
 await change('join/vale');
 assert.equal(db.prepare('SELECT count(*) n FROM village_residents').get().n, 1);
 db.exec("UPDATE villages SET status='active'; DELETE FROM events WHERE id=1");
