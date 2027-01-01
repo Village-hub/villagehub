@@ -49,7 +49,9 @@ export async function searchBuilder(env, params, problem = '') {
 
 export async function searchList(env, searches) {
   const villages = searches.length ? await searchVillages(env) : [];
-  return `<section class="card" id="searches" tabindex="-1" aria-labelledby="searches-heading"><h2 id="searches-heading">Saved searches (${searches.length})</h2>
+  return `<section class="card" id="searches" tabindex="-1" aria-labelledby="searches-heading">
+    <p class="saved-feedback" id="search-removed" tabindex="-1" role="status">Search and match history deleted.</p>
+    <h2 id="searches-heading">Saved searches (${searches.length})</h2>
     ${searches.length ? '' : '<p>No saved searches yet. Save a search to check for new matches later.</p>'}
     ${searches.map(row => {
       const label = description(JSON.parse(row.filters), villages);
@@ -88,8 +90,9 @@ export async function searchAction(env, email, parts, fields) {
   if (!creating && (parts.length !== 2 || !['open','delete'].includes(action) ||
       !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(+id))) return redirect(back);
   if (action === 'delete') {
-    if (fields.get('confirm') === 'delete') await deleteSearch(env, email, +id);
-    return redirect(back);
+    if (fields.get('confirm') !== 'delete') return redirect(back);
+    const result = await deleteSearch(env, email, +id);
+    return redirect(result.meta.changes ? '/manage?saved=1#search-removed' : back);
   }
   const previous = creating ? null : await savedSearch(env, email, +id);
   if (!creating && !previous) return redirect(back);
