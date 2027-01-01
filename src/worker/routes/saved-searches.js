@@ -1,4 +1,4 @@
-import { searchVillages, searchMatches, savedSearches, savedSearch, saveSearch, reviewSearch, deleteSearch } from '../lib/db.js';
+import { searchVillages, searchMatches, savedSearch, saveSearch, reviewSearch, deleteSearch } from '../lib/db.js';
 import { directorySelection } from '../lib/directory-selection.js';
 import { facilities } from '../lib/listing-features.js';
 import { scheduleClock } from '../lib/profile.js';
@@ -47,10 +47,10 @@ export async function searchBuilder(env, params, problem = '') {
     </form><a href="${back}">Back to saved searches</a>`;
 }
 
-export async function searchList(env, email) {
-  const searches = await savedSearches(env, email);
+export async function searchList(env, searches) {
   const villages = searches.length ? await searchVillages(env) : [];
-  return `<section id="searches" tabindex="-1"><h2>Saved searches (${searches.length})</h2>
+  return `<section class="card" id="searches" tabindex="-1" aria-labelledby="searches-heading"><h2 id="searches-heading">Saved searches (${searches.length})</h2>
+    ${searches.length ? '' : '<p>No saved searches yet. Save a search to check for new matches later.</p>'}
     ${searches.map(row => {
       const label = description(JSON.parse(row.filters), villages);
       return `<div class="resident-row">
