@@ -39,6 +39,32 @@ Use a complete UTC day for comparisons. Today is marked partial and recent analy
 
 The report checks [free plan limits](https://developers.cloudflare.com/d1/platform/pricing/) for reads and writes separately. At 70% review hourly traffic and expensive queries. At 90% pause nonessential load tests and investigate before running more. At the limit check a database-backed page separately from Worker health. The report runs on demand and sends no alerts.
 
+### 31 December 2026 deployment times
+
+The successful deployment logs show when Wrangler reported each Worker upload. Traffic may have switched slightly later.
+
+| UTC | Environment | Revision | Change |
+| --- | --- | --- | --- |
+| 09:06:19 | UAT | [24eeedc](https://github.com/Village-hub/villagehub/actions/runs/52935109866) | Includes activity and challenge read changes |
+| 09:12:58 | UAT | [cbc2c50](https://github.com/Village-hub/villagehub/actions/runs/52936687902) | 0.21 release candidate |
+| 09:30:28 | Production | [e7e6728](https://github.com/Village-hub/villagehub/actions/runs/52939108297) | 0.21 promotion |
+| 09:58:21 | UAT | [8849aaf](https://github.com/Village-hub/villagehub/actions/runs/52942175997) | Includes saved search deletion confirmation |
+
+### 29 and 31 December 2026 usage
+
+Cloudflare dashboard figures checked on 1 January 2027 for complete UTC days. Each row pairs the D1 database with its bound application Worker. Counts are rounded and exclude other databases and the UAT host proxy.
+
+| Environment | December UTC | Rows read | Rows written | Worker invocations | Reads per invocation |
+| --- | --- | ---: | ---: | ---: | ---: |
+| UAT | 29 | 4,590,000 | 33 | 47,160 | 97.3 |
+| UAT | 31 | 2,540 | 0 | 532 | 4.8 |
+| Production | 29 | 197,320 | 8 | 1,800 | 109.6 |
+| Production | 31 | 4,870 | 0 | 382 | 12.7 |
+
+The UAT baseline now shows 4.59 million reads, compared with 4.53 million in the earlier check below. That database alone used about 92% of the daily account read allowance. On 31 December each database used less than 0.1% of its account's read allowance. Writes stayed below 0.1% on both days. Check account totals separately.
+
+Reads per invocation fell by about 95% on UAT and 88% on production. Traffic also fell sharply and both environments ran multiple revisions on 31 December. These figures cannot isolate the effect of the calendar changes. For the first full production day on 0.21, check for intervening deployments and compare 1 January 2027 with 29 December once the UTC day ends. UAT already included 0.22 work by then.
+
 ### Baseline and local checks
 
 On 29 December 2026 UTC the alert came from UAT. Cloudflare D1 Analytics reported 4.53 million rows read on UAT against 0.20 million on production. UAT recorded 115,000 to 232,000 reads each hour. This was sustained traffic. The analytics do not identify the caller. UAT had about 47,000 Worker requests compared with 1,800 on production.
