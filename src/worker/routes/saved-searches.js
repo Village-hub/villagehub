@@ -1,8 +1,8 @@
-import { searchVillages, searchMatches, savedSearch, saveSearch, reviewSearch, deleteSearch } from '../lib/db.js';
+import { searchVillages, searchMatches, savedSearches, savedSearch, saveSearch, reviewSearch, deleteSearch } from '../lib/db.js';
 import { directorySelection } from '../lib/directory-selection.js';
 import { facilities } from '../lib/listing-features.js';
 import { scheduleClock } from '../lib/profile.js';
-import { escapeHtml as esc, layout, redirect } from '../lib/html.js';
+import { escapeHtml as esc, formProblem, layout, redirect } from '../lib/html.js';
 import { villageHref } from '../lib/village.js';
 
 const back = '/manage?saved=1#searches';
@@ -24,14 +24,18 @@ function description(filters, villages) {
     onlyOpen && 'Open now', locations.join(', ') || 'Villages unavailable'].filter(Boolean).join(' · '));
 }
 
-export async function searchBuilder(env, params, problem = '') {
+export async function searchBuilder(env, params, problem = '', villageError = false) {
   const f = selection(params);
   const villages = await searchVillages(env);
   return `<h1>Save a directory search</h1>
     <p>Only you can see your searches. Save up to 10 and check for new matches whenever you like.</p>
-    ${problem ? `<p role="alert">${esc(problem)}</p>` : ''}
+    ${villageError ? formProblem(problem, 'search-villages') : problem ?
+      `<div class="banner err" role="alert" tabindex="-1" autofocus>
+        <p>${esc(problem)}</p><a href="${back}">Review your saved searches</a></div>` : ''}
     <form class="card" method="post" action="${endpoint}/save">
-      <fieldset><legend>Choose 1 to 5 villages</legend>
+      <fieldset id="search-villages" tabindex="-1"${villageError ? ' aria-describedby="village-error" aria-invalid="true"' : ''}>
+        <legend>Choose 1 to 5 villages</legend>
+        ${villageError ? `<p id="village-error">${esc(problem)}</p>` : ''}
         ${villages.map(v => `<label><input name="village" type="checkbox" value="${v.id}"${checked(f.ids.includes(v.id))}> ${esc(v.name)}${v.county ? ' · ' + esc(v.county) : ''}</label>`).join('')}
       </fieldset>
       <label>Name or keyword<input type="search" name="q" maxlength="100" value="${esc(f.query)}"></label>
@@ -99,13 +103,25 @@ export async function searchAction(env, email, parts, fields) {
   const villages = ids.length && ids.length <= 5 && ids.every(n => Number.isSafeInteger(n) && n > 0)
     ? await searchVillages(env, ids) : [];
   if (creating && (!villages.length || villages.length !== ids.length)) {
-    return page(await searchBuilder(env, fields, 'Choose between 1 and 5 available villages.'));
+    const message = !ids.length ? 'Choose at least one village.' :
+      ids.length > 5 ? 'Choose up to five villages. Uncheck the extra villages.' :
+      'A village is unavailable. Check your selection and choose from the villages below.';
+    return page(await searchBuilder(env, fields, message, true));
   }
   const matches = await findMatches(env, villages, filters);
   const seen = JSON.stringify(matches.map(row => row.id));
   if (creating) {
-    const result = await saveSearch(env, email, JSON.stringify(filters), seen);
-    if (!result) return page(await searchBuilder(env, fields, 'This search is already saved or you have reached 10 searches.'));
+    const criteria = JSON.stringify(filters);
+    const result = await saveSearch(env, email, criteria, seen);
+    if (!result) {
+      // Only read the resident's existing searches after the guarded insert declines.
+      const existing = await savedSearches(env, email);
+      const message = existing.some(row => row.filters === criteria) ?
+        'This search is already saved. Open it from Saved items or change the filters below.' :
+        existing.length >= 10 ? 'You have 10 saved searches. Delete one before saving another.' :
+        'The search could not be saved. Check your saved searches and try again.';
+      return page(await searchBuilder(env, fields, message));
+    }
     return redirect('/manage?saved=1&results=' + result.id);
   }
   await reviewSearch(env, email, +id, seen);
