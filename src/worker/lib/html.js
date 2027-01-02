@@ -109,7 +109,9 @@ form:has([name=kind] option[value=business]:checked):has([name=availability] opt
 summary { cursor:pointer; }
 .resident-row { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; padding-block:.75rem; border-top:1px solid #e3ddcf; overflow-wrap:anywhere; }
 .resident-row a { margin-right:auto; font-weight:650; }
-.resident-row a[id^="saved-"] { display:inline-flex; align-items:center; min-height:44px; max-width:100%; }
+.resident-row a, #searches > a, #favourites ~ details li a {
+  display:inline-flex; align-items:center; min-height:44px; min-width:44px; max-width:100%;
+}
 .resident-row a:target { outline:3px solid currentColor; outline-offset:3px; }
 .saved-feedback:not(:target), .resident-row a:not(:target) .update-choice { display:none; }
 .saved-feedback:target, .update-choice { padding:.5rem; background:#e5f1e6; color:#1f3d2b; font-weight:600; }
