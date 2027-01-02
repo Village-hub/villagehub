@@ -113,6 +113,8 @@ summary { cursor:pointer; }
 .resident-row a:target { outline:3px solid currentColor; outline-offset:3px; }
 .saved-feedback:not(:target), .resident-row a:not(:target) .update-choice { display:none; }
 .saved-feedback:target, .update-choice { padding:.5rem; background:#e5f1e6; color:#1f3d2b; font-weight:600; }
+.undo-save { background:#edf3ea; padding:1rem; border-radius:.5rem; }
+.undo-save p { margin:0; }
 .resident-row a:target:has(.update-choice) { flex-wrap:wrap; gap:.5rem; }
 .contributor-badge { display:inline-block; padding:.2rem .6rem; border-radius:.5rem; background:#e5f1e6; color:#1f3d2b; font:600 1rem/1.5 system-ui; }
 .resident-row button { min-height:44px; margin:0; }

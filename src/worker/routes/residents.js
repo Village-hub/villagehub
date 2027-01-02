@@ -2,7 +2,8 @@ import {
   digestChoice, changeResidence, changeSave, isSaved, joinedVillages, residentUpdates,
   savedItems, savedSearches, savedPlanChanges, acknowledgePlan, favouriteUpdates, muteFavourite,
 } from '../lib/db.js';
-import { escapeHtml as esc, redirect } from '../lib/html.js';
+import { escapeHtml as esc, layout, redirect } from '../lib/html.js';
+import { createSaveUndo, verifySaveUndo } from '../lib/auth.js';
 import { discoveryWindow, formatUkDateTime, utcToUkNaive } from '../lib/dates.js';
 import { villageDomain, villageHref } from '../lib/village.js';
 import { digestAvailable } from '../lib/digest.js';
@@ -20,11 +21,18 @@ const form = (path, label, from = 'page', context = '') =>
     <button class="btn btn-green" name="from" value="${from}">${esc(label)}${context ? `<span class="sr-only"> ${esc(context)}</span>` : ''}</button>
   </form>`;
 
-export async function residentAction(env, email, parts, fields, url) {
+export async function residentAction(env, email, parts, fields, url, session) {
   const [action, target, key] = parts;
   if (action === 'search') return searchAction(env, email, parts.slice(1), fields, url);
   const dashboard = fields.get('from') === 'dashboard';
   const fail = () => redirect('/manage?err=This+selection+is+unavailable.');
+  if (parts.length === 1 && action === 'undo') {
+    const receipt = await verifySaveUndo(env, session, fields.get('receipt'));
+    if (!receipt) return redirect(savedPath + '#undo-expired');
+    const { type, id, previous } = receipt;
+    const restored = await changeSave(env, email, type, id, true, previous);
+    return redirect(savedPath + (restored.meta.changes ? '#saved-' + type + '-' + id : '#undo-unavailable'));
+  }
   if (parts.length === 2 && ['mute', 'unmute'].includes(action) && /^[1-9]\d*$/.test(target) && Number.isSafeInteger(+target)) {
     const result = await muteFavourite(env, email, +target, action === 'mute');
     return result.meta.changes ? redirect(savedPath + '#saved-listing-' + target) : fail();
@@ -62,7 +70,13 @@ export async function residentAction(env, email, parts, fields, url) {
   if (fields.get('from') === 'saved') {
     if (action === 'save') return redirect(savedPath);
     const section = target === 'listing' ? 'favourites' : 'saved-events';
-    return redirect(savedPath + '#' + (result.meta.changes ? target + '-removed' : section));
+    if (!result) return redirect(savedPath + '#' + section);
+    // Keep the receipt out of URLs, logs and cookies. Only the removal response offers Undo.
+    const receipt = await createSaveUndo(env, session, target, +key, result.previous);
+    const body = await savedPage(env, email, new URL(savedPath, url), { type: target, receipt });
+    return new Response(layout({ title: 'Saved items', body }), {
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
   }
   return redirect(dashboard ? manage : '/' + target + 's/' + key + '#bookmark');
 }
@@ -124,7 +138,17 @@ async function updatesPanel(env, email, url) {
     }).join('') + '</ul>' : '<p>No recent or upcoming updates.</p>'}</details>`;
 }
 
-export async function savedPage(env, email, url) {
+function undoForm(undo, type) {
+  if (undo?.type !== type) return '';
+  return `<form class="undo-save" method="post" action="/api/manage/residents/undo">
+    <p id="removed" tabindex="-1" autofocus>${type === 'listing' ? 'Removed from favourites.' : 'Removed from saved events.'}
+      You can undo this here for five minutes.</p>
+    <input type="hidden" name="receipt" value="${esc(undo.receipt)}">
+    <button aria-describedby="removed">Undo removal</button>
+  </form>`;
+}
+
+export async function savedPage(env, email, url, undo) {
   if (url.searchParams.get('create') === '1') return searchBuilder(env, url.searchParams);
   const resultId = url.searchParams.get('results');
   if (/^[1-9]\d*$/.test(resultId) && Number.isSafeInteger(+resultId)) return searchResults(env, email, +resultId, url);
@@ -133,6 +157,8 @@ export async function savedPage(env, email, url) {
   const listings = saved.filter(s => s.type === 'listing');
   const finder = `https://${esc(villageDomain(env))}/#villages`;
   return `<h1>Saved items</h1><p>Only you can see your favourites, saved events and searches.</p>
+    <p class="saved-feedback" id="undo-expired" tabindex="-1">Undo has expired or belongs to another session. You can save the item again from its page.</p>
+    <p class="saved-feedback" id="undo-unavailable" tabindex="-1">This item is already saved or no longer available.</p>
     ${saved.length ? '<p>Removing a favourite or event leaves it on the village page.</p>' : ''}
     <nav class="manage-nav" aria-label="Saved items">
       <a href="#favourites">Favourites (${listings.length})</a>
@@ -140,12 +166,12 @@ export async function savedPage(env, email, url) {
       <a href="#searches">Searches (${searches.length})</a>
     </nav>
     <section class="card">
-      <p class="saved-feedback" id="listing-removed" tabindex="-1" role="status">Removed from favourites.</p>
+      ${undoForm(undo, 'listing')}
       <h2 id="favourites" tabindex="-1">Favourite businesses and groups (${listings.length})</h2>
       ${listings.length ? await updatesPanel(env, email, url) : ''}
       ${savedRows(listings, url, env, 'saved') || `<p>No favourites yet. <a href="${finder}">Find a village</a> and choose “Add to favourites” on a business or group page.</p>`}</section>
     <section class="card">
-      <p class="saved-feedback" id="event-removed" tabindex="-1" role="status">Removed from saved events.</p>
+      ${undoForm(undo, 'event')}
       <h2 id="saved-events" tabindex="-1">Saved events (${events.length})</h2>
       ${savedRows(events, url, env, 'saved') || `<p>No saved events yet. <a href="${finder}">Find a village</a>, open an event and choose “Save event”.</p>`}</section>
     ${await searchList(env, searches)}
