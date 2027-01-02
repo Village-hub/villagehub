@@ -18,7 +18,7 @@ const form = (path, label, from = 'page', context = '') =>
 
 export async function residentAction(env, email, parts, fields, url) {
   const [action, target, key] = parts;
-  if (action === 'search') return searchAction(env, email, parts.slice(1), fields);
+  if (action === 'search') return searchAction(env, email, parts.slice(1), fields, url);
   const dashboard = fields.get('from') === 'dashboard';
   const fail = () => redirect('/manage?err=This+selection+is+unavailable.');
   if (parts.length === 2 && ['mute', 'unmute'].includes(action) && /^[1-9]\d*$/.test(target) && Number.isSafeInteger(+target)) {
