@@ -1,4 +1,11 @@
-.directory-jump { display: inline-block; padding: .6rem 0 1rem; font-weight: 600; }
+.village-county { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.village-banner .village-sections { gap: .25rem .75rem; margin-bottom: .75rem; }
+.village-sections a { padding: .4rem .25rem; font-size: 1rem; }
+body:has(#directory:target) .village-sections a[href="#directory"],
+body:has(#village-feed:target) .village-sections a[href="#village-feed"],
+body:has(#calendar:target) .village-sections a[href="#calendar"] {
+  text-decoration: underline .2em; background: #ffebc5; border-radius: .3rem;
+}
 .welcome { border-left: 4px solid var(--honey); padding-left: 1.2rem; }
 .welcome p { white-space: pre-line; }
 .welcome ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0; }

@@ -54,7 +54,7 @@ export function villageCalendar({ current, month, parsed, today, next }, counts,
       ? `<a href="${destination}" aria-label="${day} ${label}, ${count} event${count === 1 ? '' : 's'}">${day}</a>`
       : `<span>${day}</span>`}</td>`;
   }
-  return `<aside class="card diary" id="calendar" aria-label="Events calendar">
+  return `<aside class="card diary" id="calendar" tabindex="-1" aria-label="Events calendar">
     <h2>Events calendar</h2>
     <div class="event-shortcuts" role="navigation" aria-label="Find upcoming events">
       ${Object.entries(periods).map(([key, name]) => `<a href="/events?range=${key}#calendar-results">${name}</a>`).join('')}

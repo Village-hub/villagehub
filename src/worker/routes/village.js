@@ -10,6 +10,7 @@
  * modules: village-events.js, village-content.js, and village-shared.js.
  */
 import { parseUtc } from '../lib/dates.js';
+import { countyBySlug } from '../lib/counties.js';
 import { directorySelection } from '../lib/directory-selection.js';
 import { challengeLine } from './challenges.js';
 import { volunteerPage } from './volunteering.js';
@@ -222,6 +223,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
 
   const home = hubHome(url, env);
   const content = JSON.parse(village.content_json || '{}');
+  const county = countyBySlug(village.county);
   const facebook = isFacebookUrl(village.facebook_url) ? village.facebook_url : null;
   const body = `
     <a class="skip-link" href="#main">Skip to content</a>
@@ -234,10 +236,16 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     </div></header>
     <main id="main">
     <section class="village-banner"><div class="wrap">
-      <div><h1>${escapeHtml(village.name)}</h1>
+      <div>
+        ${county ? `<a class="village-county" href="${escapeHtml(home + county.slug)}">${escapeHtml(county.name)}</a>` : ''}
+        <h1>${escapeHtml(village.name)}</h1>
+        <nav class="village-sections" aria-label="Village sections">
+          <a href="#directory">Directory</a>
+          ${feed ? '<a href="#village-feed">Village news</a>' : ''}
+          <a href="#calendar">Events</a>
+        </nav>
         ${joinControl(village, email, resident, url.origin + (env.previewPrefix || '') + '/')}
         ${content.description ? `<p>${escapeHtml(content.description)}</p>` : ''}
-        <a class="directory-jump" href="#directory">Browse businesses and groups ↓</a>
         <nav aria-label="Village"><a class="btn btn-honey" href="/submit">Suggest a listing</a>
         ${facebook ? `<a href="${escapeHtml(facebook)}" rel="noopener"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M14 22v-9h3l.5-3H14V8c0-1 .3-2 2-2h2V2.5C17.4 2.3 16 2 14.5 2 11.6 2 10 4 10 7v3H7v3h3v9z"/></svg> ${facebook.includes('/groups/') ? 'Village Facebook group' : 'Find us on Facebook'} ↗</a>` : ''}
         ${isInstagramUrl(village.instagram_url) ? `<a href="${escapeHtml(village.instagram_url)}" rel="noopener">Instagram ↗</a>` : ''}
@@ -250,8 +258,6 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       <nav class="resident-shortcuts" aria-label="Resident shortcuts">${residentShortcuts()}</nav>
       ${canPost ? '<a href="/post">Post to feed</a><a href="/events/manage">Manage events</a>' : ''}</div>` : ''}
     <nav class="wrap village-tools" aria-label="Explore the village">
-      ${feed ? '<a href="#village-feed">Village news</a>' : ''}
-      <a href="#calendar">Events</a>
       <a href="/volunteer">Ways to help</a>
       <a href="/?kind=business#directory"${kind === 'business' ? ' aria-current="true"' : ''}>Businesses</a>
       <a href="/?kind=group#directory"${kind === 'group' ? ' aria-current="true"' : ''}>Clubs &amp; groups</a>
