@@ -1239,6 +1239,18 @@ export function publicEvent(env, villageId, id) {
   return getFirst(env, eventQuery + ' AND e.id = ?', [villageId, id]);
 }
 
+// Recheck public visibility on demand, preserving the tab's most recent order.
+export async function recentTitles(env, villageId, paths) {
+  const queries = paths.map(path => {
+    const [kind, id] = path.split('/');
+    return kind === 'events'
+      ? { sql: eventSummary + ' AND e.id = ?', params: [villageId, +id] }
+      : publicListingQuery(villageId, +id);
+  });
+  return (await batch(env, queries)).flatMap(({ results }, i) =>
+    results.length ? [{ path: paths[i], title: results[0].title }] : []);
+}
+
 export function upcoming(env, villageId, limit) {
   return getAll(env, eventQuery + " AND e.starts_at >= datetime('now') ORDER BY e.starts_at LIMIT ?", [villageId, limit]);
 }

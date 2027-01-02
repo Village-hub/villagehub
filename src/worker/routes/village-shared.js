@@ -50,6 +50,16 @@ export function publicMeta(url, env, path, title, description) {
     <meta name="twitter:description" content="${text}">`;
 }
 
+export function recentPanel(village, env, item = '') {
+  return `<details hidden class="wrap" data-recent="${village.id}" data-prefix="${escapeHtml(env.previewPrefix || '')}" data-item="${escapeHtml(item)}">
+    <summary>Recently viewed</summary>
+    <p>Remember up to five listings and events in this village in this tab. Opening this list checks which pages are still public.</p>
+    <button type="button" data-switch>Turn on</button>
+    <button type="button" data-clear hidden>Clear</button>
+    <p role="status"></p><ul></ul>
+  </details>`;
+}
+
 export function shareLink(path, label, text = label + ' link') {
   return `<span class="share-actions"><a data-share href="${path}">${escapeHtml(text)}</a></span>`;
 }

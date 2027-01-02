@@ -18,7 +18,7 @@ import { directoryDetails, scheduleClock, publicProfile } from '../lib/profile.j
 import { ratingLink } from '../lib/ratings.js';
 import { listingCover, listingLogo, directoryLogo } from './covers.js';
 import { reviewPageNumber, listingReviews, moderationPage, reviewAction } from './reviews.js';
-import { getFirst, listingPageData, publicPostById, villageHomeData } from '../lib/db.js';
+import { getFirst, listingPageData, publicPostById, villageHomeData, recentTitles } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
 import { hubHome, villageTrail, PageTemplate } from '../lib/navigation.js';
@@ -30,6 +30,7 @@ import {
   claimLink,
   publicMeta,
   shareLink,
+  recentPanel,
   activityCards,
   htmlPage,
   missingPage,
@@ -72,6 +73,15 @@ export async function handleVillageHost(request, env) {
   const email = await getSessionEmail(request, env);
 
   const path = url.pathname.replace(/\/+$/, '') || '/'; // normalise trailing slashes
+  if (path === '/recent' && request.method === 'POST') {
+    const items = request.headers.get('X-Recent') || '';
+    if (!/^(?:listings|events)\/[1-9]\d{0,14}(?:,(?:listings|events)\/[1-9]\d{0,14}){0,4}$/.test(items)) {
+      return new Response(null, { status: 400 });
+    }
+    return Response.json(await recentTitles(env, village.id, items.split(',')), {
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
+  }
   const review = path.match(/^\/listings\/([1-9]\d*)\/reviews$/);
   if (review && Number.isSafeInteger(+review[1])) {
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
@@ -235,6 +245,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       </div>
       <img src="/img/hero-village.webp" alt="" width="1493" height="640">
     </div></section>
+    ${recentPanel(village, env)}
     ${email ? `<div class="wrap village-tools"><span>Signed in as <strong>${escapeHtml(resident.display_name || 'a Village Hub member')}</strong></span>
       <nav class="resident-shortcuts" aria-label="Resident shortcuts">${residentShortcuts()}</nav>
       ${canPost ? '<a href="/post">Post to feed</a><a href="/events/manage">Manage events</a>' : ''}</div>` : ''}
@@ -364,6 +375,7 @@ async function renderListingPage(env, village, id, email, url) {
   return htmlPage(`${listing.title} · ${village.name}`, `
     ${villageTrail(url, env, village, listing.title, [directory, 'Directory'])}
     <a class="back-link" href="${escapeHtml(directory)}">← Back to ${escapeHtml(village.name)} directory</a>
+    ${recentPanel(village, env, 'listings/' + id)}
     ${ownsPage ? `<nav class="manage-nav" aria-label="Page owner">
       <a class="page-action" href="/manage?listings=${encodeURIComponent(village.slug)}&amp;edit=${id}">Manage page</a>
       <a href="/manage?section=business#owned-pages">My businesses and groups</a>

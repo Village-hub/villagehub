@@ -1,5 +1,84 @@
 /* Progressive enhancements. Forms and public links work without JavaScript. */
 
+const recentPrefix = 'vh-recent:';
+for (const form of document.querySelectorAll('form[action="/api/auth/logout"]')) {
+  form.addEventListener('submit', () => {
+    try {
+      for (const key of Object.keys(sessionStorage)) {
+        if (key.startsWith(recentPrefix)) sessionStorage.removeItem(key);
+      }
+    } catch { /* Storage is optional. */ }
+  });
+}
+
+for (const panel of document.querySelectorAll('details[data-recent]')) {
+  const { recent, item, prefix } = panel.dataset;
+  const key = recentPrefix + recent;
+  const toggle = panel.querySelector('[data-switch]');
+  const clear = panel.querySelector('[data-clear]');
+  const status = panel.querySelector('[role=status]');
+  const list = panel.querySelector('ul');
+  let generation = 0;
+  async function refresh(action) {
+    const request = ++generation;
+    list.replaceChildren();
+    status.textContent = '';
+    let paths;
+    try {
+      if (action === 'switch' && sessionStorage.getItem(key) !== null) sessionStorage.removeItem(key);
+      else if (action === 'switch' || action === 'clear') sessionStorage.setItem(key, '');
+      const saved = sessionStorage.getItem(key);
+      toggle.textContent = saved === null ? 'Turn on' : 'Turn off';
+      clear.hidden = saved === null;
+      if (saved === null) return;
+      paths = saved.split(',').filter(Boolean);
+      if (item && (action === 'visit' || action === 'switch')) {
+        paths = [item, ...paths.filter(path => path !== item)].slice(0, 5);
+        sessionStorage.setItem(key, paths.join(','));
+      }
+    } catch {
+      panel.hidden = true;
+      return;
+    }
+    if (!panel.open) return;
+    status.textContent = 'No recent pages in this village.';
+    if (!paths.length) return;
+    status.textContent = 'Checking public pages...';
+    try {
+      const response = await fetch(prefix + '/recent', {
+        method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+        headers: { 'X-Recent': paths.join(',') },
+      });
+      if (!response.ok) throw new Error();
+      const pages = await response.json();
+      if (generation !== request) return;
+      sessionStorage.setItem(key, pages.map(page => page.path).join(','));
+      status.textContent = pages.length ? '' : 'No recent pages in this village.';
+      for (const { path, title } of pages) {
+        const link = document.createElement('a');
+        link.href = prefix + '/' + path;
+        link.textContent = (path.startsWith('events/') ? 'Event - ' : 'Listing - ') + title;
+        const row = document.createElement('li');
+        row.append(link);
+        list.append(row);
+      }
+    } catch {
+      if (generation === request) status.textContent = 'Close and reopen this list to try again.';
+    }
+  }
+  toggle.addEventListener('click', () => refresh('switch'));
+  clear.addEventListener('click', () => refresh('clear'));
+  panel.addEventListener('toggle', () => refresh());
+  window.addEventListener('pagehide', () => {
+    generation++;
+    panel.open = false;
+    list.replaceChildren();
+  });
+  window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
+  panel.hidden = false;
+  refresh('visit');
+}
+
 // Match slugifyName for a suggested address. Only the server can check availability.
 for (const preview of document.querySelectorAll('output#address-preview')) {
   const { name, county, slug } = preview.form.elements;
