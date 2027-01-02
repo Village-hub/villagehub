@@ -3,6 +3,12 @@
 How code travels from idea to production, and the exact commands for each deploy.
 Companion docs: [CONTRIBUTING.md](../CONTRIBUTING.md) (ground rules), [Decision Log](DECISIONS.md).
 
+## v0.23.0 release checks
+
+1. After merging the candidate into UAT, verify the exact SHA, passing smoke and deploy jobs, Worker version ID and migration ledger through 0037. Check `/api/health` for 0.23.0 and load `/derbyshire/tideswell` on the UAT custom domain.
+2. Use synthetic accounts for the [0.23 walkthrough](ROADMAP.md#v0230---easier-browsing-and-accessible-saved-items). Check private search history, Undo and Recently viewed. Keep UAT email disabled. Record accessibility checks and any gaps against that SHA.
+3. Obtain sign-off and separate production approval before promotion. Verify the encrypted snapshot and deployment target. After deployment run `node scripts/check-beta.mjs 0.23.0`. Keep production weekly digests disabled. Roll back with the v0.22.0 Worker and matching assets on schema 0037 if necessary.
+
 ## v0.22.0 release checks
 
 On 1 January 2027 the maintainer signed off UAT 2d12759 and approved [promotion #261](https://github.com/Village-hub/villagehub/pull/261). [Production verification](https://github.com/Village-hub/villagehub/actions/runs/53161594462) passed for [v0.22.0](https://github.com/Village-hub/villagehub/releases/tag/v0.22.0) at 208c7cc. The workflow verified the encrypted snapshot and schema 0037. Public beta checks passed. The maintainer will verify real email sign-in and logout separately.

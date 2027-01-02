@@ -47,6 +47,22 @@ Use [Tideswell on UAT](https://uat.villagehub.uk/derbyshire/tideswell) and synth
 
 ## v0.23.0 - Easier browsing and accessible saved items
 
+### Candidate review
+
+Production remains on 0.22.0. Record the final [UAT revision and sign-off](DEPLOYMENT.md#v0230-release-checks) after the candidate deploys. Use synthetic accounts and leave delivery disabled.
+
+- [ ] Follow Skip to content on the finder, village and Saved items. Open a place from filtered page two and return to its title. Try removing Open now from empty results. Print the filtered village guide and check that only public details appear.
+- [ ] Save a search on an account with no other saved items. Broaden it, preview, cancel, then save a separate copy. Check both searches and the original new matches. Remove a muted favourite and use Undo within five minutes.
+- [ ] Turn on Recently viewed, visit a listing and event, then check Clear, Turn off and sign-out in the same tab. Confirm withdrawn listings disappear on reopening the list.
+
+Local evidence on 2 January 2027
+
+- The disposable directory benchmark recorded 4, 57 and 2,549 rows read for the page query with 0, 8 and 500 listings respectively. The 500-listing fixture used 1,501 category reads and 501 pin reads separately.
+- [Directory recovery](https://github.com/Village-hub/villagehub/pull/274) passed keyboard return at 320, 375, 768 and 1280 CSS pixels in Edge without JavaScript. [Touch target checks](https://github.com/Village-hub/villagehub/pull/275) covered the finder, village and Saved items at those widths with 100%, 150% and 200% text. The sampled standalone controls measured at least 44 by 44 CSS pixels.
+- [Print guide](https://github.com/Village-hub/villagehub/pull/273) kept 33 entries intact over four A4 pages. [Skip link checks](https://github.com/Village-hub/villagehub/pull/276) covered normal and forced colours at 320 by 200 and 1280 by 800. The smaller viewport simulates reflow. Actual 400% browser zoom, physical phone, screen reader and beta tester checks remain open.
+
+### Implementation checklist
+
 Help people find a local place, recognise where they are and get back to what they saved. Start with [reading, focus and recovery](UX-BACKLOG.md#first--barriers-to-completing-a-task), then improve [everyday village journeys](UX-BACKLOG.md#next--everyday-village-journeys). Deliver each checklist item as a focused PR.
 
 ### 1. Village browsing and mobile layout
@@ -86,7 +102,7 @@ For example, a resident looking for a dog-friendly cafe with parking can drop pa
 - [ ] **Resident walkthrough.** Ask a beta tester to find a place, return to the same results, locate a search on an account with no favourites or events, and broaden it without losing the original. Record where they hesitate or need help. Use synthetic data on UAT.
 
 - [ ] Use two synthetic residents. Reject another resident's search ID. Keep filters out of public links and sign-in redirects. Use private, uncached pages and form posts without JavaScript.
-- [ ] Test an empty result, one and five villages, suspension between preview and save, a duplicate and a full account. Confirm preview and cancellation leave both history fields unchanged. Confirm the original still reports new matches after saving a copy.
+- [x] [Private refinement](https://github.com/Village-hub/villagehub/pull/266) passed the local resident suite on 2 January. It covered empty results, one and five villages, suspension between preview and save, duplicates and a full account. Preview preserved both history fields. Saving a separate copy left the original reporting new matches. Check the Cancel journey manually on UAT.
 - [ ] Run directory, village, event, resident and location smoke tests. Measure reads on disposable fixtures. Reuse existing search queries and schema 0037. Keep the hosting target at £0/month.
 
 ## v0.24.0 - Personalisation and sharing

@@ -110,6 +110,7 @@ assert.match(centre, /Withdraw request/);
 assert.match(privacy, /id="saved-data"/);
 assert.match(privacy, /other searches, favourites and saved events unchanged/);
 assert.match(privacy, /Saved searches are private/);
+assert.match(privacy, /Recently viewed is off by default.*five listing or event numbers per village.*Signing out in this tab/);
 assert.match(privacy, /An expired record can remain/);
 const help = '/v/hill/volunteer';
 const offer = { action:'publish',listing_id:'10',task:'Sort <books>',commitment:'Two hours',
