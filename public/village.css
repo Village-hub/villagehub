@@ -230,6 +230,9 @@ main:has(.place-layout) { max-width: 72rem; --green-700: #2d5a3d; --honey-dark: 
 .place-layout > *, .place-layout h2 { margin-top: 0; min-width: 0; }
 .place-layout .schedule { padding-top: 1rem; border-top: 1px solid #ded8c9; }
 .place-layout .schedule li { margin-block: .5rem; }
+#correction { border-top: 1px solid #ded8c9; padding-top: 1rem; }
+.correction-contact summary { padding-block: .65rem; font-weight: 600; }
+.correction-contact input { display: block; width: 100%; margin-top: .25rem; padding: .5rem; font: 1rem system-ui; border: 1px solid #657467; border-radius: .5rem; }
 .place-layout :is(#about, #updates, #reviews) { scroll-margin-top: 1rem; }
 .place-layout :target { outline: 2px solid #96600c; outline-offset: .25rem; }
 .public-listing > img { margin-top: 1rem; }

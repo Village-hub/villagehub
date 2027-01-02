@@ -357,7 +357,8 @@ async function renderListingPage(env, village, id, email, url) {
   const publish = viewer?.owns || viewer?.village_owner;
   const { ownsPage } = reviews;
   const reference = village.slug + ' #' + id;
-  const correction = 'mailto:' + contactAddress(env) + '?subject=' + encodeURIComponent('Listing correction: ' + reference)
+  const inbox = contactAddress(env);
+  const correction = 'mailto:' + inbox + '?subject=' + encodeURIComponent('Listing correction: ' + reference)
     + '&body=' + encodeURIComponent('What needs changing?\r\n\r\nSuggested correction:\r\n\r\nPublic source (optional):\r\n');
   return htmlPage(`${listing.title} · ${village.name}`, `
     ${villageTrail(url, env, village, listing.title, [directory, 'Directory'])}
@@ -383,19 +384,23 @@ async function renderListingPage(env, village, id, email, url) {
     </article>
     <nav class="place-tabs" aria-label="On this page">
       <a href="#about">About</a><a href="#updates">Updates &amp; events</a><a href="#reviews">Reviews</a>
+      <a href="#correction">Suggest a correction</a>
     </nav>
     <div class="place-layout">
     <section class="card" id="about">
       <h2>About</h2>
       ${listing.description ? `<p>${escapeHtml(listing.description)}</p>` : ''}
       ${publicProfile(listing, Date.now(), listing.url)}
-      ${claimLink(listing)}
-      <details id="correction"><summary>Suggest a correction</summary>
-        <p>No sign-in or claim needed. Tell us what is wrong and what should replace it.
-          Please include only public information. Your suggestion goes to Village Hub for review.</p>
-        <p><a href="${escapeHtml(correction)}">Email a correction</a></p>
-        <p>Using webmail? Write to ${contactAddress(env)} and quote ${escapeHtml(reference)}.</p>
+      <h3 id="correction" tabindex="-1">Suggest a correction</h3>
+      <p>Tell Village Hub what needs changing and what it should say. Include only public information.
+        We review suggestions. You do not need to sign in or claim this page.</p>
+      <a class="back-link" href="${escapeHtml(correction)}">Email a correction</a>
+      <details class="correction-contact">
+        <summary>Using webmail? Copy the address and reference</summary>
+        <label>Village Hub email<input type="text" readonly value="${escapeHtml(inbox)}"></label>
+        <label>Listing reference<input type="text" readonly value="${escapeHtml(reference)}"></label>
       </details>
+      ${claimLink(listing)}
     </section>
     <div class="place-news">
     <section id="updates">
