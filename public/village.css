@@ -108,7 +108,9 @@ a:not(.btn, .skip-link) { color: var(--green-700); text-underline-offset: .18em;
 .directory-list article { position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; }
 .directory-list article:is(:hover,:focus-within) { border-color: var(--green-500); }
 .directory-list h4 { margin: 0; font: bold 1.3rem/1.2 Georgia, serif; }
-.directory-list h4 a { text-decoration: none; }
+.directory-list h4 a { text-decoration: underline; text-underline-offset: .18em; }
+.directory-list .card-details { border-top: 1px solid var(--line); padding-top: .6rem; }
+.card-details strong { color: var(--green-700); }
 .directory-list h4 a::after { content: ''; position: absolute; inset: 0; }
 .directory-list p { margin: .4rem 0 0; font-size: 1rem; }
 article.public-listing {

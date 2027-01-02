@@ -305,8 +305,8 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
           <h4><a href="/listings/${l.id}${listingQuery}">${escapeHtml(l.title)}</a></h4>
           ${l.checked ? '<strong class="category">Owner-confirmed details</strong>' : ''}
           ${ratingLink(l.average, l.review_count, l.id)}
-          ${l.description ? `<p>${escapeHtml(shortSummary(l.description))}</p>` : ''}
           ${directoryDetails(l, localClock)}
+          ${l.description ? `<p>${escapeHtml(shortSummary(l.description))}</p>` : ''}
           ${claimLink(l)}
         </article>`).join('\n        ')}
       </div>`).join('\n    ') || (categories.length
