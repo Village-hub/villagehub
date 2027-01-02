@@ -343,6 +343,10 @@ assert.match(home, /href="\/manage\?saved=1">Saved items/);
 const saved = await request('/manage?saved=1', a);
 assert.equal(saved.headers.get('cache-control'), 'no-store');
 const savedHtml = await saved.text();
+for (const [html, target] of [[home, 'top'], [await get('/v/hill'), 'main'], [savedHtml, 'main']]) {
+  assert.ok(html.includes(`class="skip-link" href="#${target}"`));
+  assert.ok(html.includes(`<main id="${target}" tabindex="-1">`));
+}
 assert.doesNotMatch(await get(myVillages), /Village tip/);
 assert.match(savedHtml, /Cafe · Hill/);
 db.exec(`SAVEPOINT updates;
