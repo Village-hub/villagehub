@@ -58,9 +58,15 @@ assert.equal(openBusinessAt(monday)(listing('business')), false);
 assert.equal(openBusinessAt(monday + 3600000)(listing('business')), true);
 assert.equal(openBusinessAt(monday + 3600000)(listing('group')), false);
 assert.match(publicProfile(listing('group'), monday), /Next scheduled meeting.*14:00/);
+const meetingCard = (offset = 0) => directoryDetails(listing('group'), scheduleClock(monday + offset * 3600000));
+assert.match(meetingCard(), /Meets today at 14:00/);
+assert.match(meetingCard(1), /Meeting now/);
+assert.match(meetingCard(4), /Finished today.*2026-06-08T09:00/);
+assert.match(meetingCard(24), /Next scheduled meeting.*2026-06-08T09:00/);
 profile.exceptions = [{ from: '2026-06-01', until: '2026-06-01' }];
 assert.equal(openBusinessAt(monday + 3600000)(listing('business')), false);
 assert.match(publicProfile(listing('group'), monday), /Monday,? 8 Jun/);
+assert.match(meetingCard(), /No meeting today.*2026-06-08T09:00/);
 const plumber = new URLSearchParams({
   kind: 'business', availability: 'call', start_0: '09:00', end_0: '17:00',
   fromDate_0: '2026-06-01', specialStart_0: '09:00', specialEnd_0: '18:00',

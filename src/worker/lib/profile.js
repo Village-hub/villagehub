@@ -241,16 +241,20 @@ function businessStatus(profile, { today, active, local, date, override }) {
   return closed || 'Hours unknown';
 }
 
-function nextMeeting(profile, now) {
+const meetingDate = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Europe/London',
+});
+
+function nextMeeting(profile, current) {
   // Use UK noon for subsequent calendar days to avoid DST boundary skips.
-  const current = scheduleAt(profile, scheduleClock(now));
+  if (!Object.keys(profile.hours || {}).length && !current.upcoming.length) return '';
   const noon = Date.parse(current.date + 'T12:00:00Z');
   for (let i = 0; i <= 7; i++) {
     const { today, date } = i ? scheduleAt(profile, scheduleClock(noon + i * 86400000)) : current;
     const start = [today?.start, today?.second].find(t => t && (i || t > current.local));
     if (start) {
-      const label = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Europe/London' }).format(noon + i * 86400000);
-      return `<p>Next scheduled meeting · <time datetime="${esc(date)}T${esc(start)}">${label} at ${esc(start)}</time></p>`;
+      const label = meetingDate.format(noon + i * 86400000);
+      return `Next scheduled meeting · <time datetime="${esc(date)}T${esc(start)}">${label} at ${esc(start)}</time>`;
     }
   }
   return '';
@@ -264,7 +268,7 @@ export function directoryDetails(listing, clock) {
   const schedule = scheduleAt(profile, clock);
   const { today, active, override } = schedule;
   const group = listing.kind === 'group';
-  let status = 'No meeting time listed';
+  let status = '';
   if (!group) status = businessStatus(profile, schedule);
   else if (active) status = 'Meeting now';
   else if (today?.mode === 'arrange') status = 'By arrangement today';
@@ -272,8 +276,11 @@ export function directoryDetails(listing, clock) {
     const next = [today.start, today.second].find(t => t && t > clock.local);
     status = next ? 'Meets today at ' + next : 'Finished today';
   } else if (override || today?.mode === 'closed') status = 'No meeting today';
+  const next = group && !active && (!today?.start || status === 'Finished today') ? nextMeeting(profile, schedule) : '';
   const closure = !group && override && !override.start;
-  return `<p><strong${closure ? ' class="closure-badge"' : ''}>${esc(status)}</strong>${place ? '<br>' + esc(place) : ''}</p>
+  const scheduled = Object.values(profile.hours || {}).some(day => day?.start) || schedule.upcoming.some(day => day.start);
+  const summary = status ? esc(status) : next || (scheduled ? 'No meeting in the next week' : 'No meeting time listed');
+  return `<p class="card-details"><strong${closure ? ' class="closure-badge"' : ''}>${summary}</strong>${status && next ? '<br>' + next : ''}${place ? '<br>' + esc(place) : ''}</p>
     ${phone && validPhone(phone) ? `<a class="card-phone" href="tel:${phone.replace(/[^+0-9]/g, '')}">Call ${esc(phone)}</a>` : ''}`;
 }
 
@@ -305,10 +312,11 @@ export function publicProfile(listing, now = Date.now(), website = '') {
       h.mode === 'arrange' ? 'By arrangement' : esc(h.start + '-' + h.end);
     return `<li>${days[i]} · ${slot}${h.second ? ', ' + esc(h.second + '-' + h.finish) : ''}</li>`;
   });
+  const meeting = group ? nextMeeting(profile, current) : '';
   const schedule = `<details class="schedule" open><summary>${group ? 'Meeting times' : 'Opening hours'}${badge ? ' · <strong>' + esc(badge) + '</strong>' : ''}</summary>
     ${upcoming.length ? `<h3>Special hours</h3><ul>${upcoming.map(e =>
       `<li>${esc(e.from === e.until ? e.from : e.from + ' to ' + e.until)} · ${e.start ? esc(e.start + '-' + e.end) : 'Closed'}</li>`).join('')}</ul><strong>Regular hours</strong>` : ''}
-    ${group && rows.length ? nextMeeting(profile, now) : ''}
+    ${meeting ? '<p>' + meeting + '</p>' : ''}
     <ul>${rows.join('')}</ul><small>All times are UK local time.</small></details>`;
   const call = !group && profile.availability === 'call';
   const flexible = !group && profile.availability === 'flexible';
