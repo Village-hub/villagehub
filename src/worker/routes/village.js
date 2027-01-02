@@ -243,6 +243,13 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     ...selected.map(([key, label]) => ['facility', key, label]),
     ['open', onlyOpen && '1', 'Businesses open now'],
   ].filter(([, value]) => value);
+  const returnId = url.searchParams.get('returnListing');
+  const returning = listings.find(l => String(l.id) === returnId);
+  const fallback = !returning && /^[1-9]\d*$/.test(returnId || '');
+  const suggestion = onlyOpen ? 'Show all opening times to include closed businesses and those without listed hours.'
+    : query ? 'Check the spelling or remove the search term.'
+    : selected.length ? 'Try removing a facility to see more places.'
+    : 'Try removing a filter.';
   function withoutFilter(key, removed) {
     const params = new URLSearchParams();
     for (const [name, value] of filters) {
@@ -346,7 +353,9 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       <label class="open-filter"><input type="checkbox" name="open" value="1"${onlyOpen ? ' checked' : ''}> Businesses open now (ignored for groups)</label>
       <button class="btn btn-green" type="submit">Search</button>
     </form>` : ''}
+    ${fallback ? '<p id="directory-return" tabindex="-1">That listing is no longer on this page. Check the current results below.</p>' : ''}
     ${categories.length ? `<div class="directory-results"><strong>${resultCount} ${resultCount === 1 ? 'result' : 'results'}</strong>
+      ${!resultCount ? `<p>No listings match these filters. ${suggestion}</p>` : ''}
       ${filters.map(([key, value, label]) => `<a href="${withoutFilter(key, value)}">${key === 'open' ? 'Show all opening times' : 'Remove: ' + escapeHtml(label)}</a>`).join('')}
       ${filters.length > 1 ? '<a href="/#directory">Clear filters</a>' : ''}
       ${email && filters.length ? `<a href="/manage?saved=1&amp;create=1&amp;village=${village.id}&amp;${listingQuery.slice(1)}">Save this search</a>` : ''}</div>` : ''}
@@ -358,15 +367,14 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
         <article>
           ${directoryLogo(l, village.slug)}
           <span class="category">${l.kind === 'group' ? 'Group' : 'Business'}${l.featured ? ' · Featured' : ''}${l.is_new ? ' <span class="listing-new">New</span>' : ''}</span>
-          <h4><a href="/listings/${l.id}${listingQuery}">${escapeHtml(l.title)}</a></h4>
+          <h4><a${l === returning ? ' id="directory-return"' : ''} href="/listings/${l.id}${listingQuery}">${escapeHtml(l.title)}</a></h4>
           ${l.checked ? '<strong class="category">Owner-confirmed details</strong>' : ''}
           ${ratingLink(l.average, l.review_count, l.id)}
           ${directoryDetails(l, localClock)}
           ${l.description ? `<p>${escapeHtml(shortSummary(l.description))}</p>` : ''}
           ${claimLink(l)}
         </article>`).join('\n        ')}
-      </div>`).join('\n    ') || (categories.length
-        ? '<p>No listings match these filters. Check the spelling or remove a filter.</p>'
+      </div>`).join('\n    ') || (categories.length ? ''
         : '<p class="muted">No published listings yet - be the first to <a href="/submit">suggest one</a>.</p>')}
     ${pages > 1 ? `<nav class="feed-links" aria-label="Directory pages">
       ${page > 1 ? `<a href="${directoryPage(page-1)}">Previous listings</a>` : ''}
@@ -404,7 +412,9 @@ function shortSummary(text) {
 }
 
 async function renderListingPage(env, village, id, email, url) {
-  const directory = '/' + directoryQuery(directorySelection(url.searchParams), url.searchParams.get('category')) + '#directory';
+  const filters = directoryQuery(directorySelection(url.searchParams), url.searchParams.get('category'));
+  const directory = '/' + filters + '#directory';
+  const back = filters ? '/' + filters + '&returnListing=' + id + '#directory-return' : directory;
   const page = reviewPageNumber(url);
   const { listing, posts, rows, viewer } = await listingPageData(env, village.id, id, email, page);
   if (!listing) return missingPage('Listing');
@@ -419,7 +429,7 @@ async function renderListingPage(env, village, id, email, url) {
     + '&body=' + encodeURIComponent('What needs changing?\r\n\r\nSuggested correction:\r\n\r\nPublic source (optional):\r\n');
   return htmlPage(`${listing.title} · ${village.name}`, `
     ${villageTrail(url, env, village, listing.title, [directory, 'Directory'])}
-    <a class="back-link" href="${escapeHtml(directory)}">← Back to ${escapeHtml(village.name)} directory</a>
+    <a class="back-link" href="${escapeHtml(back)}">← Back to ${escapeHtml(village.name)} directory</a>
     ${recentPanel(village, env, 'listings/' + id)}
     ${ownsPage ? `<nav class="manage-nav" aria-label="Page owner">
       <a class="page-action" href="/manage?listings=${encodeURIComponent(village.slug)}&amp;edit=${id}">Manage page</a>

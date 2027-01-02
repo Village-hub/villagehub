@@ -68,6 +68,9 @@ a:not(.btn, .skip-link) { color: var(--green-700); text-underline-offset: .18em;
   position: relative; display: inline-flex; align-items: center; min-height: 44px; max-width: 100%;
 }
 .directory-list .card-phone { font-weight: 600; }
+.directory-results p { flex-basis: 100%; margin: 0; }
+#directory-return { scroll-margin-top: 8rem; }
+#directory-return:target { outline: 3px solid currentColor; outline-offset: .2rem; }
 .directory-results { margin-block: 1rem; display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
 .directory-results a { padding-inline: .5rem; background: #edf3ea; border-radius: .5rem; display: inline-flex; align-items: center; min-height: 44px; }
 .directory-filter .open-filter { display:flex; align-items:center; gap:.5rem; min-height:44px; }
