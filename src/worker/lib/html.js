@@ -175,7 +175,14 @@ main:has(.settings-layout) { max-width:62rem; }
   .month-nav strong { order:-1; width:100%; text-align:center; }
   .month-nav a { text-align:center; flex:1; }
 }
+.village-guide article { padding-block: .55rem; border-bottom: 1px solid currentColor; break-inside: avoid; }
+.village-guide article :is(h3,p) { margin: .15rem 0; }
 @media print {
+  body:has(.village-guide) { background: white; color: black; }
+  body:has(.village-guide) :is(header.site,.skip-link,.print-help) { display: none; }
+  main:has(.village-guide) { max-width: none; padding: 0; }
+  .village-guide * { color: black; background: transparent; }
+  .village-guide :is(h1,h2,h2 + p) { break-after: avoid; }
   body:has(#agenda) { background:white; color:black; }
   body:has(#agenda) :is(header.site,nav,form,.calendar-grid,.back-link,.print-help,#subscription,.skip-link,main > p) { display:none; }
   main:has(#agenda) { max-width:none; padding:0; }
