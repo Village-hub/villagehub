@@ -22,7 +22,7 @@ import { getFirst, listingPageData, publicPostById, villageHomeData } from '../l
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
 import { hubHome, villageTrail, PageTemplate } from '../lib/navigation.js';
-import { joinControl, saveControl } from './residents.js';
+import { joinControl, residentShortcuts, saveControl } from './residents.js';
 import { isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { villageDomain } from '../lib/village.js';
 import {
@@ -236,6 +236,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       <img src="/img/hero-village.webp" alt="" width="1493" height="640">
     </div></section>
     ${email ? `<div class="wrap village-tools"><span>Signed in as <strong>${escapeHtml(resident.display_name || 'a Village Hub member')}</strong></span>
+      <nav class="resident-shortcuts" aria-label="Resident shortcuts">${residentShortcuts()}</nav>
       ${canPost ? '<a href="/post">Post to feed</a><a href="/events/manage">Manage events</a>' : ''}</div>` : ''}
     <nav class="wrap village-tools" aria-label="Explore the village">
       ${feed ? '<a href="#village-feed">Village news</a>' : ''}
