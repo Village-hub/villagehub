@@ -166,6 +166,12 @@ Keep schema 0037 and the existing free infrastructure. Limit eligible favourite 
 
 Show a numeric GitHub count only for a linked account. Badge approval remains independent. Display-link environments cannot start OAuth. Share only the public village link, including when the resident has filters applied.
 
+## 0.23 browsing and private search refinement
+
+Keep the original search and its match history intact while a resident previews or saves a separate copy. Recheck village availability at save time. Undo uses the removal response and expires after five minutes in the same session.
+
+Recently viewed is opt-in per village and tab. Store up to five typed identifiers in session storage. Resolve public titles when the list opens so a withdrawn listing is omitted. The printable guide uses the current directory page and up to ten upcoming village events. These changes reuse schema 0037 and existing services.
+
 ## 0.22 resident controls and recovery
 
 Start with saved search deletion. Keep opening a search a single action. Let residents review what will disappear and keep the confirmation usable without JavaScript. Preserve server-side account checks and avoid additional database reads for opening the confirmation.

@@ -22,9 +22,11 @@ This is the single source of guidance for coding agents. `CLAUDE.md` imports it,
 - Anyone can propose a PR into uat or a promotion from uat to main. All require passing smoke checks. Organisation owners can merge to uat independently. Other writers need an independent approval. Only Village-hub organisation owners can merge to main, after UAT sign-off and explicit production approval.
 - Keep UAT and production Cloudflare accounts, D1 databases and secrets separate. Verify the target account and database before remote changes.
 
-## Handover · 1 January 2027
+## Handover · 2 January 2027
 
-- v0.22.0 was signed off at 2d12759 and deployed at 208c7cc on schema 0037 on 1 January 2027. The maintainer will check real email sign-in. Keep UAT email disabled. The 0.23 proposal covers mobile village browsing, accessibility, saved items and private search refinement. Preserve the original search and match history. See docs/ROADMAP.md.
+- v0.23.0 is pending UAT sign-off on schema 0037. Check docs/ROADMAP.md and docs/DEPLOYMENT.md. Keep Recently viewed optional and private to the tab. Production remains on 0.22.0 and requires separate approval for promotion.
+
+- v0.22.0 was signed off at 2d12759 and deployed at 208c7cc on schema 0037 on 1 January 2027. The maintainer will check real email sign-in. Keep UAT email disabled. Preserve the original search and match history. See docs/ROADMAP.md.
 - v0.21.0 was signed off at cbc2c50 and deployed at e7e6728 on schema 0037 on 31 December 2026. Both 31 December and 1 January had multiple production revisions.
 
 - v0.20.0 was signed off at 4ea8af0 on schema 0037 and approved for production on 30 December 2026. Keep saved plans, searches, mute choices and contributor thanks private. Future production releases require separate approval.
