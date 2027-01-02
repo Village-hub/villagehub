@@ -146,6 +146,7 @@ assert.doesNotMatch(await visit('/'), /Recently updated listings/);
 assert.doesNotMatch(await visit('/?q=New+title'), newBadge);
 db.exec("ROLLBACK TO changed; RELEASE changed");
 const publicClub = await visit('/listings/1');
+assert.match(publicClub, /data-recent="1" data-prefix="\/v\/hill" data-item="listings\/1"/);
 assert.match(publicClub, /href="#correction">Suggest a correction/);
 assert.match(publicClub, /id="correction" tabindex="-1">Suggest a correction/);
 assert.match(publicClub, /mailto:contact@villagehub.uk\?subject=Listing%20correction%3A%20hill%20%231&amp;body=What%20needs/);
@@ -246,6 +247,20 @@ const manage = fields => visit('/events/manage', fields, 302);
 await manage({ ...event, repeat: 'weekly', count: 3 });
 await manage({ ...event, title: 'Earlier', starts_at: '2090-05-01T19:00' });
 assert.match(await visit('/events/1'), /data-share href="\/v\/hill\/events\/1"/);
+assert.match(await visit('/events/1'), /data-item="events\/1"/);
+const recent = items => fetchPreview('/v/hill/recent', {
+  method: 'POST', headers: { Origin: preview, 'X-Recent': items },
+});
+const titles = await recent('events/1,listings/1,listings/99999');
+assert.equal(titles.status, 200);
+assert.match(titles.headers.get('Cache-Control'), /no-store/);
+assert.deepEqual((await titles.json()).map(row => row.path), ['events/1', 'listings/1']);
+for (const invalid of ['manage', 'listings/1?q=test', Array(6).fill('events/1').join(',')]) {
+  assert.equal((await recent(invalid)).status, 400);
+}
+db.exec("UPDATE listings SET archived_at = datetime('now') WHERE id = 1");
+assert.deepEqual(await (await recent('listings/1')).json(), []);
+db.exec("UPDATE listings SET archived_at = NULL WHERE id = 1");
 const calendar = await visit('/events?month=2090-05&listing_id=1');
 assert.match(calendar, /href="\/v\/hill\/events\/1\?month=2090-05&amp;listing_id=1"/);
 assert.match(calendar, /month=2090-05&amp;listing_id=1&amp;range=tomorrow/);

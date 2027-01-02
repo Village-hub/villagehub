@@ -16,6 +16,7 @@ import {
   organiserSelect,
   publicMeta,
   shareLink,
+  recentPanel,
   formatEventWhen,
   htmlPage,
   invalidForm,
@@ -229,6 +230,7 @@ export async function handleEventDetailRoute(request, env, village, url, path) {
     ${villageTrail(url, env, village, event.title, ['/events', 'Events'])}
     <a class="back-link" href="/events${back}#calendar-results">← Back to calendar</a>
     <h1>${escapeHtml(event.title)}</h1>
+    ${recentPanel(village, env, 'events/' + event.id)}
     ${await saveControl(env, email, 'event', +id)}
     <p class="muted">${eventTimes(event)}${event.location ? ` · ${escapeHtml(event.location)}` : ''}${hostedBy(event)}</p>
     ${event.description ? `<div class="card" style="white-space:pre-wrap">${escapeHtml(event.description)}</div>` : ''}
