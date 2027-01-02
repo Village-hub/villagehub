@@ -274,15 +274,18 @@ export function acknowledgePlan(env, email, id, plan) {
     [plan, id, email, plan]);
 }
 
-export function changeSave(env, email, type, id, save) {
+export function changeSave(env, email, type, id, save, previous = null) {
   const [table, key, source] = saves[type];
-  if (!save) return run(env, `DELETE FROM ${table}
-    WHERE user_id = (SELECT id FROM users WHERE email = ?) AND ${key} = ?`, [email, id]);
+  const state = type === 'event' ? 'seen_plan' : 'muted';
+  if (!save) return getFirst(env, `DELETE FROM ${table}
+    WHERE user_id = (SELECT id FROM users WHERE email = ?) AND ${key} = ?
+    RETURNING ${state} AS previous`, [email, id]);
   const visible = type === 'listing' ? "s.archived_at IS NULL AND s.status = 'published'" : visibleSavedEvent;
-  return run(env, `INSERT INTO ${table} (user_id, ${key}${type === 'event' ? ',seen_plan' : ''})
-    SELECT u.id, s.id${type === 'event' ? ',' + eventPlan : ''} FROM users u CROSS JOIN ${source} s JOIN villages v ON v.id = s.village_id
+  return run(env, `INSERT INTO ${table} (user_id, ${key}, ${state})
+    SELECT u.id, s.id, coalesce(?, ${type === 'event' ? eventPlan : '0'})
+    FROM users u CROSS JOIN ${source} s JOIN villages v ON v.id = s.village_id
     WHERE u.email = ? AND s.id = ? AND v.status = 'active' AND ${visible}
-    ON CONFLICT DO NOTHING`, [email, id]);
+    ON CONFLICT DO NOTHING`, [previous, email, id]);
 }
 
 export function muteFavourite(env, email, id, muted) {

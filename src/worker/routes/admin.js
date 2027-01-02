@@ -11,7 +11,7 @@
  * confirmation, last-Site-Owner and sole-Village-Owner guards, then one atomic explicit batch -
  * no reliance on FK cascades (`PRAGMA foreign_keys = ON` is never issued in this codebase).
  */
-import { getSessionEmail, clearedSessionCookie, SESSION_COOKIE } from '../lib/auth.js';
+import { verifySession, clearedSessionCookie, parseCookies, SESSION_COOKIE } from '../lib/auth.js';
 import { registryAction } from './registry.js';
 import { listingAction } from './listings.js';
 import { decideListing, residentErasure, setDisplayName, changeContributorBadge, decideContributorBadge, setChallenge } from '../lib/db.js';
@@ -48,7 +48,8 @@ export async function handleAdminAction(request, env) {
   const fail = message => back('err', message);
   if (request.method !== 'POST') return fail('Method not allowed.');
   const url = new URL(request.url);
-  const email = await getSessionEmail(request, env);
+  const session = parseCookies(request.headers.get('cookie') || '')[SESSION_COOKIE];
+  const email = await verifySession(env, session);
   if (!email) return fail('Please sign in first.');
 
   let form;
@@ -93,7 +94,9 @@ export async function handleAdminAction(request, env) {
     return redirect('/manage?account=1&ok=Display+name+saved.');
   }
   section = settingsSection(segs, form);
-  if (segs[0] === 'residents') return residentAction(env, email, segs.slice(1), form, url);
+  if (segs[0] === 'residents') {
+    return residentAction(env, email, segs.slice(1), form, url, session);
+  }
 
   // POST /api/manage/home-village - join a village and make it home, or clear the home choice.
   // Uses resident membership, so it grants no role and never touches village_members.

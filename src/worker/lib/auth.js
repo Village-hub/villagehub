@@ -124,6 +124,29 @@ function timingSafeEqual(a, b) {
   return diff === 0;
 }
 
+// A private form receipt, valid only in the session that removed the item.
+async function undoSignature(env, session, payload) {
+  const key = await importHmacKey(requireSecret(env));
+  const input = encoder.encode('undo-save:' + session + ':' + payload);
+  return toHex(new Uint8Array(await crypto.subtle.sign('HMAC', key, input)));
+}
+
+export async function createSaveUndo(env, session, type, id, previous) {
+  const payload = bytesToB64Url(encoder.encode(JSON.stringify({
+    type, id, previous, expires: Date.now() + 5 * 60_000,
+  })));
+  return payload + '.' + await undoSignature(env, session, payload);
+}
+
+export async function verifySaveUndo(env, session, value) {
+  if (!session || typeof value !== 'string') return null;
+  const [payload, signature, ...extra] = value.split('.');
+  if (!payload || !signature || extra.length ||
+      !timingSafeEqual(signature, await undoSignature(env, session, payload))) return null;
+  const receipt = JSON.parse(decoder.decode(b64UrlToBytes(payload)));
+  return receipt.expires > Date.now() ? receipt : null;
+}
+
 // Signature and expiry only. Every caller must check the live user ID in D1.
 async function signedIdentity(env, value) {
   try {
