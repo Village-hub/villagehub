@@ -1177,7 +1177,7 @@ function homeSnapshot(queries) {
     return 'json((SELECT json_group_array(json_object(' + fields.join(',') + ')) FROM (' + source + ')))';
   });
   return { sql: `WITH hub AS MATERIALIZED (SELECT * FROM villages WHERE slug=?)
-    SELECT hub.id, hub.slug, hub.name, hub.status, hub.content_json,
+    SELECT hub.id, hub.slug, hub.name, hub.county, hub.status, hub.content_json,
       hub.facebook_url, hub.instagram_url, hub.challenge_json,
       CASE WHEN hub.status='active' THEN json_array(${sections.join(',')}) END AS sections
       FROM hub`, params };

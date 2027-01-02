@@ -248,6 +248,18 @@ await manage({ ...event, repeat: 'weekly', count: 3 });
 await manage({ ...event, title: 'Earlier', starts_at: '2090-05-01T19:00' });
 assert.match(await visit('/events/1'), /data-share href="\/v\/hill\/events\/1"/);
 assert.match(await visit('/events/1'), /data-item="events\/1"/);
+db.exec("SAVEPOINT county_nav; UPDATE villages SET county='derbyshire', place='hill' WHERE id=1");
+const countyPage = async path => (await fetchPreview('/derbyshire/hill' + path)).text();
+const homeWithCounty = await countyPage('/');
+assert.match(homeWithCounty, /class="village-county" href="\/derbyshire">Derbyshire<\/a>/);
+assert.match(homeWithCounty, /Village sections"[\s\S]*?href="#directory"[\s\S]*?href="#village-feed"[\s\S]*?href="#calendar"/);
+for (const id of ['directory', 'village-feed', 'calendar']) {
+  assert.ok(homeWithCounty.includes('id="' + id + '" tabindex="-1"'));
+}
+for (const path of ['/events/1', '/listings/1']) {
+  assert.match(await countyPage(path), /href="\/derbyshire">Derbyshire[\s\S]*?href="\/derbyshire\/hill\/">Hill/);
+}
+db.exec('ROLLBACK TO county_nav; RELEASE county_nav');
 const recent = items => fetchPreview('/v/hill/recent', {
   method: 'POST', headers: { Origin: preview, 'X-Recent': items },
 });

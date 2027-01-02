@@ -1,4 +1,5 @@
 import { escapeHtml } from './html.js';
+import { countyBySlug } from './counties.js';
 import { localHref } from './uat.js';
 import { isVillageSlug } from './validate.js';
 import { villageHref, villageDomain } from './village.js';
@@ -31,7 +32,10 @@ function primaryNavigation(url, env) {
 
 export function villageTrail(url, env, village, current, section) {
   const home = hubHome(url, env);
-  const links = [[home, 'Village Hub'], ['/', village.name]];
+  const links = [[home, 'Village Hub']];
+  const county = countyBySlug(village.county);
+  if (county) links.push([home + county.slug, county.name]);
+  links.push(['/', village.name]);
   if (section) links.push(section);
   return pageTrail(links, current);
 }
