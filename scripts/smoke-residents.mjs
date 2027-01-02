@@ -163,6 +163,15 @@ db.exec('ROLLBACK TO volunteering; RELEASE volunteering');
 assert.match(await get('/', a), /Every village deserves/);
 assert.match(await get('/v/hill', ''), /Sign in to join/);
 const joinPage = await get('/v/hill');
+assert.doesNotMatch(await get('/v/hill', ''), /Resident shortcuts|My weekend|Saved items|Manage my villages/);
+assert.match(joinPage, /aria-label="Resident shortcuts"/);
+for (const [query, heading] of [['weekend=1','My weekend'], ['saved=1','Saved items'], ['residents=1#residents','Manage my villages']]) {
+  const href = '/v/hill/manage?' + query;
+  assert.ok(joinPage.includes(`href="${href}">${heading}</a>`));
+  const response = await request(href, a);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+}
 assert.match(joinPage, /Joining gives no management access/);
 assert.match(joinPage, /Join village<\/button>\s*<\/form>\s*<details class="village-share">/);
 assert.equal(joinPage.split('data-share="village"').length, 2);
@@ -172,6 +181,7 @@ const joinToReview = await request('/v/hill/api/manage/residents/join/hill', a, 
 assert.equal(joinToReview.headers.get('location'), '/v/hill/listings/1#reviews');
 assert.match(await get('/'), /<img class="hero-art" src="\/img\/hero-village\.webp"/);
 await change('join/hill');
+assert.equal((await get('/v/hill')).match(/Manage my villages/g).length, 1);
 assert.match(await get('/v/hill', ''), /1 resident joined/);
 const myVillages = '/manage?residents=1';
 assert.match(await get(myVillages), /\/v\/hill\/\?kind=group#directory">Explore groups in Hill/);

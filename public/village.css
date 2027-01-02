@@ -29,6 +29,7 @@ a:not(.btn, .skip-link) { color: var(--green-700); text-underline-offset: .18em;
   nav.village-tools { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .25rem .75rem; padding-block: .5rem; }
 }
 .village-tools span { font-weight: 400; margin-right: auto; }
+.resident-shortcuts { display: flex; flex-wrap: wrap; gap: .25rem 1rem; min-width: 0; }
 .wrap { max-width: 1320px; }
 .village-grid { display: grid; grid-template-columns: minmax(0,1fr) clamp(340px, 32%, 400px); gap: 32px; align-items: start; margin-block: 2rem; }
 .village-content:not(:has(> *)) { display: none; }

@@ -11,6 +11,10 @@ import { searchAction, searchBuilder, searchList, searchResults } from './saved-
 
 const manage = '/manage?residents=1#residents';
 const savedPath = '/manage?saved=1';
+export function residentShortcuts() {
+  return `<a href="/manage?weekend=1">My weekend</a> <a href="${savedPath}">Saved items</a> <a href="${manage}">Manage my villages</a>`;
+}
+
 const form = (path, label, from = 'page', context = '') =>
   `<form method="post" action="/api/manage/residents/${path}">
     <button class="btn btn-green" name="from" value="${from}">${esc(label)}${context ? `<span class="sr-only"> ${esc(context)}</span>` : ''}</button>
@@ -69,7 +73,7 @@ export function joinControl(village, email, { joined, total }, villageUrl) {
     ${email && !joined ? '<span>Join to see updates on your home page. Only the count is public. Joining gives no management access.</span>' : ''}
     <div class="residency-actions">
       ${!email ? '<a href="/manage?task=join">Sign in to join</a>' :
-      joined ? `<strong>Joined</strong><a href="${manage}">Manage my villages</a>` :
+      joined ? '<strong>Joined</strong>' :
         form('join/' + encodeURIComponent(village.slug), 'Join village')}
       <details class="village-share">
         <summary>Share this village</summary>
@@ -221,7 +225,7 @@ export async function residentHome(env, email, url) {
   return `<section class="resident-home"><div class="wrap">
     <h1>My villages</h1>
     <nav aria-label="Joined villages">${villages.map(v => `<a class="btn btn-green" href="${base(v)}">${esc(v.name)}${v.is_home ? ' · Home' : ''}</a>`).join('')}
-      <a href="/manage?weekend=1">My weekend</a> <a href="${savedPath}">Saved items</a> <a href="${manage}">Manage my villages</a> <a href="#villages">All villages ↓</a></nav>
+      ${residentShortcuts()} <a href="#villages">All villages ↓</a></nav>
     <div id="saved-plans" tabindex="-1">
       ${changes.length ? `<section><h2>Changes to saved events</h2>
         <p>Dismissing an update keeps the event in your saved items.</p>
