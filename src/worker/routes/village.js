@@ -279,7 +279,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
       </a>
       <a class="btn btn-green" href="${email ? '/manage' : '/manage?home=1'}">${email ? 'Manage' : 'Sign in'}</a>
     </div></header>
-    <main id="main">
+    <main id="main" tabindex="-1">
     <section class="village-banner"><div class="wrap">
       <div>
         ${county ? `<a class="village-county" href="${escapeHtml(home + county.slug)}">${escapeHtml(county.name)}</a>` : ''}

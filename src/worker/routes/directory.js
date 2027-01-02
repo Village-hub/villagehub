@@ -170,7 +170,7 @@ export async function handleDirectory(request, env) {
     </div>
   </header>
 
-  <main id="top">
+  <main id="top" tabindex="-1">
     ${personal}
     <section class="${personal ? 'resident-search' : 'hero'}">
       <div class="wrap">
