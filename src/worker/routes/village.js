@@ -18,13 +18,15 @@ import { directoryDetails, scheduleClock, publicProfile } from '../lib/profile.j
 import { ratingLink } from '../lib/ratings.js';
 import { listingCover, listingLogo, directoryLogo } from './covers.js';
 import { reviewPageNumber, listingReviews, moderationPage, reviewAction } from './reviews.js';
-import { getFirst, listingPageData, publicPostById, villageHomeData, recentTitles } from '../lib/db.js';
+import { getFirst, listingPageData, publicPostById, villageHomeData, villageGuideData, recentTitles } from '../lib/db.js';
 import { contactAddress, layout, escapeHtml } from '../lib/html.js';
 import { villageNotice, villageWelcome } from '../lib/village-content.js';
 import { hubHome, villageTrail, PageTemplate } from '../lib/navigation.js';
 import { joinControl, residentShortcuts, saveControl } from './residents.js';
 import { isFacebookUrl, isInstagramUrl } from '../lib/validate.js';
 import { villageDomain } from '../lib/village.js';
+import { formatUkDateTime, toUtcString } from '../lib/dates.js';
+import { countyName } from '../lib/counties.js';
 import {
   getSessionEmail,
   claimLink,
@@ -94,6 +96,7 @@ export async function handleVillageHost(request, env) {
     });
   }
   if (path === '/' || path === '') return renderVillagePage(village, env, url, email);
+  if (path === '/guide') return renderVillageGuide(village, env, url);
   if (path === '/reviews') return moderationPage(env, village, email, url);
   if (path === '/volunteer') return volunteerPage(request, env, village, email, url);
   const post = path.match(/^\/posts\/([1-9]\d*)$/);
@@ -163,17 +166,52 @@ function directoryQuery({ kind, onlyOpen, query, selected, requestedPage }, cate
   return params.size ? '?' + params.toString() : '';
 }
 
-async function renderVillagePage(knownVillage, env, url, email, slug) {
-  const filtersFromUrl = directorySelection(url.searchParams);
-  const { kind, onlyOpen, query, selected, requestedPage } = filtersFromUrl;
+function directoryRequest(url, now) {
+  const filters = directorySelection(url.searchParams);
+  const localClock = scheduleClock(now);
+  const directory = {
+    clock: filters.onlyOpen ? localClock : null, kind: filters.kind,
+    facilities: filters.selected.map(([key]) => key), category: url.searchParams.get('category'),
+    query: filters.query.toLowerCase(), size: 24, page: filters.requestedPage,
+  };
+  return { directory, filters, localClock };
+}
+
+async function renderVillageGuide(village, env, url) {
   const now = Date.now();
+  const { directory, filters, localClock } = directoryRequest(url, now);
+  const stamp = toUtcString(now);
+  const { listings, events } = await villageGuideData(env, village.id, directory, stamp);
+  const total = listings[0]?.total || 0;
+  const page = Math.min(directory.page, Math.ceil(total / directory.size) || 1);
+  const start = (page - 1) * directory.size;
+  const filtered = directory.query || directory.kind || directory.category || directory.clock || directory.facilities.length;
+  const back = escapeHtml(directoryQuery({ ...filters, requestedPage: page }, directory.category));
+  const name = escapeHtml([village.name, countyName(village.county)].filter(Boolean).join(', '));
+  return htmlPage(village.name + ' village guide', `
+    <div class="print-help"><a class="back-link" href="/${back}#directory">Back to the directory</a>
+      <p>Use your browser's Print option. Turn off headers and footers to leave out the web address and search terms.</p></div>
+    <section class="village-guide">
+      <h1>${name} village guide</h1>
+      <p>Prepared ${formatUkDateTime(stamp)}. All times are UK local time.</p>
+      <h2>${filtered ? 'Filtered directory' : 'Directory'}</h2>
+      ${total ? `<p>Showing ${start + 1}-${start + listings.length} of ${total} listings.</p>` : '<p>No matching listings.</p>'}
+      ${listings.map(l => `<article><h3>${escapeHtml(l.title)} · ${escapeHtml(l.category_name || 'Other')}</h3>
+        ${directoryDetails(l, localClock)}</article>`).join('')}
+      <h2>Upcoming village events</h2>
+      <p>${events.length ? 'Next 10 events or fewer, including cancellations. Directory filters do not apply.' : 'No upcoming events.'}</p>
+      ${events.map(e => `<article><h3>${escapeHtml(e.title)}</h3><p>${formatUkDateTime(e.starts_at)}
+        ${e.location ? ' · ' + escapeHtml(e.location) : ''}</p></article>`).join('')}
+    </section>`, { headMeta: '<meta name="robots" content="noindex">' });
+}
+
+async function renderVillagePage(knownVillage, env, url, email, slug) {
+  const now = Date.now();
+  const { directory, filters: filtersFromUrl, localClock } = directoryRequest(url, now);
+  const { kind, onlyOpen, query, selected } = filtersFromUrl;
+  const { size } = directory;
   const dates = calendarSelection(url.searchParams.get('month'), now);
   const selection = feedSelection(url);
-  const localClock = scheduleClock(now);
-  const clock = onlyOpen ? localClock : null;
-  const size = 24;
-  const directory = { clock, kind, facilities: selected.map(([key]) => key), category: url.searchParams.get('category'), query: query.toLowerCase(),
-    size, page: requestedPage };
   const { village, listings, categories, pins, counts, events, later, groups, posts, resident } =
     await villageHomeData(env, knownVillage, email, directory, dates, selection, slug);
   if (!knownVillage) {
@@ -278,6 +316,7 @@ async function renderVillagePage(knownVillage, env, url, email, slug) {
     ${calendar}
 
     <section id="directory" tabindex="-1"><h2>Local businesses &amp; groups</h2>
+    <a class="print-guide" href="/guide${listingQuery}">Printable directory and upcoming events</a>
     ${categories.length ? `<form class="directory-filter" action="/#directory" method="get" role="search">
       <details class="facilities"${selected.length ? ' open' : ''}>
         <summary>Access and facilities${selected.length ? ' (' + selected.length + ')' : ''}</summary>

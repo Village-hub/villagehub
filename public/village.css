@@ -38,6 +38,7 @@ a:not(.btn, .skip-link) { color: var(--green-700); text-underline-offset: .18em;
 }
 .village-content { grid-area: 1 / 1; min-width: 0; display: grid; gap: 1.75rem; }
 .village-grid h2 { font-size: 1.7rem; }
+.print-guide { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 #directory { grid-column: 1 / -1; min-width: 0; scroll-margin-top: 6rem; }
 .directory-filter { display: grid; align-items: end; gap: 1rem; }
 .directory-filter input, .directory-filter select {

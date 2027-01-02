@@ -503,6 +503,17 @@ assert.doesNotMatch(firstPage, /Test page 124/);
 assert.match(await visit('/?q=Test+page+124'), /class="listing-new">New<\/span>[\s\S]*?>Test page 124<\/a><\/h4>/);
 const pageTwoQuery = '?q=Test+page&kind=business&directoryPage=2';
 const pageTwo = await visit('/' + pageTwoQuery);
+assert.ok(pageTwo.includes('href="/v/hill/guide' + pageTwoQuery.replaceAll('&', '&amp;') + '"'));
+db.exec(`SAVEPOINT print_guide;
+  UPDATE listings SET profile_json='{"phone":"01234567890","address":"A & B"}' WHERE title='Test page 124';
+  INSERT INTO events(village_id,title,location,starts_at,cancelled)
+  VALUES (1,'Walk','Park & Ride',datetime('now','+1 hour'),1)`);
+const guide = await visit('/guide' + pageTwoQuery, null, 200, true);
+assert.match(guide, /Filtered directory[\s\S]*Showing 25-25 of 25[\s\S]*Test page 124[\s\S]*A &amp; B[\s\S]*01234567890/);
+assert.match(guide, /Cancelled: Walk[\s\S]*Park &amp; Ride/);
+assert.doesNotMatch(guide, /Test page 123|club@example.org|data-recent=|Save this search|<form/);
+assert.match(await visit('/guide?q=absent-item'), /No matching listings/);
+db.exec('ROLLBACK TO print_guide; RELEASE print_guide');
 const listingPath = pageTwo.match(/<h4><a href="\/v\/hill([^"]+)">Test page 124<\/a>/)[1].replaceAll('&amp;', '&');
 assert.ok(listingPath.endsWith(pageTwoQuery));
 const listingDetail = await visit(listingPath);

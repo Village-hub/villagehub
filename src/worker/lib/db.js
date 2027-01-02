@@ -1183,6 +1183,17 @@ function homeSnapshot(queries) {
       FROM hub`, params };
 }
 
+export async function villageGuideData(env, villageId, directory, now) {
+  const ids = await unicodeMatches(env, villageId, directory.query);
+  const [page] = directoryQueries(villageId, directory, ids);
+  const [places, events] = await batch(env, [
+    page,
+    { sql: eventSummary + ' AND e.starts_at >= ? ORDER BY e.starts_at,e.id LIMIT 10',
+      params: [villageId, now] },
+  ]);
+  return { listings: places.results, events: events.results };
+}
+
 // One read transaction for the home page. No cached visibility or membership decisions.
 export async function villageHomeData(env, village, email, directory, calendar, feed, slug) {
   const villageId = village?.id ?? homeId;
